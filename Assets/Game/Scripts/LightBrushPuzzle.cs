@@ -143,7 +143,7 @@ public class LightBrushPuzzle : MonoBehaviour
     private bool inputFocused = true;
     private bool inputPaused;
 
-    public static bool IsMovementBlocked => movementBlockers.Count > 0 || JourneyVoiceBoard.IsPointerCaptured || JourneyStoneThrowController.IsMovementBlocked || JourneyPlayerCombat.IsMovementBlocked;
+    public static bool IsMovementBlocked => JourneyChestQuiz.IsBusy || movementBlockers.Count > 0 || JourneyVoiceBoard.IsPointerCaptured || JourneyStoneThrowController.IsMovementBlocked || JourneyPlayerCombat.IsMovementBlocked;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetMovementBlockers()
@@ -282,7 +282,7 @@ public class LightBrushPuzzle : MonoBehaviour
     {
         UpdateMovementBlock();
         AnimateLinePulse();
-        if (JourneyRadialMenu.IsOpen || JourneyVoiceBoard.IsPointerCaptured || JourneyStoneThrowController.IsMovementBlocked || JourneyPlayerCombat.IsMovementBlocked)
+        if (JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen || JourneyVoiceBoard.IsPointerCaptured || JourneyStoneThrowController.IsMovementBlocked || JourneyPlayerCombat.IsMovementBlocked)
         {
             if (drawing) ResetBrush();
             return;

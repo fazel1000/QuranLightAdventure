@@ -1,0 +1,279 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyChestSetup.cs b/Assets/Game/Scripts/Editor/JourneyChestSetup.cs
+index 6df4e86..01ab1be 100644
+--- a/Assets/Game/Scripts/Editor/JourneyChestSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyChestSetup.cs
+@@ -114,47 +114,112 @@ public static class JourneyChestSetup
+         chest.chestAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+         chest.chestAnimator.applyRootMotion = false;
+         PrefabUtility.RecordPrefabInstancePropertyModifications(chest.chestAnimator);
++        RepairEffects(chest);
++        var box = chest.GetComponent<BoxCollider>();
++        if (!chest.GetComponentsInChildren<Collider>(true).Any(c => !c.isTrigger)) box = Undo.AddComponent<BoxCollider>(chest.gameObject);
++        if (box && box.center == Vector3.zero && box.size == Vector3.one)
++        {
++            Undo.RecordObject(box, "Fit chest collider"); box.center = Vector3.up; box.size = new Vector3(3, 2, 2);
++            PrefabUtility.RecordPrefabInstancePropertyModifications(box);
++        }
++    }
++    // The wood prefab already contains FX. Older setup added a second root and
++    // converted only that root, leaving the original opaque particles visible.
++    private static GameObject[] EffectRoots(JourneyChestQuiz chest)
++    {
++        return chest.GetComponentsInChildren<Transform>(true)
++            .Where(t => t != chest.transform &&
++                (t.gameObject == chest.lightFx || t.name == "Chest Light FX" ||
++                 t.name.StartsWith("Animated PBR Chest _Fx_D", StringComparison.Ordinal) ||
++                 (PrefabUtility.GetNearestPrefabInstanceRoot(t.gameObject) == t.gameObject &&
++                  PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(t.gameObject) == Source + "Fx/Animated PBR Chest _Fx_D.prefab")))
++            .Select(t => t.gameObject).Distinct().ToArray();
++    }
++    private static void RepairEffects(JourneyChestQuiz chest)
++    {
++        var roots = EffectRoots(chest);
++        if (!chest.lightFx || chest.lightFx == chest.gameObject || !chest.lightFx.transform.IsChildOf(chest.transform))
++            chest.lightFx = roots.FirstOrDefault();
+         if (!chest.lightFx)
+         {
+-            var fx = chest.transform.Find("Chest Light FX");
+-            if (!fx)
++            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Source + "Fx/Animated PBR Chest _Fx_D.prefab");
++            if (!prefab) throw new InvalidOperationException("Chest FX prefab is missing.");
++            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, chest.transform);
++            Undo.RegisterCreatedObjectUndo(go, "Create chest effects");
++            go.name = "Chest Light FX"; chest.lightFx = go;
++        }
++        roots = EffectRoots(chest);
++        foreach (var root in roots)
++        {
++            // Retain duplicate objects for Undo/prefab safety, but never play them.
++            Undo.RecordObject(root, "Disable initial/duplicate chest effects");
++            root.SetActive(false);
++            PrefabUtility.RecordPrefabInstancePropertyModifications(root);
++            foreach (var particle in root.GetComponentsInChildren<ParticleSystem>(true))
+             {
+-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Source + "Fx/Animated PBR Chest _Fx_D.prefab");
+-                if (!prefab) throw new InvalidOperationException("Chest FX prefab is missing.");
+-                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, chest.transform);
+-                Undo.RegisterCreatedObjectUndo(go, "Create chest effects"); go.name = "Chest Light FX"; fx = go.transform;
++                Undo.RecordObject(particle, "Disable chest particle auto-play");
++                var main = particle.main; main.playOnAwake = false;
++                particle.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
++                PrefabUtility.RecordPrefabInstancePropertyModifications(particle);
++            }
++            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
++            {
++                Undo.RecordObject(renderer, "Fix all chest glow renderers");
++                renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
++                var materials = renderer.sharedMaterials;
++                for (int i = 0; i < materials.Length; i++) materials[i] = GlowMaterial(materials[i]);
++                renderer.sharedMaterials = materials;
++                PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+             }
+-            chest.lightFx = fx.gameObject;
+         }
+-        Undo.RecordObject(chest.lightFx, "Disable initial chest effects"); chest.lightFx.SetActive(false);
+-        PrefabUtility.RecordPrefabInstancePropertyModifications(chest.lightFx);
+-        foreach (var renderer in chest.lightFx.GetComponentsInChildren<Renderer>(true))
++        EditorUtility.SetDirty(chest);
++        PrefabUtility.RecordPrefabInstancePropertyModifications(chest);
++    }
++    [MenuItem("Quran Kids/Chests/Repair Chest FX and Rewards")]
++    public static void RepairExisting()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        var scene = SceneManager.GetActiveScene();
++        var chests = All<JourneyChestQuiz>(scene);
++        if (chests.Length == 0) { Debug.LogError("Open the scene containing Question Chests first."); return; }
++        Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName("Repair chest effects and reward references");
++        foreach (var chest in chests)
+         {
+-            Undo.RecordObject(renderer, "Fix chest glow");
+-            renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
+-            var materials = renderer.sharedMaterials;
+-            for (int i = 0; i < materials.Length; i++) materials[i] = GlowMaterial(materials[i]);
+-            renderer.sharedMaterials = materials;
+-            PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
++            Undo.RecordObject(chest, "Repair chest FX reference");
++            RepairEffects(chest);
+         }
+-        var box = chest.GetComponent<BoxCollider>();
+-        if (!chest.GetComponentsInChildren<Collider>(true).Any(c => !c.isTrigger)) box = Undo.AddComponent<BoxCollider>(chest.gameObject);
+-        if (box && box.center == Vector3.zero && box.size == Vector3.one)
++        foreach (var panel in All<JourneyChestPanel>(scene))
+         {
+-            Undo.RecordObject(box, "Fit chest collider"); box.center = Vector3.up; box.size = new Vector3(3, 2, 2);
+-            PrefabUtility.RecordPrefabInstancePropertyModifications(box);
++            Undo.RecordObject(panel, "Connect chest rewards");
++            if (!panel.scoreTarget) panel.scoreTarget = All<LightBrushPuzzle>(scene).FirstOrDefault();
++            EditorUtility.SetDirty(panel);
++            PrefabUtility.RecordPrefabInstancePropertyModifications(panel);
+         }
++        AssetDatabase.SaveAssets(); EditorSceneManager.MarkSceneDirty(scene);
++        Undo.CollapseUndoOperations(undo);
++        Debug.Log("Chest FX repaired. Assign the five AudioClips on Question Chest UI, save the scene, then test Play Mode.");
+     }
+     private static Material GlowMaterial(Material source)
+     {
+         if (!source) return null;
+         var shader = AssetDatabase.LoadAssetAtPath<Shader>(GlowPath);
+         if (!shader) throw new InvalidOperationException("Chest glow shader is missing.");
+-        if (source.shader == shader) return source;
++        if (source.shader == shader)
++        {
++            Undo.RecordObject(source, "Repair glow render queue");
++            source.renderQueue = 3000; EditorUtility.SetDirty(source); return source;
++        }
+         string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(source));
+         string path = "Assets/Game/Data/ChestGlow_" + guid + ".mat";
+         var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+-        if (material) return material;
++        if (material)
++        {
++            // Repair cached materials too if a later URP conversion changed them.
++            Undo.RecordObject(material, "Repair cached chest glow shader");
++            material.shader = shader; material.renderQueue = 3000;
++            EditorUtility.SetDirty(material); return material;
++        }
+         material = new Material(shader) { name = source.name + " Chest Glow", renderQueue = 3000 };
+         string slot = source.HasProperty("_BaseMap") && source.GetTexture("_BaseMap") ? "_BaseMap" : "_MainTex";
+         if (source.HasProperty(slot))
+@@ -251,11 +316,16 @@ public static class JourneyChestSetup
+                 var state = machine.states.Select(s => s.state).FirstOrDefault(s => s.name == stateName);
+                 if (!state || !state.motion || state.transitions.Length != 0) errors.Add(chest.name + ": invalid state " + stateName);
+             }
+-            if (chest.lightFx)
+-                foreach (var renderer in chest.lightFx.GetComponentsInChildren<Renderer>(true))
++            foreach (var root in EffectRoots(chest))
++            {
++                if (root.activeSelf) errors.Add(chest.name + ": FX root must start inactive: " + root.name);
++                foreach (var particle in root.GetComponentsInChildren<ParticleSystem>(true))
++                    if (particle.main.playOnAwake) errors.Add(chest.name + ": particle auto-play is enabled.");
++                foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+                     foreach (var material in renderer.sharedMaterials)
+                         if (!material || material.shader != AssetDatabase.LoadAssetAtPath<Shader>(GlowPath) || !material.GetTexture("_BaseMap"))
+                             errors.Add(chest.name + ": invalid chest glow material.");
++            }
+         }
+         if (errors.Count == 0) Debug.Log("Question Chests: authoring checks passed. Test Play Mode and an Android build next.");
+         else Debug.LogError(string.Join("\n", errors));
+diff --git a/Assets/Game/Scripts/JourneyChestPanel.cs b/Assets/Game/Scripts/JourneyChestPanel.cs
+index f45254f..c24bcda 100644
+--- a/Assets/Game/Scripts/JourneyChestPanel.cs
++++ b/Assets/Game/Scripts/JourneyChestPanel.cs
+@@ -13,6 +13,19 @@ public sealed class JourneyChestPanel : MonoBehaviour
+     public Button[] answerButtons = new Button[4];
+     [Min(0f)] public float resultSeconds = 1.5f;
+     [Min(0.01f)] public float fadeSeconds = 0.4f;
++    public const int PointsPerCorrectAnswer = 20;
++    [Header("Reward")]
++    public LightBrushPuzzle scoreTarget;
++    [Header("Chest sounds (shared by all ten chests)")]
++    public AudioClip chestClickSound;
++    public AudioClip panelOpenSound;
++    public AudioClip correctAnswerSound;
++    public AudioClip wrongAnswerSound;
++    public AudioClip panelCloseSound;
++    [Range(0f, 1f)] public float soundVolume = 1f;
++    [Tooltip("Optional mixer group for the dedicated UI sound source.")]
++    public UnityEngine.Audio.AudioMixerGroup soundMixer;
++    private AudioSource soundSource;
+     private JourneyChestQuiz owner;
+     private JourneyChestQuestionBank bank;
+     private int start, question, score, lastAnswerFrame = -1;
+@@ -27,6 +40,34 @@ public sealed class JourneyChestPanel : MonoBehaviour
+         if (panel) panel.SetActive(false);
+     }
+     private void OnEnable() { JourneyLocalization.Changed += Refresh; }
++    public void PlayChestClick() => PlaySound(chestClickSound);
++    private void PlaySound(AudioClip clip)
++    {
++        if (!clip || !isActiveAndEnabled) return;
++        if (!soundSource)
++        {
++            // Live on the canvas, so hiding Panel never cuts off its closing sound.
++            soundSource = gameObject.AddComponent<AudioSource>();
++            soundSource.playOnAwake = false;
++            soundSource.loop = false;
++            soundSource.spatialBlend = 0f;
++            soundSource.ignoreListenerPause = true;
++        }
++        soundSource.outputAudioMixerGroup = soundMixer;
++        soundSource.PlayOneShot(clip, Mathf.Clamp01(soundVolume));
++    }
++    private void AwardCorrectAnswer()
++    {
++        if (!scoreTarget)
++            foreach (var root in gameObject.scene.GetRootGameObjects())
++            {
++                scoreTarget = root.GetComponentInChildren<LightBrushPuzzle>(true);
++                if (scoreTarget) break;
++            }
++        // AddCoins updates both TotalScore and the saved wallet/HUD. Never add twice.
++        if (scoreTarget) scoreTarget.AddCoins(PointsPerCorrectAnswer);
++        else JourneyCoinWallet.Add(PointsPerCorrectAnswer);
++    }
+     public void Show(JourneyChestQuiz chest, JourneyChestQuestionBank data, int number)
+     {
+         if (owner || !IsConfigured) { chest.FinishQuiz(); return; }
+@@ -36,12 +77,19 @@ public sealed class JourneyChestPanel : MonoBehaviour
+         for (int i = 0; i < 4; i++)
+         { answerButtons[i].gameObject.SetActive(true); answerButtons[i].onClick.AddListener(handlers[i]); }
+         panel.SetActive(true); lastAnswerFrame = Time.frameCount; Refresh();
++        PlaySound(panelOpenSound);
+     }
+     private void Answer(int selected)
+     {
+         if (!owner || finishing || lastAnswerFrame == Time.frameCount || selected < 0 || selected > 3) return;
+         lastAnswerFrame = Time.frameCount;
+-        if (selected == bank.questions[start + question].correctIndex) score++;
++        if (selected == bank.questions[start + question].correctIndex)
++        {
++            score++;
++            AwardCorrectAnswer();
++            PlaySound(correctAnswerSound);
++        }
++        else PlaySound(wrongAnswerSound);
+         question++;
+         if (question == 10)
+         {
+@@ -57,7 +105,7 @@ public sealed class JourneyChestPanel : MonoBehaviour
+         if (!owner) return;
+         Write(titleText, JourneyLocalization.Choose("صندوق سؤال ", "Question Chest ", "صندوق الأسئلة ") + owner.chestNumber);
+         Write(progressText, Mathf.Min(question + 1, 10) + " / 10");
+-        Write(scoreText, JourneyLocalization.Choose("امتیاز: ", "Score: ", "النتيجة: ") + score + " / 10");
++        Write(scoreText, JourneyLocalization.Choose("امتیاز: ", "Score: ", "النتيجة: ") + (score * PointsPerCorrectAnswer) + " / " + (10 * PointsPerCorrectAnswer));
+         if (finishing) { Write(questionText, JourneyLocalization.Choose("آزمون تمام شد", "Quiz complete", "اكتمل الاختبار")); return; }
+         var localized = bank.questions[start + question].Localized;
+         Write(questionText, localized.question);
+@@ -70,6 +118,7 @@ public sealed class JourneyChestPanel : MonoBehaviour
+         float elapsed = 0f;
+         while (elapsed < fadeSeconds)
+         { elapsed += Time.unscaledDeltaTime; group.alpha = 1f - Mathf.Clamp01(elapsed / Mathf.Max(0.01f, fadeSeconds)); yield return null; }
++        PlaySound(panelCloseSound);
+         var chest = owner; Hide(); if (chest) chest.FinishQuiz();
+     }
+     private void Hide()
+diff --git a/Assets/Game/Scripts/JourneyChestQuiz.cs b/Assets/Game/Scripts/JourneyChestQuiz.cs
+index 0b59bce..3e48121 100644
+--- a/Assets/Game/Scripts/JourneyChestQuiz.cs
++++ b/Assets/Game/Scripts/JourneyChestQuiz.cs
+@@ -88,6 +88,7 @@ public sealed class JourneyChestQuiz : MonoBehaviour
+         if (!JourneyChestQuestionBank.TryLoad(questionBank, out bank)) return;
+         active = this; running = true;
+         if (character) { savedControl = character.Player.IsControllable; character.Player.IsControllable = false; }
++        quizPanel.PlayChestClick();
+         StartCoroutine(OpenSequence());
+     }
+     private IEnumerator OpenSequence()
+@@ -114,6 +115,10 @@ public sealed class JourneyChestQuiz : MonoBehaviour
+     }
+     private void SetEffects(bool value)
+     {
++        // Also clear legacy embedded particles, not only the assigned FX root.
++        if (!value)
++            foreach (var particle in GetComponentsInChildren<ParticleSystem>(true))
++                particle.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+         if (!lightFx) return;
+         lightFx.SetActive(value);
+         foreach (var ps in lightFx.GetComponentsInChildren<ParticleSystem>(true))

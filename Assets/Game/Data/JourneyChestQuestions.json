@@ -1,0 +1,3104 @@
+{
+  "questions": [
+    {
+      "id": 1,
+      "correctIndex": 0,
+      "fa": {
+        "question": "در جشن قرآن، دانش‌آموزان چه کاری می‌توانند انجام دهند؟",
+        "options": [
+          "یک شعر یا سوره زیبا بخوانند",
+          "در حیاط بدوند",
+          "مسئله ریاضی حل کنند",
+          "با توپ بازی کنند"
+        ]
+      },
+      "en": {
+        "question": "What can pupils do at the Quran celebration?",
+        "options": [
+          "Recite a poem or a beautiful surah",
+          "Run in the yard",
+          "Solve a maths problem",
+          "Play ball"
+        ]
+      },
+      "ar": {
+        "question": "ماذا يمكن للتلاميذ أن يفعلوا في احتفال القرآن؟",
+        "options": [
+          "إنشاد قصيدة أو تلاوة سورة جميلة",
+          "الجري في الساحة",
+          "حل مسألة حسابية",
+          "اللعب بالكرة"
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "correctIndex": 3,
+      "fa": {
+        "question": "«بسم الله» یعنی چه؟",
+        "options": [
+          "سلام بر شما",
+          "الهی شکر",
+          "قرآن بخوانیم",
+          "به نام خدا"
+        ]
+      },
+      "en": {
+        "question": "What does “Bismillah” mean?",
+        "options": [
+          "Peace be upon you",
+          "Thanks be to God",
+          "Let us read the Quran",
+          "In the name of God"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «بسم الله»؟",
+        "options": [
+          "السلام عليكم",
+          "الشكر لله",
+          "لنقرأ القرآن",
+          "باسم الله"
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "correctIndex": 1,
+      "fa": {
+        "question": "معنی «بسم الله الرحمن الرحیم» در کتاب چیست؟",
+        "options": [
+          "خداوند آفریننده همه چیز است",
+          "به نام خداوند بخشنده مهربان",
+          "سلام بر شما",
+          "پروردگارا دانش مرا زیاد کن"
+        ]
+      },
+      "en": {
+        "question": "What does “Bismillahir-Rahmanir-Rahim” mean in the book?",
+        "options": [
+          "God created everything",
+          "In the name of God, the Most Gracious, the Most Merciful",
+          "Peace be upon you",
+          "My Lord, increase my knowledge"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «بسم الله الرحمن الرحيم» في الكتاب؟",
+        "options": [
+          "الله خالق كل شيء",
+          "باسم الله الواسع الرحمة الرحيم",
+          "السلام عليكم",
+          "رب زدني علما"
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "correctIndex": 0,
+      "fa": {
+        "question": "سوره‌ای که در درس اول آموزش داده می‌شود کدام است؟",
+        "options": [
+          "سوره توحید",
+          "سوره کوثر",
+          "سوره فلق",
+          "سوره ناس"
+        ]
+      },
+      "en": {
+        "question": "Which surah is taught in lesson one?",
+        "options": [
+          "Al-Ikhlas",
+          "Al-Kawthar",
+          "Al-Falaq",
+          "An-Nas"
+        ]
+      },
+      "ar": {
+        "question": "ما السورة التي نتعلمها في الدرس الأول؟",
+        "options": [
+          "الإخلاص",
+          "الكوثر",
+          "الفلق",
+          "الناس"
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "correctIndex": 3,
+      "fa": {
+        "question": "سوره توحید در کتاب چند آیه دارد؟",
+        "options": [
+          "دو آیه",
+          "سه آیه",
+          "پنج آیه",
+          "چهار آیه"
+        ]
+      },
+      "en": {
+        "question": "How many verses does Al-Ikhlas have in the book?",
+        "options": [
+          "Two",
+          "Three",
+          "Five",
+          "Four"
+        ]
+      },
+      "ar": {
+        "question": "كم آية في سورة الإخلاص في الكتاب؟",
+        "options": [
+          "آيتان",
+          "ثلاث آيات",
+          "خمس آيات",
+          "أربع آيات"
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "correctIndex": 0,
+      "fa": {
+        "question": "عبارت «قل هو الله احد» چه چیزی را بیان می‌کند؟",
+        "options": [
+          "خدا یکتا و یگانه است",
+          "خدا به ما آب داده است",
+          "باید به پدر و مادر نیکی کنیم",
+          "باید لباس خود را تمیز نگه داریم"
+        ]
+      },
+      "en": {
+        "question": "What does “Qul huwa Allahu ahad” tell us?",
+        "options": [
+          "God is One",
+          "God has given us water",
+          "We should be kind to our parents",
+          "We should keep our clothes clean"
+        ]
+      },
+      "ar": {
+        "question": "ماذا تخبرنا عبارة «قل هو الله أحد»؟",
+        "options": [
+          "الله واحد أحد",
+          "الله أعطانا الماء",
+          "علينا الإحسان إلى الوالدين",
+          "علينا المحافظة على نظافة ملابسنا"
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "correctIndex": 1,
+      "fa": {
+        "question": "پیام قرآنی درس اول چه معنایی دارد؟",
+        "options": [
+          "از خدا تشکر کنید",
+          "سلام بر شما",
+          "فرزندم نماز بخوان",
+          "خدا نیکوکاران را دوست دارد"
+        ]
+      },
+      "en": {
+        "question": "What does the Quranic message in lesson one mean?",
+        "options": [
+          "Thank God",
+          "Peace be upon you",
+          "My child, pray",
+          "God loves those who do good"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى الرسالة القرآنية في الدرس الأول؟",
+        "options": [
+          "اشكروا الله",
+          "السلام عليكم",
+          "يا بني أقم الصلاة",
+          "الله يحب المحسنين"
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "correctIndex": 0,
+      "fa": {
+        "question": "معنی «سلام علیکم» چیست؟",
+        "options": [
+          "سلام بر شما",
+          "به نام خدا",
+          "الهی شکر",
+          "خدا با ماست"
+        ]
+      },
+      "en": {
+        "question": "What does “Salam alaykum” mean?",
+        "options": [
+          "Peace be upon you",
+          "In the name of God",
+          "Thanks be to God",
+          "God is with us"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «سلام عليكم»؟",
+        "options": [
+          "السلام لكم",
+          "باسم الله",
+          "الشكر لله",
+          "الله معنا"
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "correctIndex": 1,
+      "fa": {
+        "question": "در یکی از فعالیت‌های درس اول، دانش‌آموزان چه کاری را نمایش می‌دهند؟",
+        "options": [
+          "غذا پختن",
+          "سلام کردن به یکدیگر",
+          "آب دادن به گل",
+          "بازی با توپ"
+        ]
+      },
+      "en": {
+        "question": "What do pupils act out in a lesson-one activity?",
+        "options": [
+          "Cooking",
+          "Greeting one another",
+          "Watering a flower",
+          "Playing ball"
+        ]
+      },
+      "ar": {
+        "question": "ماذا يمثل التلاميذ في أحد أنشطة الدرس الأول؟",
+        "options": [
+          "الطبخ",
+          "إلقاء السلام بعضهم على بعض",
+          "سقي زهرة",
+          "اللعب بالكرة"
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "correctIndex": 1,
+      "fa": {
+        "question": "در شعر درس اول، برای آغاز کارها کدام عبارت تکرار می‌شود؟",
+        "options": [
+          "الحمد لله",
+          "بسم الله",
+          "سلام علیکم",
+          "رب زدنی علما"
+        ]
+      },
+      "en": {
+        "question": "Which phrase is repeated when beginning tasks in the lesson-one poem?",
+        "options": [
+          "Alhamdulillah",
+          "Bismillah",
+          "Salam alaykum",
+          "Rabbi zidni ilma"
+        ]
+      },
+      "ar": {
+        "question": "ما العبارة التي تتكرر عند بدء الأعمال في أنشودة الدرس الأول؟",
+        "options": [
+          "الحمد لله",
+          "بسم الله",
+          "سلام عليكم",
+          "رب زدني علما"
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "correctIndex": 2,
+      "fa": {
+        "question": "عنوان درس دوم کتاب چیست؟",
+        "options": [
+          "خانه ما",
+          "کودک مسلمان",
+          "نعمت‌های خدا",
+          "مدرسه ما"
+        ]
+      },
+      "en": {
+        "question": "What is the title of lesson two?",
+        "options": [
+          "Our Home",
+          "The Muslim Child",
+          "God’s Blessings",
+          "Our School"
+        ]
+      },
+      "ar": {
+        "question": "ما عنوان الدرس الثاني؟",
+        "options": [
+          "بيتنا",
+          "الطفل المسلم",
+          "نعم الله",
+          "مدرستنا"
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "correctIndex": 1,
+      "fa": {
+        "question": "سوره‌ای که در درس دوم آموزش داده می‌شود کدام است؟",
+        "options": [
+          "سوره عصر",
+          "سوره کوثر",
+          "سوره حمد",
+          "سوره نصر"
+        ]
+      },
+      "en": {
+        "question": "Which surah is taught in lesson two?",
+        "options": [
+          "Al-Asr",
+          "Al-Kawthar",
+          "Al-Fatihah",
+          "An-Nasr"
+        ]
+      },
+      "ar": {
+        "question": "ما السورة التي نتعلمها في الدرس الثاني؟",
+        "options": [
+          "العصر",
+          "الكوثر",
+          "الفاتحة",
+          "النصر"
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "correctIndex": 3,
+      "fa": {
+        "question": "عبارت «الحمد لله» در کتاب چگونه معنا شده است؟",
+        "options": [
+          "سلام بر شما",
+          "به نام خدا",
+          "خدا همیشه با ماست",
+          "الهی شکر"
+        ]
+      },
+      "en": {
+        "question": "How does the book explain “Alhamdulillah”?",
+        "options": [
+          "Peace be upon you",
+          "In the name of God",
+          "God is always with us",
+          "Thanks be to God"
+        ]
+      },
+      "ar": {
+        "question": "كيف يشرح الكتاب عبارة «الحمد لله»؟",
+        "options": [
+          "السلام عليكم",
+          "باسم الله",
+          "الله معنا دائما",
+          "الشكر لله"
+        ]
+      }
+    },
+    {
+      "id": 14,
+      "correctIndex": 1,
+      "fa": {
+        "question": "معنی واژه «حمد» چیست؟",
+        "options": [
+          "دانش",
+          "شکر",
+          "نماز",
+          "پیامبر"
+        ]
+      },
+      "en": {
+        "question": "What does “hamd” mean?",
+        "options": [
+          "Knowledge",
+          "Praise and thanks",
+          "Prayer",
+          "Prophet"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى كلمة «حمد»؟",
+        "options": [
+          "العلم",
+          "الشكر والثناء",
+          "الصلاة",
+          "النبي"
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "correctIndex": 2,
+      "fa": {
+        "question": "پیام «واشکروا نعمة الله» ما را به چه کاری دعوت می‌کند؟",
+        "options": [
+          "نعمت‌ها را هدر بدهیم",
+          "با دوستان خود دعوا کنیم",
+          "از نعمت‌های خدا تشکر کنیم",
+          "از درس خواندن دوری کنیم"
+        ]
+      },
+      "en": {
+        "question": "What does “Washkuru ni‘mat Allah” ask us to do?",
+        "options": [
+          "Waste blessings",
+          "Fight with friends",
+          "Give thanks for God’s blessings",
+          "Avoid studying"
+        ]
+      },
+      "ar": {
+        "question": "إلى ماذا تدعونا «واشكروا نعمة الله»؟",
+        "options": [
+          "إهدار النعم",
+          "الشجار مع الأصدقاء",
+          "شكر نعم الله",
+          "الابتعاد عن الدراسة"
+        ]
+      }
+    },
+    {
+      "id": 16,
+      "correctIndex": 3,
+      "fa": {
+        "question": "در گفت‌وگوی درس دوم، کدام نعمت خدا به طور ویژه مطرح می‌شود؟",
+        "options": [
+          "برف",
+          "طلا",
+          "اسباب‌بازی",
+          "آب"
+        ]
+      },
+      "en": {
+        "question": "Which blessing is discussed especially in lesson two?",
+        "options": [
+          "Snow",
+          "Gold",
+          "Toys",
+          "Water"
+        ]
+      },
+      "ar": {
+        "question": "ما النعمة التي يناقشها الدرس الثاني خاصة؟",
+        "options": [
+          "الثلج",
+          "الذهب",
+          "الألعاب",
+          "الماء"
+        ]
+      }
+    },
+    {
+      "id": 17,
+      "correctIndex": 3,
+      "fa": {
+        "question": "نام داستان درس دوم چیست؟",
+        "options": [
+          "هدیه پدربزرگ",
+          "مهربان‌ترین معلم",
+          "کودکی حضرت موسی",
+          "داستان نان"
+        ]
+      },
+      "en": {
+        "question": "What is the story in lesson two called?",
+        "options": [
+          "Grandfather’s Gift",
+          "The Kindest Teacher",
+          "Moses’ Childhood",
+          "The Story of Bread"
+        ]
+      },
+      "ar": {
+        "question": "ما اسم قصة الدرس الثاني؟",
+        "options": [
+          "هدية الجد",
+          "أطيب معلم",
+          "طفولة موسى",
+          "قصة الخبز"
+        ]
+      }
+    },
+    {
+      "id": 18,
+      "correctIndex": 3,
+      "fa": {
+        "question": "در داستان نان، کشاورز چه چیزی می‌کارد؟",
+        "options": [
+          "برنج",
+          "سیب",
+          "انگور",
+          "گندم"
+        ]
+      },
+      "en": {
+        "question": "What does the farmer plant in The Story of Bread?",
+        "options": [
+          "Rice",
+          "Apples",
+          "Grapes",
+          "Wheat"
+        ]
+      },
+      "ar": {
+        "question": "ماذا يزرع الفلاح في قصة الخبز؟",
+        "options": [
+          "الأرز",
+          "التفاح",
+          "العنب",
+          "القمح"
+        ]
+      }
+    },
+    {
+      "id": 19,
+      "correctIndex": 2,
+      "fa": {
+        "question": "پس از رشد گندم، در داستان چه کاری انجام می‌شود؟",
+        "options": [
+          "چیدن سیب از درخت",
+          "شستن لباس‌ها",
+          "برداشت گندم",
+          "ساختن خانه"
+        ]
+      },
+      "en": {
+        "question": "What happens after the wheat grows in the story?",
+        "options": [
+          "Picking apples",
+          "Washing clothes",
+          "Harvesting wheat",
+          "Building a house"
+        ]
+      },
+      "ar": {
+        "question": "ماذا يحدث بعد نمو القمح في القصة؟",
+        "options": [
+          "قطف التفاح",
+          "غسل الملابس",
+          "حصاد القمح",
+          "بناء بيت"
+        ]
+      }
+    },
+    {
+      "id": 20,
+      "correctIndex": 1,
+      "fa": {
+        "question": "نان در کجا پخته می‌شود؟",
+        "options": [
+          "در یخچال",
+          "در تنور نانوایی",
+          "در رودخانه",
+          "در باغ"
+        ]
+      },
+      "en": {
+        "question": "Where is bread baked?",
+        "options": [
+          "In a fridge",
+          "In a bakery oven",
+          "In a river",
+          "In a garden"
+        ]
+      },
+      "ar": {
+        "question": "أين يخبز الخبز؟",
+        "options": [
+          "في الثلاجة",
+          "في فرن المخبز",
+          "في النهر",
+          "في الحديقة"
+        ]
+      }
+    },
+    {
+      "id": 21,
+      "correctIndex": 3,
+      "fa": {
+        "question": "عنوان درس سوم کتاب چیست؟",
+        "options": [
+          "نعمت‌های خدا",
+          "قرآن بخوانیم",
+          "پیامبران خدا",
+          "خانه ما"
+        ]
+      },
+      "en": {
+        "question": "What is the title of lesson three?",
+        "options": [
+          "God’s Blessings",
+          "Let Us Read the Quran",
+          "God’s Prophets",
+          "Our Home"
+        ]
+      },
+      "ar": {
+        "question": "ما عنوان الدرس الثالث؟",
+        "options": [
+          "نعم الله",
+          "لنقرأ القرآن",
+          "أنبياء الله",
+          "بيتنا"
+        ]
+      }
+    },
+    {
+      "id": 22,
+      "correctIndex": 2,
+      "fa": {
+        "question": "سوره‌ای که در درس سوم آموزش داده می‌شود کدام است؟",
+        "options": [
+          "سوره توحید",
+          "سوره فلق",
+          "سوره عصر",
+          "سوره کوثر"
+        ]
+      },
+      "en": {
+        "question": "Which surah is taught in lesson three?",
+        "options": [
+          "Al-Ikhlas",
+          "Al-Falaq",
+          "Al-Asr",
+          "Al-Kawthar"
+        ]
+      },
+      "ar": {
+        "question": "ما السورة التي نتعلمها في الدرس الثالث؟",
+        "options": [
+          "الإخلاص",
+          "الفلق",
+          "العصر",
+          "الكوثر"
+        ]
+      }
+    },
+    {
+      "id": 23,
+      "correctIndex": 2,
+      "fa": {
+        "question": "پیام «وبالوالدین احسانا» درباره چه کسانی است؟",
+        "options": [
+          "همسایه‌ها",
+          "هم‌کلاسی‌ها",
+          "پدر و مادر",
+          "فروشندگان"
+        ]
+      },
+      "en": {
+        "question": "Who does “Wa bil-walidayni ihsana” refer to?",
+        "options": [
+          "Neighbours",
+          "Classmates",
+          "Parents",
+          "Shopkeepers"
+        ]
+      },
+      "ar": {
+        "question": "عن من تتحدث «وبالوالدين إحسانا»؟",
+        "options": [
+          "الجيران",
+          "زملاء الصف",
+          "الأب والأم",
+          "البائعين"
+        ]
+      }
+    },
+    {
+      "id": 24,
+      "correctIndex": 2,
+      "fa": {
+        "question": "معنی واژه «والدین» چیست؟",
+        "options": [
+          "دوستان",
+          "معلمان",
+          "پدر و مادر",
+          "فرزندان"
+        ]
+      },
+      "en": {
+        "question": "What does “walidayn” mean?",
+        "options": [
+          "Friends",
+          "Teachers",
+          "Father and mother",
+          "Children"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «والدين»؟",
+        "options": [
+          "الأصدقاء",
+          "المعلمون",
+          "الأب والأم",
+          "الأبناء"
+        ]
+      }
+    },
+    {
+      "id": 25,
+      "correctIndex": 3,
+      "fa": {
+        "question": "معنی واژه «احسان» چیست؟",
+        "options": [
+          "بازی و سرگرمی",
+          "خواب و استراحت",
+          "خوردن و آشامیدن",
+          "خوبی و نیکی"
+        ]
+      },
+      "en": {
+        "question": "What does “ihsan” mean?",
+        "options": [
+          "Playing",
+          "Sleeping and resting",
+          "Eating and drinking",
+          "Kindness and doing good"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «إحسان»؟",
+        "options": [
+          "اللعب والتسلية",
+          "النوم والراحة",
+          "الأكل والشرب",
+          "الخير وفعل المعروف"
+        ]
+      }
+    },
+    {
+      "id": 26,
+      "correctIndex": 1,
+      "fa": {
+        "question": "پیام قرآنی درس سوم از ما چه می‌خواهد؟",
+        "options": [
+          "به دیگران دروغ بگوییم",
+          "به پدر و مادر نیکی کنیم",
+          "وسایل را خراب کنیم",
+          "از کمک کردن خودداری کنیم"
+        ]
+      },
+      "en": {
+        "question": "What does the Quranic message in lesson three ask of us?",
+        "options": [
+          "Lie to others",
+          "Be kind to our parents",
+          "Break things",
+          "Refuse to help"
+        ]
+      },
+      "ar": {
+        "question": "ماذا تطلب منا الرسالة القرآنية في الدرس الثالث؟",
+        "options": [
+          "الكذب على الآخرين",
+          "الإحسان إلى الوالدين",
+          "إتلاف الأشياء",
+          "الامتناع عن المساعدة"
+        ]
+      }
+    },
+    {
+      "id": 27,
+      "correctIndex": 1,
+      "fa": {
+        "question": "نام داستان درس سوم چیست؟",
+        "options": [
+          "داستان نان",
+          "هدیه پدربزرگ",
+          "کلاس قرآن",
+          "هدیه باارزش"
+        ]
+      },
+      "en": {
+        "question": "What is the story in lesson three called?",
+        "options": [
+          "The Story of Bread",
+          "Grandfather’s Gift",
+          "Quran Class",
+          "A Precious Gift"
+        ]
+      },
+      "ar": {
+        "question": "ما اسم قصة الدرس الثالث؟",
+        "options": [
+          "قصة الخبز",
+          "هدية الجد",
+          "درس القرآن",
+          "هدية ثمينة"
+        ]
+      }
+    },
+    {
+      "id": 28,
+      "correctIndex": 2,
+      "fa": {
+        "question": "پدربزرگ بچه‌ها را برای چه کاری تشویق می‌کند؟",
+        "options": [
+          "بازی کردن در خیابان",
+          "تماشای تلویزیون",
+          "یاد گرفتن سوره‌هایی از قرآن",
+          "خریدن اسباب‌بازی"
+        ]
+      },
+      "en": {
+        "question": "What does Grandfather praise the children for?",
+        "options": [
+          "Playing in the street",
+          "Watching television",
+          "Learning surahs from the Quran",
+          "Buying toys"
+        ]
+      },
+      "ar": {
+        "question": "على ماذا يشجع الجد الأطفال؟",
+        "options": [
+          "اللعب في الشارع",
+          "مشاهدة التلفاز",
+          "تعلم سور من القرآن",
+          "شراء الألعاب"
+        ]
+      }
+    },
+    {
+      "id": 29,
+      "correctIndex": 0,
+      "fa": {
+        "question": "جمله «آفرین به شما که سوره‌هایی از قرآن را یاد گرفته‌اید» را چه کسی می‌گوید؟",
+        "options": [
+          "پدربزرگ",
+          "آموزگار",
+          "پدر",
+          "دوست بچه‌ها"
+        ]
+      },
+      "en": {
+        "question": "Who says, “Well done for learning surahs from the Quran”?",
+        "options": [
+          "Grandfather",
+          "The teacher",
+          "Father",
+          "The children’s friend"
+        ]
+      },
+      "ar": {
+        "question": "من يقول «أحسنتم لتعلمكم سورا من القرآن»؟",
+        "options": [
+          "الجد",
+          "المعلم",
+          "الأب",
+          "صديق الأطفال"
+        ]
+      }
+    },
+    {
+      "id": 30,
+      "correctIndex": 1,
+      "fa": {
+        "question": "کدام کار نمونه‌ای از نیکی به پدر و مادر است؟",
+        "options": [
+          "بی‌توجهی به حرفشان",
+          "کمک کردن به آن‌ها",
+          "ناراحت کردن آن‌ها",
+          "خراب کردن وسایل خانه"
+        ]
+      },
+      "en": {
+        "question": "Which action shows kindness to parents?",
+        "options": [
+          "Ignoring them",
+          "Helping them",
+          "Upsetting them",
+          "Breaking things at home"
+        ]
+      },
+      "ar": {
+        "question": "أي عمل يدل على الإحسان إلى الوالدين؟",
+        "options": [
+          "تجاهل كلامهما",
+          "مساعدتهما",
+          "إزعاجهما",
+          "إتلاف أشياء البيت"
+        ]
+      }
+    },
+    {
+      "id": 31,
+      "correctIndex": 2,
+      "fa": {
+        "question": "عنوان درس چهارم کتاب چیست؟",
+        "options": [
+          "خانه ما",
+          "کودک مسلمان",
+          "قرآن بخوانیم",
+          "نعمت‌های خدا"
+        ]
+      },
+      "en": {
+        "question": "What is the title of lesson four?",
+        "options": [
+          "Our Home",
+          "The Muslim Child",
+          "Let Us Read the Quran",
+          "God’s Blessings"
+        ]
+      },
+      "ar": {
+        "question": "ما عنوان الدرس الرابع؟",
+        "options": [
+          "بيتنا",
+          "الطفل المسلم",
+          "لنقرأ القرآن",
+          "نعم الله"
+        ]
+      }
+    },
+    {
+      "id": 32,
+      "correctIndex": 2,
+      "fa": {
+        "question": "سوره‌ای که در درس چهارم آموزش داده می‌شود کدام است؟",
+        "options": [
+          "سوره عصر",
+          "سوره فیل",
+          "سوره ناس",
+          "سوره کوثر"
+        ]
+      },
+      "en": {
+        "question": "Which surah is taught in lesson four?",
+        "options": [
+          "Al-Asr",
+          "Al-Fil",
+          "An-Nas",
+          "Al-Kawthar"
+        ]
+      },
+      "ar": {
+        "question": "ما السورة التي نتعلمها في الدرس الرابع؟",
+        "options": [
+          "العصر",
+          "الفيل",
+          "الناس",
+          "الكوثر"
+        ]
+      }
+    },
+    {
+      "id": 33,
+      "correctIndex": 3,
+      "fa": {
+        "question": "طبق سخن حضرت فاطمه، چه کسی به حسن و حسین سوره‌هایی از قرآن را آموزش می‌داد؟",
+        "options": [
+          "امام علی",
+          "پدربزرگ",
+          "آموزگار مدرسه",
+          "پیامبر خدا حضرت محمد"
+        ]
+      },
+      "en": {
+        "question": "According to Lady Fatimah, who taught Hasan and Husayn surahs from the Quran?",
+        "options": [
+          "Imam Ali",
+          "Grandfather",
+          "The schoolteacher",
+          "Prophet Muhammad"
+        ]
+      },
+      "ar": {
+        "question": "بحسب قول السيدة فاطمة، من كان يعلم الحسن والحسين سورا من القرآن؟",
+        "options": [
+          "الإمام علي",
+          "الجد",
+          "معلم المدرسة",
+          "النبي محمد"
+        ]
+      }
+    },
+    {
+      "id": 34,
+      "correctIndex": 1,
+      "fa": {
+        "question": "چه کسی سخن مربوط به آموزش قرآن به حسن و حسین را نقل کرده است؟",
+        "options": [
+          "حضرت زینب",
+          "حضرت فاطمه",
+          "مادر حضرت موسی",
+          "آموزگار کلاس"
+        ]
+      },
+      "en": {
+        "question": "Who related the account of teaching the Quran to Hasan and Husayn?",
+        "options": [
+          "Lady Zaynab",
+          "Lady Fatimah",
+          "Moses’ mother",
+          "The class teacher"
+        ]
+      },
+      "ar": {
+        "question": "من نقل الكلام عن تعليم الحسن والحسين القرآن؟",
+        "options": [
+          "السيدة زينب",
+          "السيدة فاطمة",
+          "أم موسى",
+          "معلم الصف"
+        ]
+      }
+    },
+    {
+      "id": 35,
+      "correctIndex": 2,
+      "fa": {
+        "question": "پیامبر به چند فرزند خود سوره‌هایی از قرآن را آموزش می‌داد؟",
+        "options": [
+          "یک فرزند",
+          "سه فرزند",
+          "دو فرزند",
+          "چهار فرزند"
+        ]
+      },
+      "en": {
+        "question": "How many of his young family members did the Prophet teach surahs to in the story?",
+        "options": [
+          "One",
+          "Three",
+          "Two",
+          "Four"
+        ]
+      },
+      "ar": {
+        "question": "كم طفلا من أهل بيته كان النبي يعلم سورا من القرآن في القصة؟",
+        "options": [
+          "واحد",
+          "ثلاثة",
+          "اثنان",
+          "أربعة"
+        ]
+      }
+    },
+    {
+      "id": 36,
+      "correctIndex": 3,
+      "fa": {
+        "question": "نام دو فرزندی که پیامبر به آن‌ها قرآن می‌آموخت چه بود؟",
+        "options": [
+          "موسی و هارون",
+          "علی و جعفر",
+          "ابراهیم و اسماعیل",
+          "حسن و حسین"
+        ]
+      },
+      "en": {
+        "question": "What were the names of the two children the Prophet taught?",
+        "options": [
+          "Moses and Aaron",
+          "Ali and Ja‘far",
+          "Abraham and Ishmael",
+          "Hasan and Husayn"
+        ]
+      },
+      "ar": {
+        "question": "ما اسما الطفلين اللذين علمهما النبي القرآن؟",
+        "options": [
+          "موسى وهارون",
+          "علي وجعفر",
+          "إبراهيم وإسماعيل",
+          "الحسن والحسين"
+        ]
+      }
+    },
+    {
+      "id": 37,
+      "correctIndex": 2,
+      "fa": {
+        "question": "نام داستان آموزش قرآن به حسن و حسین چیست؟",
+        "options": [
+          "داستان نان",
+          "هدیه پدربزرگ",
+          "مهربان‌ترین معلم",
+          "کلاس قرآن"
+        ]
+      },
+      "en": {
+        "question": "What is the story about teaching Hasan and Husayn called?",
+        "options": [
+          "The Story of Bread",
+          "Grandfather’s Gift",
+          "The Kindest Teacher",
+          "Quran Class"
+        ]
+      },
+      "ar": {
+        "question": "ما اسم قصة تعليم الحسن والحسين القرآن؟",
+        "options": [
+          "قصة الخبز",
+          "هدية الجد",
+          "أطيب معلم",
+          "درس القرآن"
+        ]
+      }
+    },
+    {
+      "id": 38,
+      "correctIndex": 1,
+      "fa": {
+        "question": "در داستان «هدیه باارزش»، چه کسی از معلم قرآن فرزندش تشکر کرد؟",
+        "options": [
+          "امام حسن",
+          "امام حسین",
+          "پدربزرگ",
+          "حضرت موسی"
+        ]
+      },
+      "en": {
+        "question": "Who thanked his child’s Quran teacher in A Precious Gift?",
+        "options": [
+          "Imam Hasan",
+          "Imam Husayn",
+          "Grandfather",
+          "Prophet Moses"
+        ]
+      },
+      "ar": {
+        "question": "من شكر معلم القرآن لابنه في قصة «هدية ثمينة»؟",
+        "options": [
+          "الإمام الحسن",
+          "الإمام الحسين",
+          "الجد",
+          "النبي موسى"
+        ]
+      }
+    },
+    {
+      "id": 39,
+      "correctIndex": 3,
+      "fa": {
+        "question": "امام حسین از چه کسی تشکر کرد؟",
+        "options": [
+          "از نانوا",
+          "از کشاورز",
+          "از هم‌کلاسی فرزندش",
+          "از معلم قرآن فرزندش"
+        ]
+      },
+      "en": {
+        "question": "Whom did Imam Husayn thank?",
+        "options": [
+          "The baker",
+          "The farmer",
+          "His child’s classmate",
+          "His child’s Quran teacher"
+        ]
+      },
+      "ar": {
+        "question": "من شكر الإمام الحسين؟",
+        "options": [
+          "الخباز",
+          "الفلاح",
+          "زميل ابنه",
+          "معلم القرآن لابنه"
+        ]
+      }
+    },
+    {
+      "id": 40,
+      "correctIndex": 0,
+      "fa": {
+        "question": "سوره ناس با پناه بردن به چه کسی آغاز می‌شود؟",
+        "options": [
+          "پروردگار مردم",
+          "پدربزرگ",
+          "آموزگار",
+          "کشاورز"
+        ]
+      },
+      "en": {
+        "question": "An-Nas begins by seeking refuge in whom?",
+        "options": [
+          "The Lord of humankind",
+          "Grandfather",
+          "The teacher",
+          "The farmer"
+        ]
+      },
+      "ar": {
+        "question": "تبدأ سورة الناس بالاستعاذة بمن؟",
+        "options": [
+          "رب الناس",
+          "الجد",
+          "المعلم",
+          "الفلاح"
+        ]
+      }
+    },
+    {
+      "id": 41,
+      "correctIndex": 0,
+      "fa": {
+        "question": "عنوان درس پنجم کتاب چیست؟",
+        "options": [
+          "کودک مسلمان",
+          "مدرسه ما",
+          "پیامبران خدا",
+          "خانه ما"
+        ]
+      },
+      "en": {
+        "question": "What is the title of lesson five?",
+        "options": [
+          "The Muslim Child",
+          "Our School",
+          "God’s Prophets",
+          "Our Home"
+        ]
+      },
+      "ar": {
+        "question": "ما عنوان الدرس الخامس؟",
+        "options": [
+          "الطفل المسلم",
+          "مدرستنا",
+          "أنبياء الله",
+          "بيتنا"
+        ]
+      }
+    },
+    {
+      "id": 42,
+      "correctIndex": 0,
+      "fa": {
+        "question": "سوره‌ای که در درس پنجم آموزش داده می‌شود کدام است؟",
+        "options": [
+          "سوره حمد",
+          "سوره ناس",
+          "سوره نصر",
+          "سوره فیل"
+        ]
+      },
+      "en": {
+        "question": "Which surah is taught in lesson five?",
+        "options": [
+          "Al-Fatihah",
+          "An-Nas",
+          "An-Nasr",
+          "Al-Fil"
+        ]
+      },
+      "ar": {
+        "question": "ما السورة التي نتعلمها في الدرس الخامس؟",
+        "options": [
+          "الفاتحة",
+          "الناس",
+          "النصر",
+          "الفيل"
+        ]
+      }
+    },
+    {
+      "id": 43,
+      "correctIndex": 3,
+      "fa": {
+        "question": "پیام «یا بنی أقم الصلاة» چه می‌گوید؟",
+        "options": [
+          "از غذاهای پاکیزه بخور",
+          "به یکدیگر خوبی کنید",
+          "از خدا تشکر کن",
+          "فرزندم نماز بخوان"
+        ]
+      },
+      "en": {
+        "question": "What does “Ya bunayya aqim as-salah” mean?",
+        "options": [
+          "Eat wholesome food",
+          "Be kind to one another",
+          "Thank God",
+          "My child, perform prayer"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «يا بني أقم الصلاة»؟",
+        "options": [
+          "كل من الطعام الطيب",
+          "أحسنوا إلى بعضكم",
+          "اشكر الله",
+          "يا ولدي أد الصلاة"
+        ]
+      }
+    },
+    {
+      "id": 44,
+      "correctIndex": 0,
+      "fa": {
+        "question": "معنی واژه «صلاة» چیست؟",
+        "options": [
+          "نماز",
+          "دانش",
+          "نعمت",
+          "سلام"
+        ]
+      },
+      "en": {
+        "question": "What does “salah” mean?",
+        "options": [
+          "Prayer",
+          "Knowledge",
+          "Blessing",
+          "Greeting"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «صلاة»؟",
+        "options": [
+          "العبادة المعروفة بالصلاة",
+          "العلم",
+          "النعمة",
+          "التحية"
+        ]
+      }
+    },
+    {
+      "id": 45,
+      "correctIndex": 3,
+      "fa": {
+        "question": "در صفحه پیام نماز، دانش‌آموزان درباره خاطرات رفتن به کجا گفت‌وگو می‌کنند؟",
+        "options": [
+          "پارک",
+          "بازار",
+          "بیمارستان",
+          "مسجد"
+        ]
+      },
+      "en": {
+        "question": "On the prayer-message page, pupils discuss memories of visiting which place?",
+        "options": [
+          "The park",
+          "The market",
+          "The hospital",
+          "The mosque"
+        ]
+      },
+      "ar": {
+        "question": "في صفحة رسالة الصلاة، يتحدث التلاميذ عن ذكريات الذهاب إلى أين؟",
+        "options": [
+          "الحديقة",
+          "السوق",
+          "المستشفى",
+          "المسجد"
+        ]
+      }
+    },
+    {
+      "id": 46,
+      "correctIndex": 3,
+      "fa": {
+        "question": "معنی «الحمد» در کتاب چیست؟",
+        "options": [
+          "نماز",
+          "دانش",
+          "پیامبر",
+          "شکر"
+        ]
+      },
+      "en": {
+        "question": "What does “al-hamd” mean in the book?",
+        "options": [
+          "Prayer",
+          "Knowledge",
+          "Prophet",
+          "Thanks and praise"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «الحمد» في الكتاب؟",
+        "options": [
+          "الصلاة",
+          "العلم",
+          "النبي",
+          "الشكر والثناء"
+        ]
+      }
+    },
+    {
+      "id": 47,
+      "correctIndex": 2,
+      "fa": {
+        "question": "معنی عبارت «رب العالمین» چیست؟",
+        "options": [
+          "سلام بر شما",
+          "به نام خدا",
+          "پروردگار جهانیان",
+          "خداوند مهربان است"
+        ]
+      },
+      "en": {
+        "question": "What does “Rabb al-alamin” mean?",
+        "options": [
+          "Peace be upon you",
+          "In the name of God",
+          "Lord of all worlds",
+          "God is kind"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «رب العالمين»؟",
+        "options": [
+          "السلام عليكم",
+          "باسم الله",
+          "رب جميع العوالم",
+          "الله رحيم"
+        ]
+      }
+    },
+    {
+      "id": 48,
+      "correctIndex": 0,
+      "fa": {
+        "question": "سوره حمد با کدام عبارت آغاز می‌شود؟",
+        "options": [
+          "بسم الله الرحمن الرحیم",
+          "سلام علیکم",
+          "رب زدنی علما",
+          "واشکروا نعمة الله"
+        ]
+      },
+      "en": {
+        "question": "Which phrase begins Al-Fatihah in the book?",
+        "options": [
+          "Bismillahir-Rahmanir-Rahim",
+          "Salam alaykum",
+          "Rabbi zidni ilma",
+          "Washkuru ni‘mat Allah"
+        ]
+      },
+      "ar": {
+        "question": "بأي عبارة تبدأ سورة الفاتحة في الكتاب؟",
+        "options": [
+          "بسم الله الرحمن الرحيم",
+          "سلام عليكم",
+          "رب زدني علما",
+          "واشكروا نعمة الله"
+        ]
+      }
+    },
+    {
+      "id": 49,
+      "correctIndex": 2,
+      "fa": {
+        "question": "پیام «وثیابک فطهر» از ما چه می‌خواهد؟",
+        "options": [
+          "لباس خود را پاره کنیم",
+          "لباس را روی زمین بیندازیم",
+          "لباس خود را پاکیزه نگه داریم",
+          "لباس کثیف بپوشیم"
+        ]
+      },
+      "en": {
+        "question": "What does “Wa thiyabaka fatahhir” ask us to do?",
+        "options": [
+          "Tear our clothes",
+          "Throw clothes on the ground",
+          "Keep our clothes clean",
+          "Wear dirty clothes"
+        ]
+      },
+      "ar": {
+        "question": "ماذا تطلب منا «وثيابك فطهر»؟",
+        "options": [
+          "تمزيق ملابسنا",
+          "رمي الملابس على الأرض",
+          "المحافظة على نظافة ملابسنا",
+          "لبس ملابس متسخة"
+        ]
+      }
+    },
+    {
+      "id": 50,
+      "correctIndex": 1,
+      "fa": {
+        "question": "کدام رفتار با پیام پاکیزگی لباس هماهنگ است؟",
+        "options": [
+          "کثیف کردن لباس",
+          "تمیز نگه داشتن لباس",
+          "پاره کردن لباس",
+          "انداختن لباس در حیاط"
+        ]
+      },
+      "en": {
+        "question": "Which action follows the message about clean clothes?",
+        "options": [
+          "Dirtying clothes",
+          "Keeping clothes clean",
+          "Tearing clothes",
+          "Throwing clothes in the yard"
+        ]
+      },
+      "ar": {
+        "question": "أي سلوك يوافق رسالة نظافة الملابس؟",
+        "options": [
+          "توسيخ الملابس",
+          "المحافظة على نظافتها",
+          "تمزيق الملابس",
+          "رميها في الساحة"
+        ]
+      }
+    },
+    {
+      "id": 51,
+      "correctIndex": 3,
+      "fa": {
+        "question": "عنوان درس ششم کتاب چیست؟",
+        "options": [
+          "کودک مسلمان",
+          "خانه ما",
+          "نعمت‌های خدا",
+          "مدرسه ما"
+        ]
+      },
+      "en": {
+        "question": "What is the title of lesson six?",
+        "options": [
+          "The Muslim Child",
+          "Our Home",
+          "God’s Blessings",
+          "Our School"
+        ]
+      },
+      "ar": {
+        "question": "ما عنوان الدرس السادس؟",
+        "options": [
+          "الطفل المسلم",
+          "بيتنا",
+          "نعم الله",
+          "مدرستنا"
+        ]
+      }
+    },
+    {
+      "id": 52,
+      "correctIndex": 0,
+      "fa": {
+        "question": "سوره‌ای که در درس ششم آموزش داده می‌شود کدام است؟",
+        "options": [
+          "سوره فلق",
+          "سوره توحید",
+          "سوره عصر",
+          "سوره کوثر"
+        ]
+      },
+      "en": {
+        "question": "Which surah is taught in lesson six?",
+        "options": [
+          "Al-Falaq",
+          "Al-Ikhlas",
+          "Al-Asr",
+          "Al-Kawthar"
+        ]
+      },
+      "ar": {
+        "question": "ما السورة التي نتعلمها في الدرس السادس؟",
+        "options": [
+          "الفلق",
+          "الإخلاص",
+          "العصر",
+          "الكوثر"
+        ]
+      }
+    },
+    {
+      "id": 53,
+      "correctIndex": 0,
+      "fa": {
+        "question": "پیام «رب زدنی علما» از خدا چه می‌خواهد؟",
+        "options": [
+          "دانش مرا زیاد کن",
+          "به من آب بده",
+          "به من خانه بده",
+          "به من اسباب‌بازی بده"
+        ]
+      },
+      "en": {
+        "question": "What does “Rabbi zidni ilma” ask God for?",
+        "options": [
+          "Increase my knowledge",
+          "Give me water",
+          "Give me a house",
+          "Give me toys"
+        ]
+      },
+      "ar": {
+        "question": "ماذا نطلب من الله بقولنا «رب زدني علما»؟",
+        "options": [
+          "زد معرفتي",
+          "أعطني ماء",
+          "أعطني بيتا",
+          "أعطني ألعابا"
+        ]
+      }
+    },
+    {
+      "id": 54,
+      "correctIndex": 1,
+      "fa": {
+        "question": "معنی واژه «علم» چیست؟",
+        "options": [
+          "نماز",
+          "دانش",
+          "نعمت",
+          "سلام"
+        ]
+      },
+      "en": {
+        "question": "What does “ilm” mean?",
+        "options": [
+          "Prayer",
+          "Knowledge",
+          "Blessing",
+          "Greeting"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «علم»؟",
+        "options": [
+          "الصلاة",
+          "المعرفة",
+          "النعمة",
+          "التحية"
+        ]
+      }
+    },
+    {
+      "id": 55,
+      "correctIndex": 2,
+      "fa": {
+        "question": "معنی واژه «رب» چیست؟",
+        "options": [
+          "دوست",
+          "دانش‌آموز",
+          "پروردگار",
+          "کتاب"
+        ]
+      },
+      "en": {
+        "question": "What does “Rabb” mean?",
+        "options": [
+          "Friend",
+          "Pupil",
+          "Lord",
+          "Book"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «رب»؟",
+        "options": [
+          "الصديق",
+          "التلميذ",
+          "الخالق المدبر",
+          "الكتاب"
+        ]
+      }
+    },
+    {
+      "id": 56,
+      "correctIndex": 3,
+      "fa": {
+        "question": "کدام کار به زیاد شدن دانش کمک می‌کند؟",
+        "options": [
+          "فرار از کلاس",
+          "نخواندن کتاب",
+          "بی‌توجهی به آموزگار",
+          "درس خواندن"
+        ]
+      },
+      "en": {
+        "question": "Which action helps us gain knowledge?",
+        "options": [
+          "Leaving class without permission",
+          "Not reading books",
+          "Ignoring the teacher",
+          "Studying"
+        ]
+      },
+      "ar": {
+        "question": "أي عمل يساعد على زيادة العلم؟",
+        "options": [
+          "الهروب من الصف",
+          "عدم قراءة الكتب",
+          "تجاهل المعلم",
+          "الدراسة"
+        ]
+      }
+    },
+    {
+      "id": 57,
+      "correctIndex": 2,
+      "fa": {
+        "question": "نام داستان درس ششم چیست؟",
+        "options": [
+          "داستان نان",
+          "هدیه باارزش",
+          "کلاس قرآن",
+          "مهربان‌ترین معلم"
+        ]
+      },
+      "en": {
+        "question": "What is the story in lesson six called?",
+        "options": [
+          "The Story of Bread",
+          "A Precious Gift",
+          "Quran Class",
+          "The Kindest Teacher"
+        ]
+      },
+      "ar": {
+        "question": "ما اسم قصة الدرس السادس؟",
+        "options": [
+          "قصة الخبز",
+          "هدية ثمينة",
+          "درس القرآن",
+          "أطيب معلم"
+        ]
+      }
+    },
+    {
+      "id": 58,
+      "correctIndex": 1,
+      "fa": {
+        "question": "در داستان «کلاس قرآن» چه کسی کودکان را تشویق می‌کند؟",
+        "options": [
+          "امام حسین",
+          "امام حسن مجتبی",
+          "پدربزرگ",
+          "حضرت موسی"
+        ]
+      },
+      "en": {
+        "question": "Who encourages the children in Quran Class?",
+        "options": [
+          "Imam Husayn",
+          "Imam Hasan al-Mujtaba",
+          "Grandfather",
+          "Prophet Moses"
+        ]
+      },
+      "ar": {
+        "question": "من يشجع الأطفال في قصة درس القرآن؟",
+        "options": [
+          "الإمام الحسين",
+          "الإمام الحسن المجتبى",
+          "الجد",
+          "النبي موسى"
+        ]
+      }
+    },
+    {
+      "id": 59,
+      "correctIndex": 3,
+      "fa": {
+        "question": "امام حسن مجتبی از کودکان می‌خواهد چه کنند؟",
+        "options": [
+          "از مدرسه دوری کنند",
+          "با هم دعوا کنند",
+          "کتاب‌هایشان را کنار بگذارند",
+          "خوب درس بخوانند و قرآن بیاموزند"
+        ]
+      },
+      "en": {
+        "question": "What does Imam Hasan al-Mujtaba ask the children to do?",
+        "options": [
+          "Stay away from school",
+          "Fight each other",
+          "Put their books aside",
+          "Study well and learn the Quran"
+        ]
+      },
+      "ar": {
+        "question": "ماذا يطلب الإمام الحسن المجتبى من الأطفال؟",
+        "options": [
+          "الابتعاد عن المدرسة",
+          "الشجار",
+          "ترك الكتب",
+          "الدراسة جيدا وتعلم القرآن"
+        ]
+      }
+    },
+    {
+      "id": 60,
+      "correctIndex": 1,
+      "fa": {
+        "question": "طبق متن کتاب، کودکان با یادگیری قرآن در آینده چه می‌توانند بشوند؟",
+        "options": [
+          "از درس خواندن بی‌نیاز شوند",
+          "انسان‌های بزرگی شوند",
+          "دیگر به مدرسه نروند",
+          "همیشه بازی کنند"
+        ]
+      },
+      "en": {
+        "question": "According to the book, what can children become by learning the Quran?",
+        "options": [
+          "People who no longer need to study",
+          "Great people",
+          "People who never go to school",
+          "People who always play"
+        ]
+      },
+      "ar": {
+        "question": "بحسب الكتاب، ماذا يمكن أن يصبح الأطفال بتعلم القرآن؟",
+        "options": [
+          "مستغنين عن الدراسة",
+          "أشخاصا عظماء",
+          "لا يذهبون إلى المدرسة",
+          "يلعبون دائما"
+        ]
+      }
+    },
+    {
+      "id": 61,
+      "correctIndex": 3,
+      "fa": {
+        "question": "عنوان درس هفتم کتاب چیست؟",
+        "options": [
+          "مدرسه ما",
+          "قرآن بخوانیم",
+          "خانه ما",
+          "پیامبران خدا"
+        ]
+      },
+      "en": {
+        "question": "What is the title of lesson seven?",
+        "options": [
+          "Our School",
+          "Let Us Read the Quran",
+          "Our Home",
+          "God’s Prophets"
+        ]
+      },
+      "ar": {
+        "question": "ما عنوان الدرس السابع؟",
+        "options": [
+          "مدرستنا",
+          "لنقرأ القرآن",
+          "بيتنا",
+          "أنبياء الله"
+        ]
+      }
+    },
+    {
+      "id": 62,
+      "correctIndex": 2,
+      "fa": {
+        "question": "سوره‌ای که در درس هفتم آموزش داده می‌شود کدام است؟",
+        "options": [
+          "سوره فلق",
+          "سوره حمد",
+          "سوره نصر",
+          "سوره ناس"
+        ]
+      },
+      "en": {
+        "question": "Which surah is taught in lesson seven?",
+        "options": [
+          "Al-Falaq",
+          "Al-Fatihah",
+          "An-Nasr",
+          "An-Nas"
+        ]
+      },
+      "ar": {
+        "question": "ما السورة التي نتعلمها في الدرس السابع؟",
+        "options": [
+          "الفلق",
+          "الفاتحة",
+          "النصر",
+          "الناس"
+        ]
+      }
+    },
+    {
+      "id": 63,
+      "correctIndex": 1,
+      "fa": {
+        "question": "معنی پیام «محمد رسول الله» چیست؟",
+        "options": [
+          "محمد آموزگار مدرسه است",
+          "محمد پیامبر خداست",
+          "محمد پدربزرگ است",
+          "محمد کشاورز است"
+        ]
+      },
+      "en": {
+        "question": "What does “Muhammad rasul Allah” mean?",
+        "options": [
+          "Muhammad is a schoolteacher",
+          "Muhammad is God’s Messenger",
+          "Muhammad is a grandfather",
+          "Muhammad is a farmer"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «محمد رسول الله»؟",
+        "options": [
+          "محمد معلم المدرسة",
+          "محمد نبي الله ورسوله",
+          "محمد جد",
+          "محمد فلاح"
+        ]
+      }
+    },
+    {
+      "id": 64,
+      "correctIndex": 0,
+      "fa": {
+        "question": "معنی واژه «رسول» چیست؟",
+        "options": [
+          "پیامبر",
+          "دانش",
+          "نماز",
+          "نعمت"
+        ]
+      },
+      "en": {
+        "question": "What does “rasul” mean?",
+        "options": [
+          "Messenger",
+          "Knowledge",
+          "Prayer",
+          "Blessing"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «رسول»؟",
+        "options": [
+          "نبي مرسل",
+          "العلم",
+          "الصلاة",
+          "النعمة"
+        ]
+      }
+    },
+    {
+      "id": 65,
+      "correctIndex": 0,
+      "fa": {
+        "question": "داستان درس هفتم درباره کودکی کدام پیامبر است؟",
+        "options": [
+          "حضرت موسی",
+          "حضرت عیسی",
+          "حضرت ابراهیم",
+          "حضرت نوح"
+        ]
+      },
+      "en": {
+        "question": "Which prophet’s childhood is the lesson-seven story about?",
+        "options": [
+          "Moses",
+          "Jesus",
+          "Abraham",
+          "Noah"
+        ]
+      },
+      "ar": {
+        "question": "عن طفولة أي نبي تتحدث قصة الدرس السابع؟",
+        "options": [
+          "موسى",
+          "عيسى",
+          "إبراهيم",
+          "نوح"
+        ]
+      }
+    },
+    {
+      "id": 66,
+      "correctIndex": 3,
+      "fa": {
+        "question": "در تصویرهای داستان کودکی حضرت موسی، نوزاد را در چه چیزی گذاشتند؟",
+        "options": [
+          "سبد میوه",
+          "کیف مدرسه",
+          "گهواره چوبی",
+          "صندوق"
+        ]
+      },
+      "en": {
+        "question": "In the pictures of Moses’ childhood, what was the baby placed in?",
+        "options": [
+          "A fruit basket",
+          "A schoolbag",
+          "A wooden cradle",
+          "A chest"
+        ]
+      },
+      "ar": {
+        "question": "في صور طفولة موسى، فيم وضع الطفل؟",
+        "options": [
+          "سلة فاكهة",
+          "حقيبة مدرسية",
+          "مهد خشبي",
+          "صندوق"
+        ]
+      }
+    },
+    {
+      "id": 67,
+      "correctIndex": 3,
+      "fa": {
+        "question": "صندوق حضرت موسی در تصویرها روی چه چیزی حرکت می‌کند؟",
+        "options": [
+          "شن‌های بیابان",
+          "برف کوه",
+          "جاده",
+          "آب رودخانه"
+        ]
+      },
+      "en": {
+        "question": "What carries Moses’ chest in the pictures?",
+        "options": [
+          "Desert sand",
+          "Mountain snow",
+          "A road",
+          "River water"
+        ]
+      },
+      "ar": {
+        "question": "على ماذا يسير صندوق موسى في الصور؟",
+        "options": [
+          "رمال الصحراء",
+          "ثلوج الجبل",
+          "الطريق",
+          "ماء النهر"
+        ]
+      }
+    },
+    {
+      "id": 68,
+      "correctIndex": 1,
+      "fa": {
+        "question": "در ادامه تصویرهای داستان، صندوق حضرت موسی به کجا می‌رسد؟",
+        "options": [
+          "مدرسه",
+          "کاخ",
+          "بازار",
+          "مزرعه"
+        ]
+      },
+      "en": {
+        "question": "Where does Moses’ chest arrive later in the story?",
+        "options": [
+          "A school",
+          "A palace",
+          "A market",
+          "A farm"
+        ]
+      },
+      "ar": {
+        "question": "إلى أين يصل صندوق موسى في القصة؟",
+        "options": [
+          "المدرسة",
+          "القصر",
+          "السوق",
+          "المزرعة"
+        ]
+      }
+    },
+    {
+      "id": 69,
+      "correctIndex": 0,
+      "fa": {
+        "question": "شخصیت اصلی داستان کودکی حضرت موسی چه کسی است؟",
+        "options": [
+          "حضرت موسی",
+          "حضرت محمد",
+          "امام حسن",
+          "پدربزرگ"
+        ]
+      },
+      "en": {
+        "question": "Who is the main character in Moses’ Childhood?",
+        "options": [
+          "Moses",
+          "Muhammad",
+          "Imam Hasan",
+          "Grandfather"
+        ]
+      },
+      "ar": {
+        "question": "من الشخصية الرئيسية في قصة طفولة موسى؟",
+        "options": [
+          "موسى",
+          "محمد",
+          "الإمام الحسن",
+          "الجد"
+        ]
+      }
+    },
+    {
+      "id": 70,
+      "correctIndex": 2,
+      "fa": {
+        "question": "درس هفتم ما را با چه کسانی آشنا می‌کند؟",
+        "options": [
+          "کشاورزان",
+          "نانواها",
+          "پیامبران خدا",
+          "ورزشکاران"
+        ]
+      },
+      "en": {
+        "question": "Whom does lesson seven introduce us to?",
+        "options": [
+          "Farmers",
+          "Bakers",
+          "God’s prophets",
+          "Athletes"
+        ]
+      },
+      "ar": {
+        "question": "بمن يعرفنا الدرس السابع؟",
+        "options": [
+          "الفلاحين",
+          "الخبازين",
+          "أنبياء الله",
+          "الرياضيين"
+        ]
+      }
+    },
+    {
+      "id": 71,
+      "correctIndex": 0,
+      "fa": {
+        "question": "معنی نام سوره فیل چیست؟",
+        "options": [
+          "فیل",
+          "گندم",
+          "انجیر",
+          "شب"
+        ]
+      },
+      "en": {
+        "question": "What does the name Al-Fil mean?",
+        "options": [
+          "Elephant",
+          "Wheat",
+          "Fig",
+          "Night"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى اسم سورة الفيل؟",
+        "options": [
+          "الفيل",
+          "القمح",
+          "التين",
+          "الليل"
+        ]
+      }
+    },
+    {
+      "id": 72,
+      "correctIndex": 3,
+      "fa": {
+        "question": "در نام سوره فیل، نام کدام حیوان آمده است؟",
+        "options": [
+          "اسب",
+          "شتر",
+          "شیر",
+          "فیل"
+        ]
+      },
+      "en": {
+        "question": "Which animal is named in Al-Fil?",
+        "options": [
+          "Horse",
+          "Camel",
+          "Lion",
+          "Elephant"
+        ]
+      },
+      "ar": {
+        "question": "أي حيوان ورد في اسم سورة الفيل؟",
+        "options": [
+          "الحصان",
+          "الجمل",
+          "الأسد",
+          "الفيل"
+        ]
+      }
+    },
+    {
+      "id": 73,
+      "correctIndex": 1,
+      "fa": {
+        "question": "پیام «وأحسنوا» در کتاب چه معنایی دارد؟",
+        "options": [
+          "لباس خود را تمیز کنید",
+          "به یکدیگر خوبی کنید",
+          "نماز بخوانید",
+          "قرآن را بیاموزید"
+        ]
+      },
+      "en": {
+        "question": "What does “Wa ahsinu” mean in the book?",
+        "options": [
+          "Clean your clothes",
+          "Be good to one another",
+          "Pray",
+          "Learn the Quran"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «وأحسنوا» في الكتاب؟",
+        "options": [
+          "نظفوا ملابسكم",
+          "افعلوا الخير لبعضكم",
+          "صلوا",
+          "تعلموا القرآن"
+        ]
+      }
+    },
+    {
+      "id": 74,
+      "correctIndex": 2,
+      "fa": {
+        "question": "طبق حدیث امام علی، چه چیزی زیبایی ویژه‌ای دارد؟",
+        "options": [
+          "ثروت",
+          "لباس نو",
+          "ادب",
+          "بازی"
+        ]
+      },
+      "en": {
+        "question": "According to Imam Ali’s saying, what has a special beauty?",
+        "options": [
+          "Wealth",
+          "New clothes",
+          "Good manners",
+          "Play"
+        ]
+      },
+      "ar": {
+        "question": "بحسب قول الإمام علي، ما الذي له جمال خاص؟",
+        "options": [
+          "الثروة",
+          "الملابس الجديدة",
+          "الأدب",
+          "اللعب"
+        ]
+      }
+    },
+    {
+      "id": 75,
+      "correctIndex": 1,
+      "fa": {
+        "question": "کدام کار نمونه‌ای از خوبی کردن به دیگران است؟",
+        "options": [
+          "آزار دادن دوستان",
+          "کمک به دیگران",
+          "خراب کردن وسایل",
+          "بی‌توجهی به نیاز دیگران"
+        ]
+      },
+      "en": {
+        "question": "Which action is an example of kindness to others?",
+        "options": [
+          "Hurting friends",
+          "Helping others",
+          "Breaking things",
+          "Ignoring others’ needs"
+        ]
+      },
+      "ar": {
+        "question": "أي عمل مثال على الإحسان إلى الآخرين؟",
+        "options": [
+          "إيذاء الأصدقاء",
+          "مساعدة الآخرين",
+          "إتلاف الأشياء",
+          "تجاهل حاجات الآخرين"
+        ]
+      }
+    },
+    {
+      "id": 76,
+      "correctIndex": 2,
+      "fa": {
+        "question": "در کتاب، معنی نام سوره ماعون چیست؟",
+        "options": [
+          "فیل",
+          "انجیر",
+          "کار خوب",
+          "اندازه‌گیری"
+        ]
+      },
+      "en": {
+        "question": "In the book, what does the name Al-Ma‘un mean?",
+        "options": [
+          "Elephant",
+          "Fig",
+          "A good deed",
+          "Measuring"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى اسم سورة الماعون في الكتاب؟",
+        "options": [
+          "الفيل",
+          "التين",
+          "عمل الخير",
+          "القياس"
+        ]
+      }
+    },
+    {
+      "id": 77,
+      "correctIndex": 1,
+      "fa": {
+        "question": "در سوره ماعون از بی‌توجهی به چه کسی نکوهش شده است؟",
+        "options": [
+          "پادشاه",
+          "یتیم",
+          "کشاورز",
+          "نانوا"
+        ]
+      },
+      "en": {
+        "question": "Al-Ma‘un condemns neglecting whom?",
+        "options": [
+          "The king",
+          "The orphan",
+          "The farmer",
+          "The baker"
+        ]
+      },
+      "ar": {
+        "question": "تذم سورة الماعون إهمال من؟",
+        "options": [
+          "الملك",
+          "اليتيم",
+          "الفلاح",
+          "الخباز"
+        ]
+      }
+    },
+    {
+      "id": 78,
+      "correctIndex": 2,
+      "fa": {
+        "question": "در سوره ماعون به غذا دادن به چه کسانی اشاره شده است؟",
+        "options": [
+          "ثروتمندان",
+          "ورزشکاران",
+          "نیازمندان",
+          "مسافران"
+        ]
+      },
+      "en": {
+        "question": "Al-Ma‘un mentions feeding which people?",
+        "options": [
+          "The wealthy",
+          "Athletes",
+          "Those in need",
+          "Travellers"
+        ]
+      },
+      "ar": {
+        "question": "تشير سورة الماعون إلى إطعام من؟",
+        "options": [
+          "الأغنياء",
+          "الرياضيين",
+          "المحتاجين",
+          "المسافرين"
+        ]
+      }
+    },
+    {
+      "id": 79,
+      "correctIndex": 0,
+      "fa": {
+        "question": "پیام قرآنی صفحه سوره ماعون چه می‌گوید؟",
+        "options": [
+          "خدا نیکوکاران را دوست دارد",
+          "خداوند آفریننده همه چیز است",
+          "سلام بر شما",
+          "محمد پیامبر خداست"
+        ]
+      },
+      "en": {
+        "question": "What is the Quranic message on the Al-Ma‘un page?",
+        "options": [
+          "God loves those who do good",
+          "God created everything",
+          "Peace be upon you",
+          "Muhammad is God’s Messenger"
+        ]
+      },
+      "ar": {
+        "question": "ما الرسالة القرآنية في صفحة سورة الماعون؟",
+        "options": [
+          "الله يحب المحسنين",
+          "الله خالق كل شيء",
+          "السلام عليكم",
+          "محمد رسول الله"
+        ]
+      }
+    },
+    {
+      "id": 80,
+      "correctIndex": 2,
+      "fa": {
+        "question": "حدیث پیامبر در صفحه سوره ماعون ما را به چه کاری سفارش می‌کند؟",
+        "options": [
+          "از نیازمندان دوری کنیم",
+          "غذا را هدر بدهیم",
+          "به نیازمندان مهربانی کنیم",
+          "به دیگران بی‌توجه باشیم"
+        ]
+      },
+      "en": {
+        "question": "What does the Prophet’s saying on the Al-Ma‘un page advise?",
+        "options": [
+          "Avoid those in need",
+          "Waste food",
+          "Be kind to those in need",
+          "Ignore others"
+        ]
+      },
+      "ar": {
+        "question": "بماذا يوصينا حديث النبي في صفحة سورة الماعون؟",
+        "options": [
+          "الابتعاد عن المحتاجين",
+          "إهدار الطعام",
+          "الرفق بالمحتاجين",
+          "تجاهل الآخرين"
+        ]
+      }
+    },
+    {
+      "id": 81,
+      "correctIndex": 3,
+      "fa": {
+        "question": "معنی نام سوره کافرون در کتاب چیست؟",
+        "options": [
+          "گشوده شدن",
+          "انجیر",
+          "فیل",
+          "کافران و حق‌پوشان"
+        ]
+      },
+      "en": {
+        "question": "What does the name Al-Kafirun mean in the book?",
+        "options": [
+          "Opening",
+          "Fig",
+          "Elephant",
+          "Those who deny the truth"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى اسم سورة الكافرون في الكتاب؟",
+        "options": [
+          "الانشراح",
+          "التين",
+          "الفيل",
+          "الذين ينكرون الحق"
+        ]
+      }
+    },
+    {
+      "id": 82,
+      "correctIndex": 2,
+      "fa": {
+        "question": "پیام «الله خالق کل شیء» چه می‌گوید؟",
+        "options": [
+          "خدا نیکوکاران را دوست دارد",
+          "لباس خود را پاکیزه کن",
+          "خدا آفریننده همه چیز است",
+          "به نیازمندان مهربانی کن"
+        ]
+      },
+      "en": {
+        "question": "What does “Allahu khaliqu kulli shay’” tell us?",
+        "options": [
+          "God loves those who do good",
+          "Keep your clothes clean",
+          "God is the Creator of everything",
+          "Be kind to those in need"
+        ]
+      },
+      "ar": {
+        "question": "ماذا تعني «الله خالق كل شيء»؟",
+        "options": [
+          "الله يحب المحسنين",
+          "نظف ملابسك",
+          "الله خلق كل الأشياء",
+          "ارفق بالمحتاجين"
+        ]
+      }
+    },
+    {
+      "id": 83,
+      "correctIndex": 1,
+      "fa": {
+        "question": "طبق پیام قرآنی این صفحه، آفریننده همه چیز کیست؟",
+        "options": [
+          "کشاورز",
+          "خدا",
+          "نانوا",
+          "دانش‌آموز"
+        ]
+      },
+      "en": {
+        "question": "According to this page’s Quranic message, who created everything?",
+        "options": [
+          "The farmer",
+          "God",
+          "The baker",
+          "The pupil"
+        ]
+      },
+      "ar": {
+        "question": "بحسب الرسالة القرآنية في هذه الصفحة، من خالق كل شيء؟",
+        "options": [
+          "الفلاح",
+          "الله",
+          "الخباز",
+          "التلميذ"
+        ]
+      }
+    },
+    {
+      "id": 84,
+      "correctIndex": 1,
+      "fa": {
+        "question": "معنی حدیث «اسأل تعلم» چیست؟",
+        "options": [
+          "لباس را پاکیزه کن",
+          "بپرس تا بدانی",
+          "به پدر و مادر نیکی کن",
+          "از نعمت‌ها تشکر کن"
+        ]
+      },
+      "en": {
+        "question": "What does “Is’al ta‘lam” mean?",
+        "options": [
+          "Clean your clothes",
+          "Ask questions to gain knowledge",
+          "Be kind to parents",
+          "Give thanks for blessings"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «اسأل تعلم»؟",
+        "options": [
+          "نظف ملابسك",
+          "اسأل لكي تعرف",
+          "أحسن إلى الوالدين",
+          "اشكر النعم"
+        ]
+      }
+    },
+    {
+      "id": 85,
+      "correctIndex": 3,
+      "fa": {
+        "question": "حدیث امام علی به ما چه می‌آموزد؟",
+        "options": [
+          "از پرسیدن دوری کنیم",
+          "کتاب را کنار بگذاریم",
+          "به دیگران پاسخ ندهیم",
+          "برای دانستن سؤال بپرسیم"
+        ]
+      },
+      "en": {
+        "question": "What does Imam Ali’s saying teach us?",
+        "options": [
+          "Avoid asking questions",
+          "Put books aside",
+          "Do not answer others",
+          "Ask questions to learn"
+        ]
+      },
+      "ar": {
+        "question": "ماذا يعلمنا قول الإمام علي؟",
+        "options": [
+          "تجنب السؤال",
+          "ترك الكتب",
+          "عدم إجابة الآخرين",
+          "السؤال من أجل التعلم"
+        ]
+      }
+    },
+    {
+      "id": 86,
+      "correctIndex": 0,
+      "fa": {
+        "question": "معنی نام سوره شرح در کتاب چیست؟",
+        "options": [
+          "گشوده شدن",
+          "فیل",
+          "انجیر",
+          "کافران"
+        ]
+      },
+      "en": {
+        "question": "What does the name Ash-Sharh mean in the book?",
+        "options": [
+          "Opening and expanding",
+          "Elephant",
+          "Fig",
+          "Those who deny the truth"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى اسم سورة الشرح في الكتاب؟",
+        "options": [
+          "الانشراح والانفتاح",
+          "الفيل",
+          "التين",
+          "الكافرون"
+        ]
+      }
+    },
+    {
+      "id": 87,
+      "correctIndex": 2,
+      "fa": {
+        "question": "معنی پیام «إن الله معنا» چیست؟",
+        "options": [
+          "خدا نیکوکاران را دوست دارد",
+          "به نیازمندان مهربانی کن",
+          "خدا همیشه با ماست",
+          "از غذاهای پاکیزه بخور"
+        ]
+      },
+      "en": {
+        "question": "What does “Inna Allaha ma‘ana” mean?",
+        "options": [
+          "God loves those who do good",
+          "Be kind to those in need",
+          "God is always with us",
+          "Eat wholesome food"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «إن الله معنا»؟",
+        "options": [
+          "الله يحب المحسنين",
+          "ارفق بالمحتاجين",
+          "الله معنا دائما",
+          "كل من الطيبات"
+        ]
+      }
+    },
+    {
+      "id": 88,
+      "correctIndex": 0,
+      "fa": {
+        "question": "طبق حدیث صفحه سوره شرح، خداوند چه کسی را دوست دارد؟",
+        "options": [
+          "آدم مهربان",
+          "آدم بی‌ادب",
+          "آدم خودخواه",
+          "آدم بی‌توجه"
+        ]
+      },
+      "en": {
+        "question": "According to the saying on the Ash-Sharh page, whom does God love?",
+        "options": [
+          "A kind person",
+          "A rude person",
+          "A selfish person",
+          "An uncaring person"
+        ]
+      },
+      "ar": {
+        "question": "بحسب الحديث في صفحة سورة الشرح، من يحب الله؟",
+        "options": [
+          "الشخص الرحيم",
+          "قليل الأدب",
+          "الأناني",
+          "غير المبالي"
+        ]
+      }
+    },
+    {
+      "id": 89,
+      "correctIndex": 2,
+      "fa": {
+        "question": "در حدیث پیامبر در صفحه سوره شرح، خداوند چگونه معرفی شده است؟",
+        "options": [
+          "فراموش‌کار",
+          "بی‌نیاز از مهربانی",
+          "مهربان",
+          "نادان"
+        ]
+      },
+      "en": {
+        "question": "How is God described in the Prophet’s saying on the Ash-Sharh page?",
+        "options": [
+          "Forgetful",
+          "Having no need for kindness",
+          "Merciful",
+          "Unknowing"
+        ]
+      },
+      "ar": {
+        "question": "كيف يوصف الله في حديث النبي في صفحة سورة الشرح؟",
+        "options": [
+          "كثير النسيان",
+          "مستغن عن الرحمة",
+          "رحيم",
+          "غير عالم"
+        ]
+      }
+    },
+    {
+      "id": 90,
+      "correctIndex": 0,
+      "fa": {
+        "question": "در سوره شرح، همراه سختی چه چیزی یادآوری می‌شود؟",
+        "options": [
+          "آسانی",
+          "تاریکی",
+          "تنهایی",
+          "گرسنگی"
+        ]
+      },
+      "en": {
+        "question": "In Ash-Sharh, what comes with hardship?",
+        "options": [
+          "Ease",
+          "Darkness",
+          "Loneliness",
+          "Hunger"
+        ]
+      },
+      "ar": {
+        "question": "ماذا تذكر سورة الشرح مع العسر؟",
+        "options": [
+          "اليسر",
+          "الظلام",
+          "الوحدة",
+          "الجوع"
+        ]
+      }
+    },
+    {
+      "id": 91,
+      "correctIndex": 1,
+      "fa": {
+        "question": "معنی نام سوره قدر در کتاب چیست؟",
+        "options": [
+          "انجیر",
+          "اندازه‌گیری",
+          "فیل",
+          "گشوده شدن"
+        ]
+      },
+      "en": {
+        "question": "What does the name Al-Qadr mean in the book?",
+        "options": [
+          "Fig",
+          "Measuring",
+          "Elephant",
+          "Opening"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى اسم سورة القدر في الكتاب؟",
+        "options": [
+          "التين",
+          "التقدير",
+          "الفيل",
+          "الانشراح"
+        ]
+      }
+    },
+    {
+      "id": 92,
+      "correctIndex": 0,
+      "fa": {
+        "question": "کدام شب در سوره قدر نام برده شده است؟",
+        "options": [
+          "شب قدر",
+          "شب یلدا",
+          "شب جمعه",
+          "شب عید"
+        ]
+      },
+      "en": {
+        "question": "Which night is mentioned in Al-Qadr?",
+        "options": [
+          "The Night of Decree",
+          "Yalda Night",
+          "Friday eve",
+          "Eid eve"
+        ]
+      },
+      "ar": {
+        "question": "أي ليلة ذكرت في سورة القدر؟",
+        "options": [
+          "ليلة القدر",
+          "ليلة يلدا",
+          "ليلة الجمعة",
+          "ليلة العيد"
+        ]
+      }
+    },
+    {
+      "id": 93,
+      "correctIndex": 0,
+      "fa": {
+        "question": "طبق آغاز سوره قدر، قرآن در چه شبی نازل شده است؟",
+        "options": [
+          "شب قدر",
+          "شب یلدا",
+          "شب عید",
+          "شب جمعه"
+        ]
+      },
+      "en": {
+        "question": "According to the beginning of Al-Qadr, on which night was the Quran revealed?",
+        "options": [
+          "The Night of Decree",
+          "Yalda Night",
+          "Eid eve",
+          "Friday eve"
+        ]
+      },
+      "ar": {
+        "question": "بحسب بداية سورة القدر، في أي ليلة أنزل القرآن؟",
+        "options": [
+          "ليلة القدر",
+          "ليلة يلدا",
+          "ليلة العيد",
+          "ليلة الجمعة"
+        ]
+      }
+    },
+    {
+      "id": 94,
+      "correctIndex": 3,
+      "fa": {
+        "question": "در سوره قدر، شب قدر بهتر از چند ماه معرفی شده است؟",
+        "options": [
+          "ده ماه",
+          "صد ماه",
+          "یک ماه",
+          "هزار ماه"
+        ]
+      },
+      "en": {
+        "question": "In Al-Qadr, the Night of Decree is better than how many months?",
+        "options": [
+          "Ten",
+          "One hundred",
+          "One",
+          "One thousand"
+        ]
+      },
+      "ar": {
+        "question": "ليلة القدر خير من كم شهر في سورة القدر؟",
+        "options": [
+          "عشرة أشهر",
+          "مئة شهر",
+          "شهر واحد",
+          "ألف شهر"
+        ]
+      }
+    },
+    {
+      "id": 95,
+      "correctIndex": 2,
+      "fa": {
+        "question": "پیام «هذا بیان للناس» در کتاب درباره چیست؟",
+        "options": [
+          "خدا آفریننده همه چیز است",
+          "به نیازمندان مهربانی کن",
+          "این قرآن سخن خدا برای مردم است",
+          "لباس خود را پاکیزه نگه دار"
+        ]
+      },
+      "en": {
+        "question": "What does “Hadha bayanun lin-nas” refer to in the book?",
+        "options": [
+          "God created everything",
+          "Be kind to those in need",
+          "The Quran is God’s message to people",
+          "Keep your clothes clean"
+        ]
+      },
+      "ar": {
+        "question": "إلى ماذا تشير «هذا بيان للناس» في الكتاب؟",
+        "options": [
+          "الله خالق كل شيء",
+          "ارفق بالمحتاجين",
+          "القرآن كلام الله للناس",
+          "حافظ على نظافة ملابسك"
+        ]
+      }
+    },
+    {
+      "id": 96,
+      "correctIndex": 1,
+      "fa": {
+        "question": "معنی نام سوره تین چیست؟",
+        "options": [
+          "فیل",
+          "انجیر",
+          "شب",
+          "اندازه‌گیری"
+        ]
+      },
+      "en": {
+        "question": "What does the name At-Tin mean?",
+        "options": [
+          "Elephant",
+          "Fig",
+          "Night",
+          "Measuring"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى اسم سورة التين؟",
+        "options": [
+          "الفيل",
+          "التين",
+          "الليل",
+          "القياس"
+        ]
+      }
+    },
+    {
+      "id": 97,
+      "correctIndex": 0,
+      "fa": {
+        "question": "طبق سوره تین، خدا انسان را در چه صورتی آفریده است؟",
+        "options": [
+          "بهترین صورت",
+          "بدون توانایی",
+          "به شکل حیوان",
+          "بدون عقل"
+        ]
+      },
+      "en": {
+        "question": "According to At-Tin, in what form did God create humans?",
+        "options": [
+          "The best form",
+          "Without ability",
+          "In an animal’s form",
+          "Without reason"
+        ]
+      },
+      "ar": {
+        "question": "بحسب سورة التين، كيف خلق الله الإنسان؟",
+        "options": [
+          "في أحسن تقويم",
+          "بلا قدرة",
+          "في شكل حيوان",
+          "بلا عقل"
+        ]
+      }
+    },
+    {
+      "id": 98,
+      "correctIndex": 0,
+      "fa": {
+        "question": "پیام «کلوا من الطیبات» چه می‌گوید؟",
+        "options": [
+          "از غذاهای پاکیزه بخورید",
+          "از هر غذای ناسالم بخورید",
+          "غذا را دور بریزید",
+          "از آب استفاده نکنید"
+        ]
+      },
+      "en": {
+        "question": "What does “Kulu min at-tayyibat” tell us?",
+        "options": [
+          "Eat wholesome food",
+          "Eat unhealthy food",
+          "Throw food away",
+          "Do not use water"
+        ]
+      },
+      "ar": {
+        "question": "ماذا تعني «كلوا من الطيبات»؟",
+        "options": [
+          "كلوا من الطعام الطيب",
+          "كلوا طعاما غير صحي",
+          "ارموا الطعام",
+          "لا تستخدموا الماء"
+        ]
+      }
+    },
+    {
+      "id": 99,
+      "correctIndex": 0,
+      "fa": {
+        "question": "معنی حدیث «النظافة من الإيمان» چیست؟",
+        "options": [
+          "پاکیزگی از ایمان است",
+          "دانش از ایمان جداست",
+          "ادب یعنی ثروت",
+          "پرسیدن کار بدی است"
+        ]
+      },
+      "en": {
+        "question": "What does “An-nazafatu min al-iman” mean?",
+        "options": [
+          "Cleanliness is part of faith",
+          "Knowledge is separate from faith",
+          "Good manners mean wealth",
+          "Asking questions is bad"
+        ]
+      },
+      "ar": {
+        "question": "ما معنى «النظافة من الإيمان»؟",
+        "options": [
+          "النظافة جزء من الإيمان",
+          "العلم منفصل عن الإيمان",
+          "الأدب يعني الثروة",
+          "السؤال عمل سيئ"
+        ]
+      }
+    },
+    {
+      "id": 100,
+      "correctIndex": 3,
+      "fa": {
+        "question": "طبق سوره تین، چه کسانی پاداشی بی‌پایان دارند؟",
+        "options": [
+          "کسانی که دیگران را آزار می‌دهند",
+          "کسانی که از کمک به دیگران خودداری می‌کنند",
+          "کسانی که درس نمی‌خوانند",
+          "کسانی که ایمان آورده و کارهای شایسته انجام می‌دهند"
+        ]
+      },
+      "en": {
+        "question": "According to At-Tin, who has an unfailing reward?",
+        "options": [
+          "Those who hurt others",
+          "Those who refuse to help",
+          "Those who do not study",
+          "Those who believe and do good deeds"
+        ]
+      },
+      "ar": {
+        "question": "بحسب سورة التين، لمن أجر غير منقطع؟",
+        "options": [
+          "لمن يؤذي الآخرين",
+          "لمن يمتنع عن المساعدة",
+          "لمن لا يدرس",
+          "للذين آمنوا وعملوا الصالحات"
+        ]
+      }
+    }
+  ]
+}

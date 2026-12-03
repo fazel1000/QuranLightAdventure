@@ -1,0 +1,3934 @@
+diff --git a/Assets/Game/Data.meta b/Assets/Game/Data.meta
+new file mode 100644
+index 0000000..d4d10c3
+--- /dev/null
++++ b/Assets/Game/Data.meta
+@@ -0,0 +1,3 @@
++fileFormatVersion: 2
++guid: 14ef1c45c9854b688dcfd84e10e8e18c
++folderAsset: yes
+diff --git a/Assets/Game/Data/JourneyChestQuestions.json b/Assets/Game/Data/JourneyChestQuestions.json
+new file mode 100644
+index 0000000..42029bb
+--- /dev/null
++++ b/Assets/Game/Data/JourneyChestQuestions.json
+@@ -0,0 +1,3104 @@
++{
++  "questions": [
++    {
++      "id": 1,
++      "correctIndex": 0,
++      "fa": {
++        "question": "در جشن قرآن، دانش‌آموزان چه کاری می‌توانند انجام دهند؟",
++        "options": [
++          "یک شعر یا سوره زیبا بخوانند",
++          "در حیاط بدوند",
++          "مسئله ریاضی حل کنند",
++          "با توپ بازی کنند"
++        ]
++      },
++      "en": {
++        "question": "What can pupils do at the Quran celebration?",
++        "options": [
++          "Recite a poem or a beautiful surah",
++          "Run in the yard",
++          "Solve a maths problem",
++          "Play ball"
++        ]
++      },
++      "ar": {
++        "question": "ماذا يمكن للتلاميذ أن يفعلوا في احتفال القرآن؟",
++        "options": [
++          "إنشاد قصيدة أو تلاوة سورة جميلة",
++          "الجري في الساحة",
++          "حل مسألة حسابية",
++          "اللعب بالكرة"
++        ]
++      }
++    },
++    {
++      "id": 2,
++      "correctIndex": 3,
++      "fa": {
++        "question": "«بسم الله» یعنی چه؟",
++        "options": [
++          "سلام بر شما",
++          "الهی شکر",
++          "قرآن بخوانیم",
++          "به نام خدا"
++        ]
++      },
++      "en": {
++        "question": "What does “Bismillah” mean?",
++        "options": [
++          "Peace be upon you",
++          "Thanks be to God",
++          "Let us read the Quran",
++          "In the name of God"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «بسم الله»؟",
++        "options": [
++          "السلام عليكم",
++          "الشكر لله",
++          "لنقرأ القرآن",
++          "باسم الله"
++        ]
++      }
++    },
++    {
++      "id": 3,
++      "correctIndex": 1,
++      "fa": {
++        "question": "معنی «بسم الله الرحمن الرحیم» در کتاب چیست؟",
++        "options": [
++          "خداوند آفریننده همه چیز است",
++          "به نام خداوند بخشنده مهربان",
++          "سلام بر شما",
++          "پروردگارا دانش مرا زیاد کن"
++        ]
++      },
++      "en": {
++        "question": "What does “Bismillahir-Rahmanir-Rahim” mean in the book?",
++        "options": [
++          "God created everything",
++          "In the name of God, the Most Gracious, the Most Merciful",
++          "Peace be upon you",
++          "My Lord, increase my knowledge"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «بسم الله الرحمن الرحيم» في الكتاب؟",
++        "options": [
++          "الله خالق كل شيء",
++          "باسم الله الواسع الرحمة الرحيم",
++          "السلام عليكم",
++          "رب زدني علما"
++        ]
++      }
++    },
++    {
++      "id": 4,
++      "correctIndex": 0,
++      "fa": {
++        "question": "سوره‌ای که در درس اول آموزش داده می‌شود کدام است؟",
++        "options": [
++          "سوره توحید",
++          "سوره کوثر",
++          "سوره فلق",
++          "سوره ناس"
++        ]
++      },
++      "en": {
++        "question": "Which surah is taught in lesson one?",
++        "options": [
++          "Al-Ikhlas",
++          "Al-Kawthar",
++          "Al-Falaq",
++          "An-Nas"
++        ]
++      },
++      "ar": {
++        "question": "ما السورة التي نتعلمها في الدرس الأول؟",
++        "options": [
++          "الإخلاص",
++          "الكوثر",
++          "الفلق",
++          "الناس"
++        ]
++      }
++    },
++    {
++      "id": 5,
++      "correctIndex": 3,
++      "fa": {
++        "question": "سوره توحید در کتاب چند آیه دارد؟",
++        "options": [
++          "دو آیه",
++          "سه آیه",
++          "پنج آیه",
++          "چهار آیه"
++        ]
++      },
++      "en": {
++        "question": "How many verses does Al-Ikhlas have in the book?",
++        "options": [
++          "Two",
++          "Three",
++          "Five",
++          "Four"
++        ]
++      },
++      "ar": {
++        "question": "كم آية في سورة الإخلاص في الكتاب؟",
++        "options": [
++          "آيتان",
++          "ثلاث آيات",
++          "خمس آيات",
++          "أربع آيات"
++        ]
++      }
++    },
++    {
++      "id": 6,
++      "correctIndex": 0,
++      "fa": {
++        "question": "عبارت «قل هو الله احد» چه چیزی را بیان می‌کند؟",
++        "options": [
++          "خدا یکتا و یگانه است",
++          "خدا به ما آب داده است",
++          "باید به پدر و مادر نیکی کنیم",
++          "باید لباس خود را تمیز نگه داریم"
++        ]
++      },
++      "en": {
++        "question": "What does “Qul huwa Allahu ahad” tell us?",
++        "options": [
++          "God is One",
++          "God has given us water",
++          "We should be kind to our parents",
++          "We should keep our clothes clean"
++        ]
++      },
++      "ar": {
++        "question": "ماذا تخبرنا عبارة «قل هو الله أحد»؟",
++        "options": [
++          "الله واحد أحد",
++          "الله أعطانا الماء",
++          "علينا الإحسان إلى الوالدين",
++          "علينا المحافظة على نظافة ملابسنا"
++        ]
++      }
++    },
++    {
++      "id": 7,
++      "correctIndex": 1,
++      "fa": {
++        "question": "پیام قرآنی درس اول چه معنایی دارد؟",
++        "options": [
++          "از خدا تشکر کنید",
++          "سلام بر شما",
++          "فرزندم نماز بخوان",
++          "خدا نیکوکاران را دوست دارد"
++        ]
++      },
++      "en": {
++        "question": "What does the Quranic message in lesson one mean?",
++        "options": [
++          "Thank God",
++          "Peace be upon you",
++          "My child, pray",
++          "God loves those who do good"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى الرسالة القرآنية في الدرس الأول؟",
++        "options": [
++          "اشكروا الله",
++          "السلام عليكم",
++          "يا بني أقم الصلاة",
++          "الله يحب المحسنين"
++        ]
++      }
++    },
++    {
++      "id": 8,
++      "correctIndex": 0,
++      "fa": {
++        "question": "معنی «سلام علیکم» چیست؟",
++        "options": [
++          "سلام بر شما",
++          "به نام خدا",
++          "الهی شکر",
++          "خدا با ماست"
++        ]
++      },
++      "en": {
++        "question": "What does “Salam alaykum” mean?",
++        "options": [
++          "Peace be upon you",
++          "In the name of God",
++          "Thanks be to God",
++          "God is with us"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «سلام عليكم»؟",
++        "options": [
++          "السلام لكم",
++          "باسم الله",
++          "الشكر لله",
++          "الله معنا"
++        ]
++      }
++    },
++    {
++      "id": 9,
++      "correctIndex": 1,
++      "fa": {
++        "question": "در یکی از فعالیت‌های درس اول، دانش‌آموزان چه کاری را نمایش می‌دهند؟",
++        "options": [
++          "غذا پختن",
++          "سلام کردن به یکدیگر",
++          "آب دادن به گل",
++          "بازی با توپ"
++        ]
++      },
++      "en": {
++        "question": "What do pupils act out in a lesson-one activity?",
++        "options": [
++          "Cooking",
++          "Greeting one another",
++          "Watering a flower",
++          "Playing ball"
++        ]
++      },
++      "ar": {
++        "question": "ماذا يمثل التلاميذ في أحد أنشطة الدرس الأول؟",
++        "options": [
++          "الطبخ",
++          "إلقاء السلام بعضهم على بعض",
++          "سقي زهرة",
++          "اللعب بالكرة"
++        ]
++      }
++    },
++    {
++      "id": 10,
++      "correctIndex": 1,
++      "fa": {
++        "question": "در شعر درس اول، برای آغاز کارها کدام عبارت تکرار می‌شود؟",
++        "options": [
++          "الحمد لله",
++          "بسم الله",
++          "سلام علیکم",
++          "رب زدنی علما"
++        ]
++      },
++      "en": {
++        "question": "Which phrase is repeated when beginning tasks in the lesson-one poem?",
++        "options": [
++          "Alhamdulillah",
++          "Bismillah",
++          "Salam alaykum",
++          "Rabbi zidni ilma"
++        ]
++      },
++      "ar": {
++        "question": "ما العبارة التي تتكرر عند بدء الأعمال في أنشودة الدرس الأول؟",
++        "options": [
++          "الحمد لله",
++          "بسم الله",
++          "سلام عليكم",
++          "رب زدني علما"
++        ]
++      }
++    },
++    {
++      "id": 11,
++      "correctIndex": 2,
++      "fa": {
++        "question": "عنوان درس دوم کتاب چیست؟",
++        "options": [
++          "خانه ما",
++          "کودک مسلمان",
++          "نعمت‌های خدا",
++          "مدرسه ما"
++        ]
++      },
++      "en": {
++        "question": "What is the title of lesson two?",
++        "options": [
++          "Our Home",
++          "The Muslim Child",
++          "God’s Blessings",
++          "Our School"
++        ]
++      },
++      "ar": {
++        "question": "ما عنوان الدرس الثاني؟",
++        "options": [
++          "بيتنا",
++          "الطفل المسلم",
++          "نعم الله",
++          "مدرستنا"
++        ]
++      }
++    },
++    {
++      "id": 12,
++      "correctIndex": 1,
++      "fa": {
++        "question": "سوره‌ای که در درس دوم آموزش داده می‌شود کدام است؟",
++        "options": [
++          "سوره عصر",
++          "سوره کوثر",
++          "سوره حمد",
++          "سوره نصر"
++        ]
++      },
++      "en": {
++        "question": "Which surah is taught in lesson two?",
++        "options": [
++          "Al-Asr",
++          "Al-Kawthar",
++          "Al-Fatihah",
++          "An-Nasr"
++        ]
++      },
++      "ar": {
++        "question": "ما السورة التي نتعلمها في الدرس الثاني؟",
++        "options": [
++          "العصر",
++          "الكوثر",
++          "الفاتحة",
++          "النصر"
++        ]
++      }
++    },
++    {
++      "id": 13,
++      "correctIndex": 3,
++      "fa": {
++        "question": "عبارت «الحمد لله» در کتاب چگونه معنا شده است؟",
++        "options": [
++          "سلام بر شما",
++          "به نام خدا",
++          "خدا همیشه با ماست",
++          "الهی شکر"
++        ]
++      },
++      "en": {
++        "question": "How does the book explain “Alhamdulillah”?",
++        "options": [
++          "Peace be upon you",
++          "In the name of God",
++          "God is always with us",
++          "Thanks be to God"
++        ]
++      },
++      "ar": {
++        "question": "كيف يشرح الكتاب عبارة «الحمد لله»؟",
++        "options": [
++          "السلام عليكم",
++          "باسم الله",
++          "الله معنا دائما",
++          "الشكر لله"
++        ]
++      }
++    },
++    {
++      "id": 14,
++      "correctIndex": 1,
++      "fa": {
++        "question": "معنی واژه «حمد» چیست؟",
++        "options": [
++          "دانش",
++          "شکر",
++          "نماز",
++          "پیامبر"
++        ]
++      },
++      "en": {
++        "question": "What does “hamd” mean?",
++        "options": [
++          "Knowledge",
++          "Praise and thanks",
++          "Prayer",
++          "Prophet"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى كلمة «حمد»؟",
++        "options": [
++          "العلم",
++          "الشكر والثناء",
++          "الصلاة",
++          "النبي"
++        ]
++      }
++    },
++    {
++      "id": 15,
++      "correctIndex": 2,
++      "fa": {
++        "question": "پیام «واشکروا نعمة الله» ما را به چه کاری دعوت می‌کند؟",
++        "options": [
++          "نعمت‌ها را هدر بدهیم",
++          "با دوستان خود دعوا کنیم",
++          "از نعمت‌های خدا تشکر کنیم",
++          "از درس خواندن دوری کنیم"
++        ]
++      },
++      "en": {
++        "question": "What does “Washkuru ni‘mat Allah” ask us to do?",
++        "options": [
++          "Waste blessings",
++          "Fight with friends",
++          "Give thanks for God’s blessings",
++          "Avoid studying"
++        ]
++      },
++      "ar": {
++        "question": "إلى ماذا تدعونا «واشكروا نعمة الله»؟",
++        "options": [
++          "إهدار النعم",
++          "الشجار مع الأصدقاء",
++          "شكر نعم الله",
++          "الابتعاد عن الدراسة"
++        ]
++      }
++    },
++    {
++      "id": 16,
++      "correctIndex": 3,
++      "fa": {
++        "question": "در گفت‌وگوی درس دوم، کدام نعمت خدا به طور ویژه مطرح می‌شود؟",
++        "options": [
++          "برف",
++          "طلا",
++          "اسباب‌بازی",
++          "آب"
++        ]
++      },
++      "en": {
++        "question": "Which blessing is discussed especially in lesson two?",
++        "options": [
++          "Snow",
++          "Gold",
++          "Toys",
++          "Water"
++        ]
++      },
++      "ar": {
++        "question": "ما النعمة التي يناقشها الدرس الثاني خاصة؟",
++        "options": [
++          "الثلج",
++          "الذهب",
++          "الألعاب",
++          "الماء"
++        ]
++      }
++    },
++    {
++      "id": 17,
++      "correctIndex": 3,
++      "fa": {
++        "question": "نام داستان درس دوم چیست؟",
++        "options": [
++          "هدیه پدربزرگ",
++          "مهربان‌ترین معلم",
++          "کودکی حضرت موسی",
++          "داستان نان"
++        ]
++      },
++      "en": {
++        "question": "What is the story in lesson two called?",
++        "options": [
++          "Grandfather’s Gift",
++          "The Kindest Teacher",
++          "Moses’ Childhood",
++          "The Story of Bread"
++        ]
++      },
++      "ar": {
++        "question": "ما اسم قصة الدرس الثاني؟",
++        "options": [
++          "هدية الجد",
++          "أطيب معلم",
++          "طفولة موسى",
++          "قصة الخبز"
++        ]
++      }
++    },
++    {
++      "id": 18,
++      "correctIndex": 3,
++      "fa": {
++        "question": "در داستان نان، کشاورز چه چیزی می‌کارد؟",
++        "options": [
++          "برنج",
++          "سیب",
++          "انگور",
++          "گندم"
++        ]
++      },
++      "en": {
++        "question": "What does the farmer plant in The Story of Bread?",
++        "options": [
++          "Rice",
++          "Apples",
++          "Grapes",
++          "Wheat"
++        ]
++      },
++      "ar": {
++        "question": "ماذا يزرع الفلاح في قصة الخبز؟",
++        "options": [
++          "الأرز",
++          "التفاح",
++          "العنب",
++          "القمح"
++        ]
++      }
++    },
++    {
++      "id": 19,
++      "correctIndex": 2,
++      "fa": {
++        "question": "پس از رشد گندم، در داستان چه کاری انجام می‌شود؟",
++        "options": [
++          "چیدن سیب از درخت",
++          "شستن لباس‌ها",
++          "برداشت گندم",
++          "ساختن خانه"
++        ]
++      },
++      "en": {
++        "question": "What happens after the wheat grows in the story?",
++        "options": [
++          "Picking apples",
++          "Washing clothes",
++          "Harvesting wheat",
++          "Building a house"
++        ]
++      },
++      "ar": {
++        "question": "ماذا يحدث بعد نمو القمح في القصة؟",
++        "options": [
++          "قطف التفاح",
++          "غسل الملابس",
++          "حصاد القمح",
++          "بناء بيت"
++        ]
++      }
++    },
++    {
++      "id": 20,
++      "correctIndex": 1,
++      "fa": {
++        "question": "نان در کجا پخته می‌شود؟",
++        "options": [
++          "در یخچال",
++          "در تنور نانوایی",
++          "در رودخانه",
++          "در باغ"
++        ]
++      },
++      "en": {
++        "question": "Where is bread baked?",
++        "options": [
++          "In a fridge",
++          "In a bakery oven",
++          "In a river",
++          "In a garden"
++        ]
++      },
++      "ar": {
++        "question": "أين يخبز الخبز؟",
++        "options": [
++          "في الثلاجة",
++          "في فرن المخبز",
++          "في النهر",
++          "في الحديقة"
++        ]
++      }
++    },
++    {
++      "id": 21,
++      "correctIndex": 3,
++      "fa": {
++        "question": "عنوان درس سوم کتاب چیست؟",
++        "options": [
++          "نعمت‌های خدا",
++          "قرآن بخوانیم",
++          "پیامبران خدا",
++          "خانه ما"
++        ]
++      },
++      "en": {
++        "question": "What is the title of lesson three?",
++        "options": [
++          "God’s Blessings",
++          "Let Us Read the Quran",
++          "God’s Prophets",
++          "Our Home"
++        ]
++      },
++      "ar": {
++        "question": "ما عنوان الدرس الثالث؟",
++        "options": [
++          "نعم الله",
++          "لنقرأ القرآن",
++          "أنبياء الله",
++          "بيتنا"
++        ]
++      }
++    },
++    {
++      "id": 22,
++      "correctIndex": 2,
++      "fa": {
++        "question": "سوره‌ای که در درس سوم آموزش داده می‌شود کدام است؟",
++        "options": [
++          "سوره توحید",
++          "سوره فلق",
++          "سوره عصر",
++          "سوره کوثر"
++        ]
++      },
++      "en": {
++        "question": "Which surah is taught in lesson three?",
++        "options": [
++          "Al-Ikhlas",
++          "Al-Falaq",
++          "Al-Asr",
++          "Al-Kawthar"
++        ]
++      },
++      "ar": {
++        "question": "ما السورة التي نتعلمها في الدرس الثالث؟",
++        "options": [
++          "الإخلاص",
++          "الفلق",
++          "العصر",
++          "الكوثر"
++        ]
++      }
++    },
++    {
++      "id": 23,
++      "correctIndex": 2,
++      "fa": {
++        "question": "پیام «وبالوالدین احسانا» درباره چه کسانی است؟",
++        "options": [
++          "همسایه‌ها",
++          "هم‌کلاسی‌ها",
++          "پدر و مادر",
++          "فروشندگان"
++        ]
++      },
++      "en": {
++        "question": "Who does “Wa bil-walidayni ihsana” refer to?",
++        "options": [
++          "Neighbours",
++          "Classmates",
++          "Parents",
++          "Shopkeepers"
++        ]
++      },
++      "ar": {
++        "question": "عن من تتحدث «وبالوالدين إحسانا»؟",
++        "options": [
++          "الجيران",
++          "زملاء الصف",
++          "الأب والأم",
++          "البائعين"
++        ]
++      }
++    },
++    {
++      "id": 24,
++      "correctIndex": 2,
++      "fa": {
++        "question": "معنی واژه «والدین» چیست؟",
++        "options": [
++          "دوستان",
++          "معلمان",
++          "پدر و مادر",
++          "فرزندان"
++        ]
++      },
++      "en": {
++        "question": "What does “walidayn” mean?",
++        "options": [
++          "Friends",
++          "Teachers",
++          "Father and mother",
++          "Children"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «والدين»؟",
++        "options": [
++          "الأصدقاء",
++          "المعلمون",
++          "الأب والأم",
++          "الأبناء"
++        ]
++      }
++    },
++    {
++      "id": 25,
++      "correctIndex": 3,
++      "fa": {
++        "question": "معنی واژه «احسان» چیست؟",
++        "options": [
++          "بازی و سرگرمی",
++          "خواب و استراحت",
++          "خوردن و آشامیدن",
++          "خوبی و نیکی"
++        ]
++      },
++      "en": {
++        "question": "What does “ihsan” mean?",
++        "options": [
++          "Playing",
++          "Sleeping and resting",
++          "Eating and drinking",
++          "Kindness and doing good"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «إحسان»؟",
++        "options": [
++          "اللعب والتسلية",
++          "النوم والراحة",
++          "الأكل والشرب",
++          "الخير وفعل المعروف"
++        ]
++      }
++    },
++    {
++      "id": 26,
++      "correctIndex": 1,
++      "fa": {
++        "question": "پیام قرآنی درس سوم از ما چه می‌خواهد؟",
++        "options": [
++          "به دیگران دروغ بگوییم",
++          "به پدر و مادر نیکی کنیم",
++          "وسایل را خراب کنیم",
++          "از کمک کردن خودداری کنیم"
++        ]
++      },
++      "en": {
++        "question": "What does the Quranic message in lesson three ask of us?",
++        "options": [
++          "Lie to others",
++          "Be kind to our parents",
++          "Break things",
++          "Refuse to help"
++        ]
++      },
++      "ar": {
++        "question": "ماذا تطلب منا الرسالة القرآنية في الدرس الثالث؟",
++        "options": [
++          "الكذب على الآخرين",
++          "الإحسان إلى الوالدين",
++          "إتلاف الأشياء",
++          "الامتناع عن المساعدة"
++        ]
++      }
++    },
++    {
++      "id": 27,
++      "correctIndex": 1,
++      "fa": {
++        "question": "نام داستان درس سوم چیست؟",
++        "options": [
++          "داستان نان",
++          "هدیه پدربزرگ",
++          "کلاس قرآن",
++          "هدیه باارزش"
++        ]
++      },
++      "en": {
++        "question": "What is the story in lesson three called?",
++        "options": [
++          "The Story of Bread",
++          "Grandfather’s Gift",
++          "Quran Class",
++          "A Precious Gift"
++        ]
++      },
++      "ar": {
++        "question": "ما اسم قصة الدرس الثالث؟",
++        "options": [
++          "قصة الخبز",
++          "هدية الجد",
++          "درس القرآن",
++          "هدية ثمينة"
++        ]
++      }
++    },
++    {
++      "id": 28,
++      "correctIndex": 2,
++      "fa": {
++        "question": "پدربزرگ بچه‌ها را برای چه کاری تشویق می‌کند؟",
++        "options": [
++          "بازی کردن در خیابان",
++          "تماشای تلویزیون",
++          "یاد گرفتن سوره‌هایی از قرآن",
++          "خریدن اسباب‌بازی"
++        ]
++      },
++      "en": {
++        "question": "What does Grandfather praise the children for?",
++        "options": [
++          "Playing in the street",
++          "Watching television",
++          "Learning surahs from the Quran",
++          "Buying toys"
++        ]
++      },
++      "ar": {
++        "question": "على ماذا يشجع الجد الأطفال؟",
++        "options": [
++          "اللعب في الشارع",
++          "مشاهدة التلفاز",
++          "تعلم سور من القرآن",
++          "شراء الألعاب"
++        ]
++      }
++    },
++    {
++      "id": 29,
++      "correctIndex": 0,
++      "fa": {
++        "question": "جمله «آفرین به شما که سوره‌هایی از قرآن را یاد گرفته‌اید» را چه کسی می‌گوید؟",
++        "options": [
++          "پدربزرگ",
++          "آموزگار",
++          "پدر",
++          "دوست بچه‌ها"
++        ]
++      },
++      "en": {
++        "question": "Who says, “Well done for learning surahs from the Quran”?",
++        "options": [
++          "Grandfather",
++          "The teacher",
++          "Father",
++          "The children’s friend"
++        ]
++      },
++      "ar": {
++        "question": "من يقول «أحسنتم لتعلمكم سورا من القرآن»؟",
++        "options": [
++          "الجد",
++          "المعلم",
++          "الأب",
++          "صديق الأطفال"
++        ]
++      }
++    },
++    {
++      "id": 30,
++      "correctIndex": 1,
++      "fa": {
++        "question": "کدام کار نمونه‌ای از نیکی به پدر و مادر است؟",
++        "options": [
++          "بی‌توجهی به حرفشان",
++          "کمک کردن به آن‌ها",
++          "ناراحت کردن آن‌ها",
++          "خراب کردن وسایل خانه"
++        ]
++      },
++      "en": {
++        "question": "Which action shows kindness to parents?",
++        "options": [
++          "Ignoring them",
++          "Helping them",
++          "Upsetting them",
++          "Breaking things at home"
++        ]
++      },
++      "ar": {
++        "question": "أي عمل يدل على الإحسان إلى الوالدين؟",
++        "options": [
++          "تجاهل كلامهما",
++          "مساعدتهما",
++          "إزعاجهما",
++          "إتلاف أشياء البيت"
++        ]
++      }
++    },
++    {
++      "id": 31,
++      "correctIndex": 2,
++      "fa": {
++        "question": "عنوان درس چهارم کتاب چیست؟",
++        "options": [
++          "خانه ما",
++          "کودک مسلمان",
++          "قرآن بخوانیم",
++          "نعمت‌های خدا"
++        ]
++      },
++      "en": {
++        "question": "What is the title of lesson four?",
++        "options": [
++          "Our Home",
++          "The Muslim Child",
++          "Let Us Read the Quran",
++          "God’s Blessings"
++        ]
++      },
++      "ar": {
++        "question": "ما عنوان الدرس الرابع؟",
++        "options": [
++          "بيتنا",
++          "الطفل المسلم",
++          "لنقرأ القرآن",
++          "نعم الله"
++        ]
++      }
++    },
++    {
++      "id": 32,
++      "correctIndex": 2,
++      "fa": {
++        "question": "سوره‌ای که در درس چهارم آموزش داده می‌شود کدام است؟",
++        "options": [
++          "سوره عصر",
++          "سوره فیل",
++          "سوره ناس",
++          "سوره کوثر"
++        ]
++      },
++      "en": {
++        "question": "Which surah is taught in lesson four?",
++        "options": [
++          "Al-Asr",
++          "Al-Fil",
++          "An-Nas",
++          "Al-Kawthar"
++        ]
++      },
++      "ar": {
++        "question": "ما السورة التي نتعلمها في الدرس الرابع؟",
++        "options": [
++          "العصر",
++          "الفيل",
++          "الناس",
++          "الكوثر"
++        ]
++      }
++    },
++    {
++      "id": 33,
++      "correctIndex": 3,
++      "fa": {
++        "question": "طبق سخن حضرت فاطمه، چه کسی به حسن و حسین سوره‌هایی از قرآن را آموزش می‌داد؟",
++        "options": [
++          "امام علی",
++          "پدربزرگ",
++          "آموزگار مدرسه",
++          "پیامبر خدا حضرت محمد"
++        ]
++      },
++      "en": {
++        "question": "According to Lady Fatimah, who taught Hasan and Husayn surahs from the Quran?",
++        "options": [
++          "Imam Ali",
++          "Grandfather",
++          "The schoolteacher",
++          "Prophet Muhammad"
++        ]
++      },
++      "ar": {
++        "question": "بحسب قول السيدة فاطمة، من كان يعلم الحسن والحسين سورا من القرآن؟",
++        "options": [
++          "الإمام علي",
++          "الجد",
++          "معلم المدرسة",
++          "النبي محمد"
++        ]
++      }
++    },
++    {
++      "id": 34,
++      "correctIndex": 1,
++      "fa": {
++        "question": "چه کسی سخن مربوط به آموزش قرآن به حسن و حسین را نقل کرده است؟",
++        "options": [
++          "حضرت زینب",
++          "حضرت فاطمه",
++          "مادر حضرت موسی",
++          "آموزگار کلاس"
++        ]
++      },
++      "en": {
++        "question": "Who related the account of teaching the Quran to Hasan and Husayn?",
++        "options": [
++          "Lady Zaynab",
++          "Lady Fatimah",
++          "Moses’ mother",
++          "The class teacher"
++        ]
++      },
++      "ar": {
++        "question": "من نقل الكلام عن تعليم الحسن والحسين القرآن؟",
++        "options": [
++          "السيدة زينب",
++          "السيدة فاطمة",
++          "أم موسى",
++          "معلم الصف"
++        ]
++      }
++    },
++    {
++      "id": 35,
++      "correctIndex": 2,
++      "fa": {
++        "question": "پیامبر به چند فرزند خود سوره‌هایی از قرآن را آموزش می‌داد؟",
++        "options": [
++          "یک فرزند",
++          "سه فرزند",
++          "دو فرزند",
++          "چهار فرزند"
++        ]
++      },
++      "en": {
++        "question": "How many of his young family members did the Prophet teach surahs to in the story?",
++        "options": [
++          "One",
++          "Three",
++          "Two",
++          "Four"
++        ]
++      },
++      "ar": {
++        "question": "كم طفلا من أهل بيته كان النبي يعلم سورا من القرآن في القصة؟",
++        "options": [
++          "واحد",
++          "ثلاثة",
++          "اثنان",
++          "أربعة"
++        ]
++      }
++    },
++    {
++      "id": 36,
++      "correctIndex": 3,
++      "fa": {
++        "question": "نام دو فرزندی که پیامبر به آن‌ها قرآن می‌آموخت چه بود؟",
++        "options": [
++          "موسی و هارون",
++          "علی و جعفر",
++          "ابراهیم و اسماعیل",
++          "حسن و حسین"
++        ]
++      },
++      "en": {
++        "question": "What were the names of the two children the Prophet taught?",
++        "options": [
++          "Moses and Aaron",
++          "Ali and Ja‘far",
++          "Abraham and Ishmael",
++          "Hasan and Husayn"
++        ]
++      },
++      "ar": {
++        "question": "ما اسما الطفلين اللذين علمهما النبي القرآن؟",
++        "options": [
++          "موسى وهارون",
++          "علي وجعفر",
++          "إبراهيم وإسماعيل",
++          "الحسن والحسين"
++        ]
++      }
++    },
++    {
++      "id": 37,
++      "correctIndex": 2,
++      "fa": {
++        "question": "نام داستان آموزش قرآن به حسن و حسین چیست؟",
++        "options": [
++          "داستان نان",
++          "هدیه پدربزرگ",
++          "مهربان‌ترین معلم",
++          "کلاس قرآن"
++        ]
++      },
++      "en": {
++        "question": "What is the story about teaching Hasan and Husayn called?",
++        "options": [
++          "The Story of Bread",
++          "Grandfather’s Gift",
++          "The Kindest Teacher",
++          "Quran Class"
++        ]
++      },
++      "ar": {
++        "question": "ما اسم قصة تعليم الحسن والحسين القرآن؟",
++        "options": [
++          "قصة الخبز",
++          "هدية الجد",
++          "أطيب معلم",
++          "درس القرآن"
++        ]
++      }
++    },
++    {
++      "id": 38,
++      "correctIndex": 1,
++      "fa": {
++        "question": "در داستان «هدیه باارزش»، چه کسی از معلم قرآن فرزندش تشکر کرد؟",
++        "options": [
++          "امام حسن",
++          "امام حسین",
++          "پدربزرگ",
++          "حضرت موسی"
++        ]
++      },
++      "en": {
++        "question": "Who thanked his child’s Quran teacher in A Precious Gift?",
++        "options": [
++          "Imam Hasan",
++          "Imam Husayn",
++          "Grandfather",
++          "Prophet Moses"
++        ]
++      },
++      "ar": {
++        "question": "من شكر معلم القرآن لابنه في قصة «هدية ثمينة»؟",
++        "options": [
++          "الإمام الحسن",
++          "الإمام الحسين",
++          "الجد",
++          "النبي موسى"
++        ]
++      }
++    },
++    {
++      "id": 39,
++      "correctIndex": 3,
++      "fa": {
++        "question": "امام حسین از چه کسی تشکر کرد؟",
++        "options": [
++          "از نانوا",
++          "از کشاورز",
++          "از هم‌کلاسی فرزندش",
++          "از معلم قرآن فرزندش"
++        ]
++      },
++      "en": {
++        "question": "Whom did Imam Husayn thank?",
++        "options": [
++          "The baker",
++          "The farmer",
++          "His child’s classmate",
++          "His child’s Quran teacher"
++        ]
++      },
++      "ar": {
++        "question": "من شكر الإمام الحسين؟",
++        "options": [
++          "الخباز",
++          "الفلاح",
++          "زميل ابنه",
++          "معلم القرآن لابنه"
++        ]
++      }
++    },
++    {
++      "id": 40,
++      "correctIndex": 0,
++      "fa": {
++        "question": "سوره ناس با پناه بردن به چه کسی آغاز می‌شود؟",
++        "options": [
++          "پروردگار مردم",
++          "پدربزرگ",
++          "آموزگار",
++          "کشاورز"
++        ]
++      },
++      "en": {
++        "question": "An-Nas begins by seeking refuge in whom?",
++        "options": [
++          "The Lord of humankind",
++          "Grandfather",
++          "The teacher",
++          "The farmer"
++        ]
++      },
++      "ar": {
++        "question": "تبدأ سورة الناس بالاستعاذة بمن؟",
++        "options": [
++          "رب الناس",
++          "الجد",
++          "المعلم",
++          "الفلاح"
++        ]
++      }
++    },
++    {
++      "id": 41,
++      "correctIndex": 0,
++      "fa": {
++        "question": "عنوان درس پنجم کتاب چیست؟",
++        "options": [
++          "کودک مسلمان",
++          "مدرسه ما",
++          "پیامبران خدا",
++          "خانه ما"
++        ]
++      },
++      "en": {
++        "question": "What is the title of lesson five?",
++        "options": [
++          "The Muslim Child",
++          "Our School",
++          "God’s Prophets",
++          "Our Home"
++        ]
++      },
++      "ar": {
++        "question": "ما عنوان الدرس الخامس؟",
++        "options": [
++          "الطفل المسلم",
++          "مدرستنا",
++          "أنبياء الله",
++          "بيتنا"
++        ]
++      }
++    },
++    {
++      "id": 42,
++      "correctIndex": 0,
++      "fa": {
++        "question": "سوره‌ای که در درس پنجم آموزش داده می‌شود کدام است؟",
++        "options": [
++          "سوره حمد",
++          "سوره ناس",
++          "سوره نصر",
++          "سوره فیل"
++        ]
++      },
++      "en": {
++        "question": "Which surah is taught in lesson five?",
++        "options": [
++          "Al-Fatihah",
++          "An-Nas",
++          "An-Nasr",
++          "Al-Fil"
++        ]
++      },
++      "ar": {
++        "question": "ما السورة التي نتعلمها في الدرس الخامس؟",
++        "options": [
++          "الفاتحة",
++          "الناس",
++          "النصر",
++          "الفيل"
++        ]
++      }
++    },
++    {
++      "id": 43,
++      "correctIndex": 3,
++      "fa": {
++        "question": "پیام «یا بنی أقم الصلاة» چه می‌گوید؟",
++        "options": [
++          "از غذاهای پاکیزه بخور",
++          "به یکدیگر خوبی کنید",
++          "از خدا تشکر کن",
++          "فرزندم نماز بخوان"
++        ]
++      },
++      "en": {
++        "question": "What does “Ya bunayya aqim as-salah” mean?",
++        "options": [
++          "Eat wholesome food",
++          "Be kind to one another",
++          "Thank God",
++          "My child, perform prayer"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «يا بني أقم الصلاة»؟",
++        "options": [
++          "كل من الطعام الطيب",
++          "أحسنوا إلى بعضكم",
++          "اشكر الله",
++          "يا ولدي أد الصلاة"
++        ]
++      }
++    },
++    {
++      "id": 44,
++      "correctIndex": 0,
++      "fa": {
++        "question": "معنی واژه «صلاة» چیست؟",
++        "options": [
++          "نماز",
++          "دانش",
++          "نعمت",
++          "سلام"
++        ]
++      },
++      "en": {
++        "question": "What does “salah” mean?",
++        "options": [
++          "Prayer",
++          "Knowledge",
++          "Blessing",
++          "Greeting"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «صلاة»؟",
++        "options": [
++          "العبادة المعروفة بالصلاة",
++          "العلم",
++          "النعمة",
++          "التحية"
++        ]
++      }
++    },
++    {
++      "id": 45,
++      "correctIndex": 3,
++      "fa": {
++        "question": "در صفحه پیام نماز، دانش‌آموزان درباره خاطرات رفتن به کجا گفت‌وگو می‌کنند؟",
++        "options": [
++          "پارک",
++          "بازار",
++          "بیمارستان",
++          "مسجد"
++        ]
++      },
++      "en": {
++        "question": "On the prayer-message page, pupils discuss memories of visiting which place?",
++        "options": [
++          "The park",
++          "The market",
++          "The hospital",
++          "The mosque"
++        ]
++      },
++      "ar": {
++        "question": "في صفحة رسالة الصلاة، يتحدث التلاميذ عن ذكريات الذهاب إلى أين؟",
++        "options": [
++          "الحديقة",
++          "السوق",
++          "المستشفى",
++          "المسجد"
++        ]
++      }
++    },
++    {
++      "id": 46,
++      "correctIndex": 3,
++      "fa": {
++        "question": "معنی «الحمد» در کتاب چیست؟",
++        "options": [
++          "نماز",
++          "دانش",
++          "پیامبر",
++          "شکر"
++        ]
++      },
++      "en": {
++        "question": "What does “al-hamd” mean in the book?",
++        "options": [
++          "Prayer",
++          "Knowledge",
++          "Prophet",
++          "Thanks and praise"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «الحمد» في الكتاب؟",
++        "options": [
++          "الصلاة",
++          "العلم",
++          "النبي",
++          "الشكر والثناء"
++        ]
++      }
++    },
++    {
++      "id": 47,
++      "correctIndex": 2,
++      "fa": {
++        "question": "معنی عبارت «رب العالمین» چیست؟",
++        "options": [
++          "سلام بر شما",
++          "به نام خدا",
++          "پروردگار جهانیان",
++          "خداوند مهربان است"
++        ]
++      },
++      "en": {
++        "question": "What does “Rabb al-alamin” mean?",
++        "options": [
++          "Peace be upon you",
++          "In the name of God",
++          "Lord of all worlds",
++          "God is kind"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «رب العالمين»؟",
++        "options": [
++          "السلام عليكم",
++          "باسم الله",
++          "رب جميع العوالم",
++          "الله رحيم"
++        ]
++      }
++    },
++    {
++      "id": 48,
++      "correctIndex": 0,
++      "fa": {
++        "question": "سوره حمد با کدام عبارت آغاز می‌شود؟",
++        "options": [
++          "بسم الله الرحمن الرحیم",
++          "سلام علیکم",
++          "رب زدنی علما",
++          "واشکروا نعمة الله"
++        ]
++      },
++      "en": {
++        "question": "Which phrase begins Al-Fatihah in the book?",
++        "options": [
++          "Bismillahir-Rahmanir-Rahim",
++          "Salam alaykum",
++          "Rabbi zidni ilma",
++          "Washkuru ni‘mat Allah"
++        ]
++      },
++      "ar": {
++        "question": "بأي عبارة تبدأ سورة الفاتحة في الكتاب؟",
++        "options": [
++          "بسم الله الرحمن الرحيم",
++          "سلام عليكم",
++          "رب زدني علما",
++          "واشكروا نعمة الله"
++        ]
++      }
++    },
++    {
++      "id": 49,
++      "correctIndex": 2,
++      "fa": {
++        "question": "پیام «وثیابک فطهر» از ما چه می‌خواهد؟",
++        "options": [
++          "لباس خود را پاره کنیم",
++          "لباس را روی زمین بیندازیم",
++          "لباس خود را پاکیزه نگه داریم",
++          "لباس کثیف بپوشیم"
++        ]
++      },
++      "en": {
++        "question": "What does “Wa thiyabaka fatahhir” ask us to do?",
++        "options": [
++          "Tear our clothes",
++          "Throw clothes on the ground",
++          "Keep our clothes clean",
++          "Wear dirty clothes"
++        ]
++      },
++      "ar": {
++        "question": "ماذا تطلب منا «وثيابك فطهر»؟",
++        "options": [
++          "تمزيق ملابسنا",
++          "رمي الملابس على الأرض",
++          "المحافظة على نظافة ملابسنا",
++          "لبس ملابس متسخة"
++        ]
++      }
++    },
++    {
++      "id": 50,
++      "correctIndex": 1,
++      "fa": {
++        "question": "کدام رفتار با پیام پاکیزگی لباس هماهنگ است؟",
++        "options": [
++          "کثیف کردن لباس",
++          "تمیز نگه داشتن لباس",
++          "پاره کردن لباس",
++          "انداختن لباس در حیاط"
++        ]
++      },
++      "en": {
++        "question": "Which action follows the message about clean clothes?",
++        "options": [
++          "Dirtying clothes",
++          "Keeping clothes clean",
++          "Tearing clothes",
++          "Throwing clothes in the yard"
++        ]
++      },
++      "ar": {
++        "question": "أي سلوك يوافق رسالة نظافة الملابس؟",
++        "options": [
++          "توسيخ الملابس",
++          "المحافظة على نظافتها",
++          "تمزيق الملابس",
++          "رميها في الساحة"
++        ]
++      }
++    },
++    {
++      "id": 51,
++      "correctIndex": 3,
++      "fa": {
++        "question": "عنوان درس ششم کتاب چیست؟",
++        "options": [
++          "کودک مسلمان",
++          "خانه ما",
++          "نعمت‌های خدا",
++          "مدرسه ما"
++        ]
++      },
++      "en": {
++        "question": "What is the title of lesson six?",
++        "options": [
++          "The Muslim Child",
++          "Our Home",
++          "God’s Blessings",
++          "Our School"
++        ]
++      },
++      "ar": {
++        "question": "ما عنوان الدرس السادس؟",
++        "options": [
++          "الطفل المسلم",
++          "بيتنا",
++          "نعم الله",
++          "مدرستنا"
++        ]
++      }
++    },
++    {
++      "id": 52,
++      "correctIndex": 0,
++      "fa": {
++        "question": "سوره‌ای که در درس ششم آموزش داده می‌شود کدام است؟",
++        "options": [
++          "سوره فلق",
++          "سوره توحید",
++          "سوره عصر",
++          "سوره کوثر"
++        ]
++      },
++      "en": {
++        "question": "Which surah is taught in lesson six?",
++        "options": [
++          "Al-Falaq",
++          "Al-Ikhlas",
++          "Al-Asr",
++          "Al-Kawthar"
++        ]
++      },
++      "ar": {
++        "question": "ما السورة التي نتعلمها في الدرس السادس؟",
++        "options": [
++          "الفلق",
++          "الإخلاص",
++          "العصر",
++          "الكوثر"
++        ]
++      }
++    },
++    {
++      "id": 53,
++      "correctIndex": 0,
++      "fa": {
++        "question": "پیام «رب زدنی علما» از خدا چه می‌خواهد؟",
++        "options": [
++          "دانش مرا زیاد کن",
++          "به من آب بده",
++          "به من خانه بده",
++          "به من اسباب‌بازی بده"
++        ]
++      },
++      "en": {
++        "question": "What does “Rabbi zidni ilma” ask God for?",
++        "options": [
++          "Increase my knowledge",
++          "Give me water",
++          "Give me a house",
++          "Give me toys"
++        ]
++      },
++      "ar": {
++        "question": "ماذا نطلب من الله بقولنا «رب زدني علما»؟",
++        "options": [
++          "زد معرفتي",
++          "أعطني ماء",
++          "أعطني بيتا",
++          "أعطني ألعابا"
++        ]
++      }
++    },
++    {
++      "id": 54,
++      "correctIndex": 1,
++      "fa": {
++        "question": "معنی واژه «علم» چیست؟",
++        "options": [
++          "نماز",
++          "دانش",
++          "نعمت",
++          "سلام"
++        ]
++      },
++      "en": {
++        "question": "What does “ilm” mean?",
++        "options": [
++          "Prayer",
++          "Knowledge",
++          "Blessing",
++          "Greeting"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «علم»؟",
++        "options": [
++          "الصلاة",
++          "المعرفة",
++          "النعمة",
++          "التحية"
++        ]
++      }
++    },
++    {
++      "id": 55,
++      "correctIndex": 2,
++      "fa": {
++        "question": "معنی واژه «رب» چیست؟",
++        "options": [
++          "دوست",
++          "دانش‌آموز",
++          "پروردگار",
++          "کتاب"
++        ]
++      },
++      "en": {
++        "question": "What does “Rabb” mean?",
++        "options": [
++          "Friend",
++          "Pupil",
++          "Lord",
++          "Book"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «رب»؟",
++        "options": [
++          "الصديق",
++          "التلميذ",
++          "الخالق المدبر",
++          "الكتاب"
++        ]
++      }
++    },
++    {
++      "id": 56,
++      "correctIndex": 3,
++      "fa": {
++        "question": "کدام کار به زیاد شدن دانش کمک می‌کند؟",
++        "options": [
++          "فرار از کلاس",
++          "نخواندن کتاب",
++          "بی‌توجهی به آموزگار",
++          "درس خواندن"
++        ]
++      },
++      "en": {
++        "question": "Which action helps us gain knowledge?",
++        "options": [
++          "Leaving class without permission",
++          "Not reading books",
++          "Ignoring the teacher",
++          "Studying"
++        ]
++      },
++      "ar": {
++        "question": "أي عمل يساعد على زيادة العلم؟",
++        "options": [
++          "الهروب من الصف",
++          "عدم قراءة الكتب",
++          "تجاهل المعلم",
++          "الدراسة"
++        ]
++      }
++    },
++    {
++      "id": 57,
++      "correctIndex": 2,
++      "fa": {
++        "question": "نام داستان درس ششم چیست؟",
++        "options": [
++          "داستان نان",
++          "هدیه باارزش",
++          "کلاس قرآن",
++          "مهربان‌ترین معلم"
++        ]
++      },
++      "en": {
++        "question": "What is the story in lesson six called?",
++        "options": [
++          "The Story of Bread",
++          "A Precious Gift",
++          "Quran Class",
++          "The Kindest Teacher"
++        ]
++      },
++      "ar": {
++        "question": "ما اسم قصة الدرس السادس؟",
++        "options": [
++          "قصة الخبز",
++          "هدية ثمينة",
++          "درس القرآن",
++          "أطيب معلم"
++        ]
++      }
++    },
++    {
++      "id": 58,
++      "correctIndex": 1,
++      "fa": {
++        "question": "در داستان «کلاس قرآن» چه کسی کودکان را تشویق می‌کند؟",
++        "options": [
++          "امام حسین",
++          "امام حسن مجتبی",
++          "پدربزرگ",
++          "حضرت موسی"
++        ]
++      },
++      "en": {
++        "question": "Who encourages the children in Quran Class?",
++        "options": [
++          "Imam Husayn",
++          "Imam Hasan al-Mujtaba",
++          "Grandfather",
++          "Prophet Moses"
++        ]
++      },
++      "ar": {
++        "question": "من يشجع الأطفال في قصة درس القرآن؟",
++        "options": [
++          "الإمام الحسين",
++          "الإمام الحسن المجتبى",
++          "الجد",
++          "النبي موسى"
++        ]
++      }
++    },
++    {
++      "id": 59,
++      "correctIndex": 3,
++      "fa": {
++        "question": "امام حسن مجتبی از کودکان می‌خواهد چه کنند؟",
++        "options": [
++          "از مدرسه دوری کنند",
++          "با هم دعوا کنند",
++          "کتاب‌هایشان را کنار بگذارند",
++          "خوب درس بخوانند و قرآن بیاموزند"
++        ]
++      },
++      "en": {
++        "question": "What does Imam Hasan al-Mujtaba ask the children to do?",
++        "options": [
++          "Stay away from school",
++          "Fight each other",
++          "Put their books aside",
++          "Study well and learn the Quran"
++        ]
++      },
++      "ar": {
++        "question": "ماذا يطلب الإمام الحسن المجتبى من الأطفال؟",
++        "options": [
++          "الابتعاد عن المدرسة",
++          "الشجار",
++          "ترك الكتب",
++          "الدراسة جيدا وتعلم القرآن"
++        ]
++      }
++    },
++    {
++      "id": 60,
++      "correctIndex": 1,
++      "fa": {
++        "question": "طبق متن کتاب، کودکان با یادگیری قرآن در آینده چه می‌توانند بشوند؟",
++        "options": [
++          "از درس خواندن بی‌نیاز شوند",
++          "انسان‌های بزرگی شوند",
++          "دیگر به مدرسه نروند",
++          "همیشه بازی کنند"
++        ]
++      },
++      "en": {
++        "question": "According to the book, what can children become by learning the Quran?",
++        "options": [
++          "People who no longer need to study",
++          "Great people",
++          "People who never go to school",
++          "People who always play"
++        ]
++      },
++      "ar": {
++        "question": "بحسب الكتاب، ماذا يمكن أن يصبح الأطفال بتعلم القرآن؟",
++        "options": [
++          "مستغنين عن الدراسة",
++          "أشخاصا عظماء",
++          "لا يذهبون إلى المدرسة",
++          "يلعبون دائما"
++        ]
++      }
++    },
++    {
++      "id": 61,
++      "correctIndex": 3,
++      "fa": {
++        "question": "عنوان درس هفتم کتاب چیست؟",
++        "options": [
++          "مدرسه ما",
++          "قرآن بخوانیم",
++          "خانه ما",
++          "پیامبران خدا"
++        ]
++      },
++      "en": {
++        "question": "What is the title of lesson seven?",
++        "options": [
++          "Our School",
++          "Let Us Read the Quran",
++          "Our Home",
++          "God’s Prophets"
++        ]
++      },
++      "ar": {
++        "question": "ما عنوان الدرس السابع؟",
++        "options": [
++          "مدرستنا",
++          "لنقرأ القرآن",
++          "بيتنا",
++          "أنبياء الله"
++        ]
++      }
++    },
++    {
++      "id": 62,
++      "correctIndex": 2,
++      "fa": {
++        "question": "سوره‌ای که در درس هفتم آموزش داده می‌شود کدام است؟",
++        "options": [
++          "سوره فلق",
++          "سوره حمد",
++          "سوره نصر",
++          "سوره ناس"
++        ]
++      },
++      "en": {
++        "question": "Which surah is taught in lesson seven?",
++        "options": [
++          "Al-Falaq",
++          "Al-Fatihah",
++          "An-Nasr",
++          "An-Nas"
++        ]
++      },
++      "ar": {
++        "question": "ما السورة التي نتعلمها في الدرس السابع؟",
++        "options": [
++          "الفلق",
++          "الفاتحة",
++          "النصر",
++          "الناس"
++        ]
++      }
++    },
++    {
++      "id": 63,
++      "correctIndex": 1,
++      "fa": {
++        "question": "معنی پیام «محمد رسول الله» چیست؟",
++        "options": [
++          "محمد آموزگار مدرسه است",
++          "محمد پیامبر خداست",
++          "محمد پدربزرگ است",
++          "محمد کشاورز است"
++        ]
++      },
++      "en": {
++        "question": "What does “Muhammad rasul Allah” mean?",
++        "options": [
++          "Muhammad is a schoolteacher",
++          "Muhammad is God’s Messenger",
++          "Muhammad is a grandfather",
++          "Muhammad is a farmer"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «محمد رسول الله»؟",
++        "options": [
++          "محمد معلم المدرسة",
++          "محمد نبي الله ورسوله",
++          "محمد جد",
++          "محمد فلاح"
++        ]
++      }
++    },
++    {
++      "id": 64,
++      "correctIndex": 0,
++      "fa": {
++        "question": "معنی واژه «رسول» چیست؟",
++        "options": [
++          "پیامبر",
++          "دانش",
++          "نماز",
++          "نعمت"
++        ]
++      },
++      "en": {
++        "question": "What does “rasul” mean?",
++        "options": [
++          "Messenger",
++          "Knowledge",
++          "Prayer",
++          "Blessing"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «رسول»؟",
++        "options": [
++          "نبي مرسل",
++          "العلم",
++          "الصلاة",
++          "النعمة"
++        ]
++      }
++    },
++    {
++      "id": 65,
++      "correctIndex": 0,
++      "fa": {
++        "question": "داستان درس هفتم درباره کودکی کدام پیامبر است؟",
++        "options": [
++          "حضرت موسی",
++          "حضرت عیسی",
++          "حضرت ابراهیم",
++          "حضرت نوح"
++        ]
++      },
++      "en": {
++        "question": "Which prophet’s childhood is the lesson-seven story about?",
++        "options": [
++          "Moses",
++          "Jesus",
++          "Abraham",
++          "Noah"
++        ]
++      },
++      "ar": {
++        "question": "عن طفولة أي نبي تتحدث قصة الدرس السابع؟",
++        "options": [
++          "موسى",
++          "عيسى",
++          "إبراهيم",
++          "نوح"
++        ]
++      }
++    },
++    {
++      "id": 66,
++      "correctIndex": 3,
++      "fa": {
++        "question": "در تصویرهای داستان کودکی حضرت موسی، نوزاد را در چه چیزی گذاشتند؟",
++        "options": [
++          "سبد میوه",
++          "کیف مدرسه",
++          "گهواره چوبی",
++          "صندوق"
++        ]
++      },
++      "en": {
++        "question": "In the pictures of Moses’ childhood, what was the baby placed in?",
++        "options": [
++          "A fruit basket",
++          "A schoolbag",
++          "A wooden cradle",
++          "A chest"
++        ]
++      },
++      "ar": {
++        "question": "في صور طفولة موسى، فيم وضع الطفل؟",
++        "options": [
++          "سلة فاكهة",
++          "حقيبة مدرسية",
++          "مهد خشبي",
++          "صندوق"
++        ]
++      }
++    },
++    {
++      "id": 67,
++      "correctIndex": 3,
++      "fa": {
++        "question": "صندوق حضرت موسی در تصویرها روی چه چیزی حرکت می‌کند؟",
++        "options": [
++          "شن‌های بیابان",
++          "برف کوه",
++          "جاده",
++          "آب رودخانه"
++        ]
++      },
++      "en": {
++        "question": "What carries Moses’ chest in the pictures?",
++        "options": [
++          "Desert sand",
++          "Mountain snow",
++          "A road",
++          "River water"
++        ]
++      },
++      "ar": {
++        "question": "على ماذا يسير صندوق موسى في الصور؟",
++        "options": [
++          "رمال الصحراء",
++          "ثلوج الجبل",
++          "الطريق",
++          "ماء النهر"
++        ]
++      }
++    },
++    {
++      "id": 68,
++      "correctIndex": 1,
++      "fa": {
++        "question": "در ادامه تصویرهای داستان، صندوق حضرت موسی به کجا می‌رسد؟",
++        "options": [
++          "مدرسه",
++          "کاخ",
++          "بازار",
++          "مزرعه"
++        ]
++      },
++      "en": {
++        "question": "Where does Moses’ chest arrive later in the story?",
++        "options": [
++          "A school",
++          "A palace",
++          "A market",
++          "A farm"
++        ]
++      },
++      "ar": {
++        "question": "إلى أين يصل صندوق موسى في القصة؟",
++        "options": [
++          "المدرسة",
++          "القصر",
++          "السوق",
++          "المزرعة"
++        ]
++      }
++    },
++    {
++      "id": 69,
++      "correctIndex": 0,
++      "fa": {
++        "question": "شخصیت اصلی داستان کودکی حضرت موسی چه کسی است؟",
++        "options": [
++          "حضرت موسی",
++          "حضرت محمد",
++          "امام حسن",
++          "پدربزرگ"
++        ]
++      },
++      "en": {
++        "question": "Who is the main character in Moses’ Childhood?",
++        "options": [
++          "Moses",
++          "Muhammad",
++          "Imam Hasan",
++          "Grandfather"
++        ]
++      },
++      "ar": {
++        "question": "من الشخصية الرئيسية في قصة طفولة موسى؟",
++        "options": [
++          "موسى",
++          "محمد",
++          "الإمام الحسن",
++          "الجد"
++        ]
++      }
++    },
++    {
++      "id": 70,
++      "correctIndex": 2,
++      "fa": {
++        "question": "درس هفتم ما را با چه کسانی آشنا می‌کند؟",
++        "options": [
++          "کشاورزان",
++          "نانواها",
++          "پیامبران خدا",
++          "ورزشکاران"
++        ]
++      },
++      "en": {
++        "question": "Whom does lesson seven introduce us to?",
++        "options": [
++          "Farmers",
++          "Bakers",
++          "God’s prophets",
++          "Athletes"
++        ]
++      },
++      "ar": {
++        "question": "بمن يعرفنا الدرس السابع؟",
++        "options": [
++          "الفلاحين",
++          "الخبازين",
++          "أنبياء الله",
++          "الرياضيين"
++        ]
++      }
++    },
++    {
++      "id": 71,
++      "correctIndex": 0,
++      "fa": {
++        "question": "معنی نام سوره فیل چیست؟",
++        "options": [
++          "فیل",
++          "گندم",
++          "انجیر",
++          "شب"
++        ]
++      },
++      "en": {
++        "question": "What does the name Al-Fil mean?",
++        "options": [
++          "Elephant",
++          "Wheat",
++          "Fig",
++          "Night"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى اسم سورة الفيل؟",
++        "options": [
++          "الفيل",
++          "القمح",
++          "التين",
++          "الليل"
++        ]
++      }
++    },
++    {
++      "id": 72,
++      "correctIndex": 3,
++      "fa": {
++        "question": "در نام سوره فیل، نام کدام حیوان آمده است؟",
++        "options": [
++          "اسب",
++          "شتر",
++          "شیر",
++          "فیل"
++        ]
++      },
++      "en": {
++        "question": "Which animal is named in Al-Fil?",
++        "options": [
++          "Horse",
++          "Camel",
++          "Lion",
++          "Elephant"
++        ]
++      },
++      "ar": {
++        "question": "أي حيوان ورد في اسم سورة الفيل؟",
++        "options": [
++          "الحصان",
++          "الجمل",
++          "الأسد",
++          "الفيل"
++        ]
++      }
++    },
++    {
++      "id": 73,
++      "correctIndex": 1,
++      "fa": {
++        "question": "پیام «وأحسنوا» در کتاب چه معنایی دارد؟",
++        "options": [
++          "لباس خود را تمیز کنید",
++          "به یکدیگر خوبی کنید",
++          "نماز بخوانید",
++          "قرآن را بیاموزید"
++        ]
++      },
++      "en": {
++        "question": "What does “Wa ahsinu” mean in the book?",
++        "options": [
++          "Clean your clothes",
++          "Be good to one another",
++          "Pray",
++          "Learn the Quran"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «وأحسنوا» في الكتاب؟",
++        "options": [
++          "نظفوا ملابسكم",
++          "افعلوا الخير لبعضكم",
++          "صلوا",
++          "تعلموا القرآن"
++        ]
++      }
++    },
++    {
++      "id": 74,
++      "correctIndex": 2,
++      "fa": {
++        "question": "طبق حدیث امام علی، چه چیزی زیبایی ویژه‌ای دارد؟",
++        "options": [
++          "ثروت",
++          "لباس نو",
++          "ادب",
++          "بازی"
++        ]
++      },
++      "en": {
++        "question": "According to Imam Ali’s saying, what has a special beauty?",
++        "options": [
++          "Wealth",
++          "New clothes",
++          "Good manners",
++          "Play"
++        ]
++      },
++      "ar": {
++        "question": "بحسب قول الإمام علي، ما الذي له جمال خاص؟",
++        "options": [
++          "الثروة",
++          "الملابس الجديدة",
++          "الأدب",
++          "اللعب"
++        ]
++      }
++    },
++    {
++      "id": 75,
++      "correctIndex": 1,
++      "fa": {
++        "question": "کدام کار نمونه‌ای از خوبی کردن به دیگران است؟",
++        "options": [
++          "آزار دادن دوستان",
++          "کمک به دیگران",
++          "خراب کردن وسایل",
++          "بی‌توجهی به نیاز دیگران"
++        ]
++      },
++      "en": {
++        "question": "Which action is an example of kindness to others?",
++        "options": [
++          "Hurting friends",
++          "Helping others",
++          "Breaking things",
++          "Ignoring others’ needs"
++        ]
++      },
++      "ar": {
++        "question": "أي عمل مثال على الإحسان إلى الآخرين؟",
++        "options": [
++          "إيذاء الأصدقاء",
++          "مساعدة الآخرين",
++          "إتلاف الأشياء",
++          "تجاهل حاجات الآخرين"
++        ]
++      }
++    },
++    {
++      "id": 76,
++      "correctIndex": 2,
++      "fa": {
++        "question": "در کتاب، معنی نام سوره ماعون چیست؟",
++        "options": [
++          "فیل",
++          "انجیر",
++          "کار خوب",
++          "اندازه‌گیری"
++        ]
++      },
++      "en": {
++        "question": "In the book, what does the name Al-Ma‘un mean?",
++        "options": [
++          "Elephant",
++          "Fig",
++          "A good deed",
++          "Measuring"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى اسم سورة الماعون في الكتاب؟",
++        "options": [
++          "الفيل",
++          "التين",
++          "عمل الخير",
++          "القياس"
++        ]
++      }
++    },
++    {
++      "id": 77,
++      "correctIndex": 1,
++      "fa": {
++        "question": "در سوره ماعون از بی‌توجهی به چه کسی نکوهش شده است؟",
++        "options": [
++          "پادشاه",
++          "یتیم",
++          "کشاورز",
++          "نانوا"
++        ]
++      },
++      "en": {
++        "question": "Al-Ma‘un condemns neglecting whom?",
++        "options": [
++          "The king",
++          "The orphan",
++          "The farmer",
++          "The baker"
++        ]
++      },
++      "ar": {
++        "question": "تذم سورة الماعون إهمال من؟",
++        "options": [
++          "الملك",
++          "اليتيم",
++          "الفلاح",
++          "الخباز"
++        ]
++      }
++    },
++    {
++      "id": 78,
++      "correctIndex": 2,
++      "fa": {
++        "question": "در سوره ماعون به غذا دادن به چه کسانی اشاره شده است؟",
++        "options": [
++          "ثروتمندان",
++          "ورزشکاران",
++          "نیازمندان",
++          "مسافران"
++        ]
++      },
++      "en": {
++        "question": "Al-Ma‘un mentions feeding which people?",
++        "options": [
++          "The wealthy",
++          "Athletes",
++          "Those in need",
++          "Travellers"
++        ]
++      },
++      "ar": {
++        "question": "تشير سورة الماعون إلى إطعام من؟",
++        "options": [
++          "الأغنياء",
++          "الرياضيين",
++          "المحتاجين",
++          "المسافرين"
++        ]
++      }
++    },
++    {
++      "id": 79,
++      "correctIndex": 0,
++      "fa": {
++        "question": "پیام قرآنی صفحه سوره ماعون چه می‌گوید؟",
++        "options": [
++          "خدا نیکوکاران را دوست دارد",
++          "خداوند آفریننده همه چیز است",
++          "سلام بر شما",
++          "محمد پیامبر خداست"
++        ]
++      },
++      "en": {
++        "question": "What is the Quranic message on the Al-Ma‘un page?",
++        "options": [
++          "God loves those who do good",
++          "God created everything",
++          "Peace be upon you",
++          "Muhammad is God’s Messenger"
++        ]
++      },
++      "ar": {
++        "question": "ما الرسالة القرآنية في صفحة سورة الماعون؟",
++        "options": [
++          "الله يحب المحسنين",
++          "الله خالق كل شيء",
++          "السلام عليكم",
++          "محمد رسول الله"
++        ]
++      }
++    },
++    {
++      "id": 80,
++      "correctIndex": 2,
++      "fa": {
++        "question": "حدیث پیامبر در صفحه سوره ماعون ما را به چه کاری سفارش می‌کند؟",
++        "options": [
++          "از نیازمندان دوری کنیم",
++          "غذا را هدر بدهیم",
++          "به نیازمندان مهربانی کنیم",
++          "به دیگران بی‌توجه باشیم"
++        ]
++      },
++      "en": {
++        "question": "What does the Prophet’s saying on the Al-Ma‘un page advise?",
++        "options": [
++          "Avoid those in need",
++          "Waste food",
++          "Be kind to those in need",
++          "Ignore others"
++        ]
++      },
++      "ar": {
++        "question": "بماذا يوصينا حديث النبي في صفحة سورة الماعون؟",
++        "options": [
++          "الابتعاد عن المحتاجين",
++          "إهدار الطعام",
++          "الرفق بالمحتاجين",
++          "تجاهل الآخرين"
++        ]
++      }
++    },
++    {
++      "id": 81,
++      "correctIndex": 3,
++      "fa": {
++        "question": "معنی نام سوره کافرون در کتاب چیست؟",
++        "options": [
++          "گشوده شدن",
++          "انجیر",
++          "فیل",
++          "کافران و حق‌پوشان"
++        ]
++      },
++      "en": {
++        "question": "What does the name Al-Kafirun mean in the book?",
++        "options": [
++          "Opening",
++          "Fig",
++          "Elephant",
++          "Those who deny the truth"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى اسم سورة الكافرون في الكتاب؟",
++        "options": [
++          "الانشراح",
++          "التين",
++          "الفيل",
++          "الذين ينكرون الحق"
++        ]
++      }
++    },
++    {
++      "id": 82,
++      "correctIndex": 2,
++      "fa": {
++        "question": "پیام «الله خالق کل شیء» چه می‌گوید؟",
++        "options": [
++          "خدا نیکوکاران را دوست دارد",
++          "لباس خود را پاکیزه کن",
++          "خدا آفریننده همه چیز است",
++          "به نیازمندان مهربانی کن"
++        ]
++      },
++      "en": {
++        "question": "What does “Allahu khaliqu kulli shay’” tell us?",
++        "options": [
++          "God loves those who do good",
++          "Keep your clothes clean",
++          "God is the Creator of everything",
++          "Be kind to those in need"
++        ]
++      },
++      "ar": {
++        "question": "ماذا تعني «الله خالق كل شيء»؟",
++        "options": [
++          "الله يحب المحسنين",
++          "نظف ملابسك",
++          "الله خلق كل الأشياء",
++          "ارفق بالمحتاجين"
++        ]
++      }
++    },
++    {
++      "id": 83,
++      "correctIndex": 1,
++      "fa": {
++        "question": "طبق پیام قرآنی این صفحه، آفریننده همه چیز کیست؟",
++        "options": [
++          "کشاورز",
++          "خدا",
++          "نانوا",
++          "دانش‌آموز"
++        ]
++      },
++      "en": {
++        "question": "According to this page’s Quranic message, who created everything?",
++        "options": [
++          "The farmer",
++          "God",
++          "The baker",
++          "The pupil"
++        ]
++      },
++      "ar": {
++        "question": "بحسب الرسالة القرآنية في هذه الصفحة، من خالق كل شيء؟",
++        "options": [
++          "الفلاح",
++          "الله",
++          "الخباز",
++          "التلميذ"
++        ]
++      }
++    },
++    {
++      "id": 84,
++      "correctIndex": 1,
++      "fa": {
++        "question": "معنی حدیث «اسأل تعلم» چیست؟",
++        "options": [
++          "لباس را پاکیزه کن",
++          "بپرس تا بدانی",
++          "به پدر و مادر نیکی کن",
++          "از نعمت‌ها تشکر کن"
++        ]
++      },
++      "en": {
++        "question": "What does “Is’al ta‘lam” mean?",
++        "options": [
++          "Clean your clothes",
++          "Ask questions to gain knowledge",
++          "Be kind to parents",
++          "Give thanks for blessings"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «اسأل تعلم»؟",
++        "options": [
++          "نظف ملابسك",
++          "اسأل لكي تعرف",
++          "أحسن إلى الوالدين",
++          "اشكر النعم"
++        ]
++      }
++    },
++    {
++      "id": 85,
++      "correctIndex": 3,
++      "fa": {
++        "question": "حدیث امام علی به ما چه می‌آموزد؟",
++        "options": [
++          "از پرسیدن دوری کنیم",
++          "کتاب را کنار بگذاریم",
++          "به دیگران پاسخ ندهیم",
++          "برای دانستن سؤال بپرسیم"
++        ]
++      },
++      "en": {
++        "question": "What does Imam Ali’s saying teach us?",
++        "options": [
++          "Avoid asking questions",
++          "Put books aside",
++          "Do not answer others",
++          "Ask questions to learn"
++        ]
++      },
++      "ar": {
++        "question": "ماذا يعلمنا قول الإمام علي؟",
++        "options": [
++          "تجنب السؤال",
++          "ترك الكتب",
++          "عدم إجابة الآخرين",
++          "السؤال من أجل التعلم"
++        ]
++      }
++    },
++    {
++      "id": 86,
++      "correctIndex": 0,
++      "fa": {
++        "question": "معنی نام سوره شرح در کتاب چیست؟",
++        "options": [
++          "گشوده شدن",
++          "فیل",
++          "انجیر",
++          "کافران"
++        ]
++      },
++      "en": {
++        "question": "What does the name Ash-Sharh mean in the book?",
++        "options": [
++          "Opening and expanding",
++          "Elephant",
++          "Fig",
++          "Those who deny the truth"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى اسم سورة الشرح في الكتاب؟",
++        "options": [
++          "الانشراح والانفتاح",
++          "الفيل",
++          "التين",
++          "الكافرون"
++        ]
++      }
++    },
++    {
++      "id": 87,
++      "correctIndex": 2,
++      "fa": {
++        "question": "معنی پیام «إن الله معنا» چیست؟",
++        "options": [
++          "خدا نیکوکاران را دوست دارد",
++          "به نیازمندان مهربانی کن",
++          "خدا همیشه با ماست",
++          "از غذاهای پاکیزه بخور"
++        ]
++      },
++      "en": {
++        "question": "What does “Inna Allaha ma‘ana” mean?",
++        "options": [
++          "God loves those who do good",
++          "Be kind to those in need",
++          "God is always with us",
++          "Eat wholesome food"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «إن الله معنا»؟",
++        "options": [
++          "الله يحب المحسنين",
++          "ارفق بالمحتاجين",
++          "الله معنا دائما",
++          "كل من الطيبات"
++        ]
++      }
++    },
++    {
++      "id": 88,
++      "correctIndex": 0,
++      "fa": {
++        "question": "طبق حدیث صفحه سوره شرح، خداوند چه کسی را دوست دارد؟",
++        "options": [
++          "آدم مهربان",
++          "آدم بی‌ادب",
++          "آدم خودخواه",
++          "آدم بی‌توجه"
++        ]
++      },
++      "en": {
++        "question": "According to the saying on the Ash-Sharh page, whom does God love?",
++        "options": [
++          "A kind person",
++          "A rude person",
++          "A selfish person",
++          "An uncaring person"
++        ]
++      },
++      "ar": {
++        "question": "بحسب الحديث في صفحة سورة الشرح، من يحب الله؟",
++        "options": [
++          "الشخص الرحيم",
++          "قليل الأدب",
++          "الأناني",
++          "غير المبالي"
++        ]
++      }
++    },
++    {
++      "id": 89,
++      "correctIndex": 2,
++      "fa": {
++        "question": "در حدیث پیامبر در صفحه سوره شرح، خداوند چگونه معرفی شده است؟",
++        "options": [
++          "فراموش‌کار",
++          "بی‌نیاز از مهربانی",
++          "مهربان",
++          "نادان"
++        ]
++      },
++      "en": {
++        "question": "How is God described in the Prophet’s saying on the Ash-Sharh page?",
++        "options": [
++          "Forgetful",
++          "Having no need for kindness",
++          "Merciful",
++          "Unknowing"
++        ]
++      },
++      "ar": {
++        "question": "كيف يوصف الله في حديث النبي في صفحة سورة الشرح؟",
++        "options": [
++          "كثير النسيان",
++          "مستغن عن الرحمة",
++          "رحيم",
++          "غير عالم"
++        ]
++      }
++    },
++    {
++      "id": 90,
++      "correctIndex": 0,
++      "fa": {
++        "question": "در سوره شرح، همراه سختی چه چیزی یادآوری می‌شود؟",
++        "options": [
++          "آسانی",
++          "تاریکی",
++          "تنهایی",
++          "گرسنگی"
++        ]
++      },
++      "en": {
++        "question": "In Ash-Sharh, what comes with hardship?",
++        "options": [
++          "Ease",
++          "Darkness",
++          "Loneliness",
++          "Hunger"
++        ]
++      },
++      "ar": {
++        "question": "ماذا تذكر سورة الشرح مع العسر؟",
++        "options": [
++          "اليسر",
++          "الظلام",
++          "الوحدة",
++          "الجوع"
++        ]
++      }
++    },
++    {
++      "id": 91,
++      "correctIndex": 1,
++      "fa": {
++        "question": "معنی نام سوره قدر در کتاب چیست؟",
++        "options": [
++          "انجیر",
++          "اندازه‌گیری",
++          "فیل",
++          "گشوده شدن"
++        ]
++      },
++      "en": {
++        "question": "What does the name Al-Qadr mean in the book?",
++        "options": [
++          "Fig",
++          "Measuring",
++          "Elephant",
++          "Opening"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى اسم سورة القدر في الكتاب؟",
++        "options": [
++          "التين",
++          "التقدير",
++          "الفيل",
++          "الانشراح"
++        ]
++      }
++    },
++    {
++      "id": 92,
++      "correctIndex": 0,
++      "fa": {
++        "question": "کدام شب در سوره قدر نام برده شده است؟",
++        "options": [
++          "شب قدر",
++          "شب یلدا",
++          "شب جمعه",
++          "شب عید"
++        ]
++      },
++      "en": {
++        "question": "Which night is mentioned in Al-Qadr?",
++        "options": [
++          "The Night of Decree",
++          "Yalda Night",
++          "Friday eve",
++          "Eid eve"
++        ]
++      },
++      "ar": {
++        "question": "أي ليلة ذكرت في سورة القدر؟",
++        "options": [
++          "ليلة القدر",
++          "ليلة يلدا",
++          "ليلة الجمعة",
++          "ليلة العيد"
++        ]
++      }
++    },
++    {
++      "id": 93,
++      "correctIndex": 0,
++      "fa": {
++        "question": "طبق آغاز سوره قدر، قرآن در چه شبی نازل شده است؟",
++        "options": [
++          "شب قدر",
++          "شب یلدا",
++          "شب عید",
++          "شب جمعه"
++        ]
++      },
++      "en": {
++        "question": "According to the beginning of Al-Qadr, on which night was the Quran revealed?",
++        "options": [
++          "The Night of Decree",
++          "Yalda Night",
++          "Eid eve",
++          "Friday eve"
++        ]
++      },
++      "ar": {
++        "question": "بحسب بداية سورة القدر، في أي ليلة أنزل القرآن؟",
++        "options": [
++          "ليلة القدر",
++          "ليلة يلدا",
++          "ليلة العيد",
++          "ليلة الجمعة"
++        ]
++      }
++    },
++    {
++      "id": 94,
++      "correctIndex": 3,
++      "fa": {
++        "question": "در سوره قدر، شب قدر بهتر از چند ماه معرفی شده است؟",
++        "options": [
++          "ده ماه",
++          "صد ماه",
++          "یک ماه",
++          "هزار ماه"
++        ]
++      },
++      "en": {
++        "question": "In Al-Qadr, the Night of Decree is better than how many months?",
++        "options": [
++          "Ten",
++          "One hundred",
++          "One",
++          "One thousand"
++        ]
++      },
++      "ar": {
++        "question": "ليلة القدر خير من كم شهر في سورة القدر؟",
++        "options": [
++          "عشرة أشهر",
++          "مئة شهر",
++          "شهر واحد",
++          "ألف شهر"
++        ]
++      }
++    },
++    {
++      "id": 95,
++      "correctIndex": 2,
++      "fa": {
++        "question": "پیام «هذا بیان للناس» در کتاب درباره چیست؟",
++        "options": [
++          "خدا آفریننده همه چیز است",
++          "به نیازمندان مهربانی کن",
++          "این قرآن سخن خدا برای مردم است",
++          "لباس خود را پاکیزه نگه دار"
++        ]
++      },
++      "en": {
++        "question": "What does “Hadha bayanun lin-nas” refer to in the book?",
++        "options": [
++          "God created everything",
++          "Be kind to those in need",
++          "The Quran is God’s message to people",
++          "Keep your clothes clean"
++        ]
++      },
++      "ar": {
++        "question": "إلى ماذا تشير «هذا بيان للناس» في الكتاب؟",
++        "options": [
++          "الله خالق كل شيء",
++          "ارفق بالمحتاجين",
++          "القرآن كلام الله للناس",
++          "حافظ على نظافة ملابسك"
++        ]
++      }
++    },
++    {
++      "id": 96,
++      "correctIndex": 1,
++      "fa": {
++        "question": "معنی نام سوره تین چیست؟",
++        "options": [
++          "فیل",
++          "انجیر",
++          "شب",
++          "اندازه‌گیری"
++        ]
++      },
++      "en": {
++        "question": "What does the name At-Tin mean?",
++        "options": [
++          "Elephant",
++          "Fig",
++          "Night",
++          "Measuring"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى اسم سورة التين؟",
++        "options": [
++          "الفيل",
++          "التين",
++          "الليل",
++          "القياس"
++        ]
++      }
++    },
++    {
++      "id": 97,
++      "correctIndex": 0,
++      "fa": {
++        "question": "طبق سوره تین، خدا انسان را در چه صورتی آفریده است؟",
++        "options": [
++          "بهترین صورت",
++          "بدون توانایی",
++          "به شکل حیوان",
++          "بدون عقل"
++        ]
++      },
++      "en": {
++        "question": "According to At-Tin, in what form did God create humans?",
++        "options": [
++          "The best form",
++          "Without ability",
++          "In an animal’s form",
++          "Without reason"
++        ]
++      },
++      "ar": {
++        "question": "بحسب سورة التين، كيف خلق الله الإنسان؟",
++        "options": [
++          "في أحسن تقويم",
++          "بلا قدرة",
++          "في شكل حيوان",
++          "بلا عقل"
++        ]
++      }
++    },
++    {
++      "id": 98,
++      "correctIndex": 0,
++      "fa": {
++        "question": "پیام «کلوا من الطیبات» چه می‌گوید؟",
++        "options": [
++          "از غذاهای پاکیزه بخورید",
++          "از هر غذای ناسالم بخورید",
++          "غذا را دور بریزید",
++          "از آب استفاده نکنید"
++        ]
++      },
++      "en": {
++        "question": "What does “Kulu min at-tayyibat” tell us?",
++        "options": [
++          "Eat wholesome food",
++          "Eat unhealthy food",
++          "Throw food away",
++          "Do not use water"
++        ]
++      },
++      "ar": {
++        "question": "ماذا تعني «كلوا من الطيبات»؟",
++        "options": [
++          "كلوا من الطعام الطيب",
++          "كلوا طعاما غير صحي",
++          "ارموا الطعام",
++          "لا تستخدموا الماء"
++        ]
++      }
++    },
++    {
++      "id": 99,
++      "correctIndex": 0,
++      "fa": {
++        "question": "معنی حدیث «النظافة من الإيمان» چیست؟",
++        "options": [
++          "پاکیزگی از ایمان است",
++          "دانش از ایمان جداست",
++          "ادب یعنی ثروت",
++          "پرسیدن کار بدی است"
++        ]
++      },
++      "en": {
++        "question": "What does “An-nazafatu min al-iman” mean?",
++        "options": [
++          "Cleanliness is part of faith",
++          "Knowledge is separate from faith",
++          "Good manners mean wealth",
++          "Asking questions is bad"
++        ]
++      },
++      "ar": {
++        "question": "ما معنى «النظافة من الإيمان»؟",
++        "options": [
++          "النظافة جزء من الإيمان",
++          "العلم منفصل عن الإيمان",
++          "الأدب يعني الثروة",
++          "السؤال عمل سيئ"
++        ]
++      }
++    },
++    {
++      "id": 100,
++      "correctIndex": 3,
++      "fa": {
++        "question": "طبق سوره تین، چه کسانی پاداشی بی‌پایان دارند؟",
++        "options": [
++          "کسانی که دیگران را آزار می‌دهند",
++          "کسانی که از کمک به دیگران خودداری می‌کنند",
++          "کسانی که درس نمی‌خوانند",
++          "کسانی که ایمان آورده و کارهای شایسته انجام می‌دهند"
++        ]
++      },
++      "en": {
++        "question": "According to At-Tin, who has an unfailing reward?",
++        "options": [
++          "Those who hurt others",
++          "Those who refuse to help",
++          "Those who do not study",
++          "Those who believe and do good deeds"
++        ]
++      },
++      "ar": {
++        "question": "بحسب سورة التين، لمن أجر غير منقطع؟",
++        "options": [
++          "لمن يؤذي الآخرين",
++          "لمن يمتنع عن المساعدة",
++          "لمن لا يدرس",
++          "للذين آمنوا وعملوا الصالحات"
++        ]
++      }
++    }
++  ]
++}
+diff --git a/Assets/Game/Data/JourneyChestQuestions.json.meta b/Assets/Game/Data/JourneyChestQuestions.json.meta
+new file mode 100644
+index 0000000..942c924
+--- /dev/null
++++ b/Assets/Game/Data/JourneyChestQuestions.json.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: ea0d1b14ace44cb1ac075f75dad36b7d
+diff --git a/Assets/Game/Data/QuestionChests-README.md b/Assets/Game/Data/QuestionChests-README.md
+new file mode 100644
+index 0000000..70c9a9a
+--- /dev/null
++++ b/Assets/Game/Data/QuestionChests-README.md
+@@ -0,0 +1,56 @@
++# Question Chests — develop 6eb26a9
++
++Close Unity. Place JourneyQuestionChests.patch beside Assets and ProjectSettings.
++In Git Bash at the project root:
++
++```bash
++git switch develop
++git apply --check JourneyQuestionChests.patch && git apply JourneyQuestionChests.patch
++```
++
++Open the gameplay scene outside Play Mode. Run:
++
++**Quran Kids > Chests > Setup Ten Question Chests**
++
++Then run **Quran Kids > Chests > Validate Question Chests**, review positions, and
++SAVE THE SCENE. No automatic scene edits are performed just by importing the patch.
++The setup keeps the original chest and spreads new copies around it, sampling
++terrain height when available. Move the copies to your desired places and check
++for obstacles/water. Repeating setup preserves existing positions and UI layout.
++
++## Editable UI
++
++Hierarchy: **Question Chest UI > Panel**. Activate Panel temporarily for editing.
++Its children are Title, Question, Answer 1–4 (each with Label), Progress, and Score.
++The Panel hides at runtime until a chest finishes opening. Edit language fonts via
++JourneyLanguageTextStyle on each label; RTLTMPro handles Persian/Arabic shaping.
++
++Each chest's **Chest Number** selects ten consecutive questions: 1 = 1–10,
++2 = 11–20, ..., 10 = 91–100. Keep numbers unique. Questions and correct answers
++were extracted from the supplied DOCX (the inline check marks), not guessed by
++question number. All questions and options have English and Arabic translations.
++
++The controller has a frozen Closed default state and no automatic transitions.
++Start, Shake/Idle, and Opening play fully before the panel appears (about 4.67
++seconds plus After Opening Delay). Effects start only after opening. Their new
++additive, unlit URP shader avoids opaque black texture backgrounds. The original
++shared materials are not overwritten.
++
++At answer ten the final score appears for Result Seconds, then the panel fades
++for Fade Seconds. Only one chest can run at a time. Player/camera input is blocked
++while opening/answering; time pauses while the quiz is visible and is restored
++when it closes. Completion is per Play session; no save system or rewards added.
++
++## Local verification still required
++
++Unity Editor and Android execution were unavailable in the authoring environment.
++Static question/answer checks and patch application were verified. In Play Mode:
++
++- Check all ten boxes start closed, with no particles or visible question panel.
++- Click/tap each box nearby; UI buttons must not accidentally open boxes.
++- Check the complete animation precedes the correct set of ten questions.
++- Answer all ten and check fade, control restoration and another chest's questions.
++- Switch languages and check fonts/long text at phone aspect ratios.
++- Check the glow and timing in an Android build as well as Editor Play Mode.
++
++Do not apply the older JourneyChestQuiz patches again after this patch.
+diff --git a/Assets/Game/Data/QuestionChests-README.md.meta b/Assets/Game/Data/QuestionChests-README.md.meta
+new file mode 100644
+index 0000000..e4ddfb1
+--- /dev/null
++++ b/Assets/Game/Data/QuestionChests-README.md.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: bec056a56be848c49dce81fdb6fbcef0
+diff --git a/Assets/Game/Scripts/Editor/JourneyChestSetup.cs b/Assets/Game/Scripts/Editor/JourneyChestSetup.cs
+index 942df91..6df4e86 100644
+--- a/Assets/Game/Scripts/Editor/JourneyChestSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyChestSetup.cs
+@@ -1,50 +1,264 @@
+ #if UNITY_EDITOR
++using System;
++using System.Linq;
++using TMPro;
++using RTLTMPro;
+ using UnityEditor;
++using UnityEditor.Animations;
++using UnityEditor.SceneManagement;
+ using UnityEngine;
++using UnityEngine.Rendering;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++using Object = UnityEngine.Object;
+ 
+ public static class JourneyChestSetup
+ {
+-    const string Controller = "Assets/Animated PBR Chest Demo/Animation/Animated PBR Chest _Demo.controller";
+-    const string Fx = "Assets/Animated PBR Chest Demo/Fx/Animated PBR Chest _Fx_D.prefab";
++    private const string Source = "Assets/Animated PBR Chest Demo/";
++    private const string ControllerPath = "Assets/Game/Data/JourneyQuestionChest.controller";
++    private const string BankPath = "Assets/Game/Data/JourneyChestQuestions.json";
++    private const string GlowPath = "Assets/Game/Shaders/JourneyChestGlow.shader";
++    private static T[] All<T>(Scene scene) where T : Component =>
++        scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<T>(true)).ToArray();
+ 
++    [MenuItem("Quran Kids/Chests/Setup Ten Question Chests")]
++    public static void SetupTen()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        var scene = SceneManager.GetActiveScene();
++        var menu = All<JourneyMenuController>(scene).FirstOrDefault();
++        var bank = AssetDatabase.LoadAssetAtPath<TextAsset>(BankPath);
++        if (!menu || !bank || !JourneyChestQuestionBank.TryLoad(bank, out _))
++        { Debug.LogError("Open the gameplay scene and check the question bank first."); return; }
++        var existing = All<JourneyChestQuiz>(scene).OrderBy(c => c.chestNumber).ToList();
++        var template = existing.FirstOrDefault();
++        if (!template)
++        {
++            var candidate = All<Transform>(scene).FirstOrDefault(t => t.name == "Question Chest" || t.name == "Animated PBR Chest _Wood_Demo");
++            if (candidate) template = Undo.AddComponent<JourneyChestQuiz>(candidate.gameObject);
++        }
++        if (!template || !template.GetComponentInChildren<Animator>(true))
++        { Debug.LogError("Keep your Question Chest in the scene before setup."); return; }
++        if (existing.Count > 10)
++        { Debug.LogError("More than ten chests exist. Remove unwanted duplicates first; setup will not delete them."); return; }
++        Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName("Setup ten question chests");
++        var controller = BuildController();
++        var panel = All<JourneyChestPanel>(scene).FirstOrDefault();
++        if (!panel) panel = BuildPanel(scene);
++        if (!panel.IsConfigured) throw new InvalidOperationException("Complete the references on Question Chest UI first.");
++        if (!existing.Contains(template)) existing.Add(template);
++        Vector3 origin = template.transform.position;
++        while (existing.Count < 10)
++        {
++            int number = existing.Count;
++            var clone = Object.Instantiate(template.gameObject, template.transform.parent);
++            Undo.RegisterCreatedObjectUndo(clone, "Create Question Chest");
++            Vector3 offset = Quaternion.Euler(0, number * 137.5f, 0) * Vector3.forward * (18f + number * 7f);
++            clone.transform.position = Ground(origin + offset, scene);
++            existing.Add(clone.GetComponent<JourneyChestQuiz>());
++        }
++        var player = All<GameCreator.Runtime.Characters.Character>(scene).FirstOrDefault(c => c.IsPlayer);
++        for (int i = 0; i < existing.Count; i++)
++        {
++            var chest = existing[i];
++            Undo.RecordObject(chest, "Configure Question Chest");
++            Undo.RecordObject(chest.gameObject, "Name Question Chest");
++            chest.gameObject.name = "Question Chest " + (i + 1).ToString("00");
++            chest.chestNumber = i + 1; chest.menu = menu; chest.player = player ? player.transform : null;
++            chest.quizPanel = panel; chest.questionBank = bank;
++            ConfigureChest(chest, controller);
++            PrefabUtility.RecordPrefabInstancePropertyModifications(chest);
++            PrefabUtility.RecordPrefabInstancePropertyModifications(chest.gameObject);
++            EditorUtility.SetDirty(chest);
++        }
++        EditorSceneManager.MarkSceneDirty(scene); AssetDatabase.SaveAssets(); Undo.CollapseUndoOperations(undo);
++        Selection.activeGameObject = panel.gameObject;
++        Debug.Log("Ten chests configured. Edit Question Chest UI/Panel, adjust chest positions, then SAVE THE SCENE. Rerunning preserves existing positions and UI layout.");
++    }
++    private static Vector3 Ground(Vector3 position, Scene scene)
++    {
++        foreach (var terrain in All<Terrain>(scene))
++        {
++            if (!terrain.terrainData || !terrain.gameObject.activeInHierarchy) continue;
++            Vector3 local = position - terrain.transform.position, size = terrain.terrainData.size;
++            if (local.x < 0 || local.z < 0 || local.x > size.x || local.z > size.z) continue;
++            position.y = terrain.SampleHeight(position) + terrain.transform.position.y + 0.05f;
++            return position;
++        }
++        Debug.LogWarning("No terrain under new chest at " + position + ". Adjust its position in the scene.");
++        return position;
++    }
++    private static AnimationClip Clip(string name) => AssetDatabase.LoadAssetAtPath<AnimationClip>(Source + "Animation/Animated PBR Chest _" + name + ".anim");
++    private static AnimatorController BuildController()
++    {
++        var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
++        if (controller) return controller;
++        var start = Clip("Start"); var shake = Clip("Idle"); var opening = Clip("Opening_UnCommon");
++        if (!start || !shake || !opening) throw new InvalidOperationException("Original chest animation clips are missing.");
++        controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
++        var machine = controller.layers[0].stateMachine;
++        var closed = machine.AddState("Closed"); closed.motion = opening; closed.speed = 0;
++        machine.defaultState = closed;
++        machine.AddState("Start").motion = start;
++        machine.AddState("Shake").motion = shake;
++        machine.AddState("Opening").motion = opening;
++        // No automatic transitions; each complete clip is advanced by the runtime.
++        EditorUtility.SetDirty(controller); return controller;
++    }
++    private static void ConfigureChest(JourneyChestQuiz chest, AnimatorController controller)
++    {
++        chest.chestAnimator = chest.GetComponentInChildren<Animator>(true);
++        Undo.RecordObject(chest.chestAnimator, "Configure chest animation");
++        chest.chestAnimator.runtimeAnimatorController = controller;
++        chest.chestAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
++        chest.chestAnimator.applyRootMotion = false;
++        PrefabUtility.RecordPrefabInstancePropertyModifications(chest.chestAnimator);
++        if (!chest.lightFx)
++        {
++            var fx = chest.transform.Find("Chest Light FX");
++            if (!fx)
++            {
++                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Source + "Fx/Animated PBR Chest _Fx_D.prefab");
++                if (!prefab) throw new InvalidOperationException("Chest FX prefab is missing.");
++                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, chest.transform);
++                Undo.RegisterCreatedObjectUndo(go, "Create chest effects"); go.name = "Chest Light FX"; fx = go.transform;
++            }
++            chest.lightFx = fx.gameObject;
++        }
++        Undo.RecordObject(chest.lightFx, "Disable initial chest effects"); chest.lightFx.SetActive(false);
++        PrefabUtility.RecordPrefabInstancePropertyModifications(chest.lightFx);
++        foreach (var renderer in chest.lightFx.GetComponentsInChildren<Renderer>(true))
++        {
++            Undo.RecordObject(renderer, "Fix chest glow");
++            renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
++            var materials = renderer.sharedMaterials;
++            for (int i = 0; i < materials.Length; i++) materials[i] = GlowMaterial(materials[i]);
++            renderer.sharedMaterials = materials;
++            PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
++        }
++        var box = chest.GetComponent<BoxCollider>();
++        if (!chest.GetComponentsInChildren<Collider>(true).Any(c => !c.isTrigger)) box = Undo.AddComponent<BoxCollider>(chest.gameObject);
++        if (box && box.center == Vector3.zero && box.size == Vector3.one)
++        {
++            Undo.RecordObject(box, "Fit chest collider"); box.center = Vector3.up; box.size = new Vector3(3, 2, 2);
++            PrefabUtility.RecordPrefabInstancePropertyModifications(box);
++        }
++    }
++    private static Material GlowMaterial(Material source)
++    {
++        if (!source) return null;
++        var shader = AssetDatabase.LoadAssetAtPath<Shader>(GlowPath);
++        if (!shader) throw new InvalidOperationException("Chest glow shader is missing.");
++        if (source.shader == shader) return source;
++        string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(source));
++        string path = "Assets/Game/Data/ChestGlow_" + guid + ".mat";
++        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
++        if (material) return material;
++        material = new Material(shader) { name = source.name + " Chest Glow", renderQueue = 3000 };
++        string slot = source.HasProperty("_BaseMap") && source.GetTexture("_BaseMap") ? "_BaseMap" : "_MainTex";
++        if (source.HasProperty(slot))
++        {
++            material.SetTexture("_BaseMap", source.GetTexture(slot));
++            material.SetTextureScale("_BaseMap", source.GetTextureScale(slot));
++            material.SetTextureOffset("_BaseMap", source.GetTextureOffset(slot));
++        }
++        material.SetColor("_BaseColor", source.HasProperty("_BaseColor") ? source.GetColor("_BaseColor") :
++            source.HasProperty("_Color") ? source.GetColor("_Color") : Color.white);
++        AssetDatabase.CreateAsset(material, path); return material;
++    }
++    private static JourneyChestPanel BuildPanel(Scene scene)
++    {
++        var sourceStyle = All<JourneyLanguageTextStyle>(scene).FirstOrDefault(s => s.persian != null && s.arabic != null && s.persian.font && s.arabic.font);
++        var font = All<RTLTextMeshPro>(scene).Select(t => t.font).FirstOrDefault(f => f);
++        if (!font) font = All<TMP_Text>(scene).Select(t => t.font).FirstOrDefault(f => f);
++        var root = new GameObject("Question Chest UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(JourneyChestPanel));
++        Undo.RegisterCreatedObjectUndo(root, "Create editable chest UI");
++        var canvas = root.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 500;
++        var scaler = root.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
++        scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 0.5f;
++        var ui = root.GetComponent<JourneyChestPanel>();
++        var panel = new GameObject("Panel", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
++        panel.transform.SetParent(root.transform, false);
++        var rect = (RectTransform)panel.transform; rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
++        panel.GetComponent<Image>().color = new Color(0.02f, 0.04f, 0.09f, 0.97f);
++        ui.panel = panel; ui.group = panel.GetComponent<CanvasGroup>();
++        ui.titleText = Label("Title", panel.transform, new Vector2(0, 405), new Vector2(1350, 80), "صندوق سؤال", font, sourceStyle);
++        ui.questionText = Label("Question", panel.transform, new Vector2(0, 260), new Vector2(1500, 190), "متن سؤال", font, sourceStyle);
++        ui.progressText = Label("Progress", panel.transform, new Vector2(-450, -400), new Vector2(400, 60), "1 / 10", font, sourceStyle);
++        ui.scoreText = Label("Score", panel.transform, new Vector2(450, -400), new Vector2(400, 60), "امتیاز: 0", font, sourceStyle);
++        ui.answerButtons = new Button[4];
++        for (int i = 0; i < 4; i++)
++        {
++            var button = JourneyProgressSetup.MakeButton("Answer " + (i + 1), panel.transform,
++                new Vector2(0, 90 - i * 120), new Vector2(1450, 100), "گزینه " + (i + 1), font);
++            button.gameObject.GetComponent<Image>().color = new Color(0.12f, 0.25f, 0.42f, 1);
++            ConfigureText(button.GetComponentInChildren<TMP_Text>(), sourceStyle); ui.answerButtons[i] = button;
++        }
++        panel.SetActive(false); EditorUtility.SetDirty(ui); return ui;
++    }
++    private static TMP_Text Label(string name, Transform parent, Vector2 position, Vector2 size, string value,
++        TMP_FontAsset font, JourneyLanguageTextStyle source)
++    {
++        var text = JourneyProgressSetup.MakeLabel(name, parent, position, size, value, font);
++        ConfigureText(text, source); return text;
++    }
++    private static void ConfigureText(TMP_Text text, JourneyLanguageTextStyle source)
++    {
++        text.enableAutoSizing = true; text.fontSize = 38; text.fontSizeMin = 22; text.fontSizeMax = 38; text.color = Color.white;
++        var style = text.gameObject.AddComponent<JourneyLanguageTextStyle>(); style.target = text;
++        if (source)
++        {
++            style.persian.font = source.persian.font;
++            style.english.font = source.english != null ? source.english.font : null;
++            style.arabic.font = source.arabic.font;
++        }
++    }
+     [MenuItem("Quran Kids/Chests/Configure Selected Chest")]
+-    static void Configure()
+-    {
+-        var root = Selection.activeGameObject;
+-        if (!root) { Debug.LogError("Select Animated PBR Chest _Wood_Demo."); return; }
+-        var animator = root.GetComponentInChildren<Animator>(true);
+-        var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(Controller);
+-        if (!animator || !controller) { Debug.LogError("Chest Animator or controller is missing."); return; }
+-        animator.runtimeAnimatorController = controller;
+-        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+-        var quiz = root.GetComponent<JourneyChestQuiz>() ?? Undo.AddComponent<JourneyChestQuiz>(root);
+-        quiz.chestAnimator = animator;
+-        var fx = root.transform.Find("Chest Light FX");
+-        if (!fx)
+-        {
+-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Fx);
+-            if (prefab) { var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root.transform); go.name = "Chest Light FX"; go.SetActive(false); fx = go.transform; }
+-        }
+-        if (fx) quiz.lightFx = fx.gameObject;
+-        if (!root.GetComponentInChildren<Collider>(true)) root.AddComponent<BoxCollider>();
+-        foreach (var r in root.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) Convert(m);
+-        EditorUtility.SetDirty(quiz); AssetDatabase.SaveAssets(); UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(root.scene);
++    private static void ConfigureSelected()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode || !Selection.activeGameObject) return;
++        var go = Selection.activeGameObject;
++        if (!go.scene.IsValid() || !go.GetComponentInChildren<Animator>(true)) return;
++        var chest = go.GetComponent<JourneyChestQuiz>() ?? Undo.AddComponent<JourneyChestQuiz>(go);
++        ConfigureChest(chest, BuildController());
++        chest.questionBank = AssetDatabase.LoadAssetAtPath<TextAsset>(BankPath);
++        chest.quizPanel = All<JourneyChestPanel>(go.scene).FirstOrDefault();
++        PrefabUtility.RecordPrefabInstancePropertyModifications(chest);
++        EditorSceneManager.MarkSceneDirty(go.scene); AssetDatabase.SaveAssets();
+     }
+-
+-    [MenuItem("Quran Kids/Chests/Convert Chest Materials To URP")]
+-    static void ConvertAll() { foreach (var g in AssetDatabase.FindAssets("t:Material", new[]{"Assets/Animated PBR Chest Demo"})) Convert(AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(g))); AssetDatabase.SaveAssets(); }
+-
+-    static void Convert(Material m)
+-    {
+-        if (!m) return; var shader = Shader.Find("Universal Render Pipeline/Lit"); if (!shader) return;
+-        var main = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+-        var color = m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
+-        var normal = m.HasProperty("_BumpMap") ? m.GetTexture("_BumpMap") : null;
+-        var metal = m.HasProperty("_MetallicGlossMap") ? m.GetTexture("_MetallicGlossMap") : null;
+-        m.shader = shader; if (main) m.SetTexture("_BaseMap", main); m.SetColor("_BaseColor", color);
+-        if (normal) { m.SetTexture("_BumpMap", normal); m.EnableKeyword("_NORMALMAP"); }
+-        if (metal) { m.SetTexture("_MetallicGlossMap", metal); m.EnableKeyword("_METALLICGLOSSMAP"); }
+-        EditorUtility.SetDirty(m);
++    [MenuItem("Quran Kids/Chests/Validate Question Chests")]
++    private static void ValidateChests()
++    {
++        var scene = SceneManager.GetActiveScene(); var chests = All<JourneyChestQuiz>(scene);
++        var errors = new System.Collections.Generic.List<string>();
++        if (!chests.Select(c => c.chestNumber).OrderBy(n => n).SequenceEqual(Enumerable.Range(1, 10)))
++            errors.Add("Expected ten chests with unique numbers 1 through 10.");
++        var panels = All<JourneyChestPanel>(scene);
++        if (panels.Length != 1 || !panels[0].IsConfigured) errors.Add("Expected one fully configured Question Chest UI.");
++        foreach (var chest in chests)
++        {
++            if (!chest.questionBank || !JourneyChestQuestionBank.TryLoad(chest.questionBank, out _)) errors.Add(chest.name + ": invalid question bank.");
++            if (!chest.player || !chest.menu || !chest.quizPanel || !chest.lightFx) errors.Add(chest.name + ": missing references.");
++            if (chest.lightFx && chest.lightFx.activeSelf) errors.Add(chest.name + ": FX must start inactive.");
++            var controller = chest.chestAnimator ? chest.chestAnimator.runtimeAnimatorController as AnimatorController : null;
++            if (!controller || controller.layers.Length == 0) { errors.Add(chest.name + ": missing controller."); continue; }
++            var machine = controller.layers[0].stateMachine;
++            if (!machine.defaultState || machine.defaultState.name != "Closed" || machine.defaultState.speed != 0)
++                errors.Add(chest.name + ": default state must be the frozen Closed pose.");
++            foreach (string stateName in new[] { "Closed", "Start", "Shake", "Opening" })
++            {
++                var state = machine.states.Select(s => s.state).FirstOrDefault(s => s.name == stateName);
++                if (!state || !state.motion || state.transitions.Length != 0) errors.Add(chest.name + ": invalid state " + stateName);
++            }
++            if (chest.lightFx)
++                foreach (var renderer in chest.lightFx.GetComponentsInChildren<Renderer>(true))
++                    foreach (var material in renderer.sharedMaterials)
++                        if (!material || material.shader != AssetDatabase.LoadAssetAtPath<Shader>(GlowPath) || !material.GetTexture("_BaseMap"))
++                            errors.Add(chest.name + ": invalid chest glow material.");
++        }
++        if (errors.Count == 0) Debug.Log("Question Chests: authoring checks passed. Test Play Mode and an Android build next.");
++        else Debug.LogError(string.Join("\n", errors));
+     }
+ }
+ #endif
+diff --git a/Assets/Game/Scripts/JourneyChestPanel.cs b/Assets/Game/Scripts/JourneyChestPanel.cs
+new file mode 100644
+index 0000000..f45254f
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyChestPanel.cs
+@@ -0,0 +1,91 @@
++using System.Collections;
++using TMPro;
++using UnityEngine;
++using UnityEngine.Events;
++using UnityEngine.UI;
++
++// Keep this on the active canvas, not on the hidden Panel child.
++public sealed class JourneyChestPanel : MonoBehaviour
++{
++    public GameObject panel;
++    public CanvasGroup group;
++    public TMP_Text titleText, questionText, progressText, scoreText;
++    public Button[] answerButtons = new Button[4];
++    [Min(0f)] public float resultSeconds = 1.5f;
++    [Min(0.01f)] public float fadeSeconds = 0.4f;
++    private JourneyChestQuiz owner;
++    private JourneyChestQuestionBank bank;
++    private int start, question, score, lastAnswerFrame = -1;
++    private bool finishing, ownsPause;
++    private float savedTimeScale;
++    private readonly UnityAction[] handlers = new UnityAction[4];
++    public bool IsConfigured => panel && group && titleText && questionText && progressText && scoreText &&
++        answerButtons != null && answerButtons.Length == 4 && System.Array.TrueForAll(answerButtons, b => b && b.GetComponentInChildren<TMP_Text>(true));
++    private void Awake()
++    {
++        for (int i = 0; i < 4; i++) { int answer = i; handlers[i] = () => Answer(answer); }
++        if (panel) panel.SetActive(false);
++    }
++    private void OnEnable() { JourneyLocalization.Changed += Refresh; }
++    public void Show(JourneyChestQuiz chest, JourneyChestQuestionBank data, int number)
++    {
++        if (owner || !IsConfigured) { chest.FinishQuiz(); return; }
++        owner = chest; bank = data; start = (number - 1) * 10; question = score = 0; finishing = false;
++        savedTimeScale = Time.timeScale; ownsPause = true; Time.timeScale = 0f;
++        group.alpha = 1f; group.interactable = group.blocksRaycasts = true;
++        for (int i = 0; i < 4; i++)
++        { answerButtons[i].gameObject.SetActive(true); answerButtons[i].onClick.AddListener(handlers[i]); }
++        panel.SetActive(true); lastAnswerFrame = Time.frameCount; Refresh();
++    }
++    private void Answer(int selected)
++    {
++        if (!owner || finishing || lastAnswerFrame == Time.frameCount || selected < 0 || selected > 3) return;
++        lastAnswerFrame = Time.frameCount;
++        if (selected == bank.questions[start + question].correctIndex) score++;
++        question++;
++        if (question == 10)
++        {
++            finishing = true;
++            foreach (var button in answerButtons) button.gameObject.SetActive(false);
++            Refresh(); StartCoroutine(FadeOut());
++        }
++        else Refresh();
++    }
++    private static void Write(TMP_Text text, string value) => JourneyLocalizedText.Write(text, value);
++    private void Refresh()
++    {
++        if (!owner) return;
++        Write(titleText, JourneyLocalization.Choose("صندوق سؤال ", "Question Chest ", "صندوق الأسئلة ") + owner.chestNumber);
++        Write(progressText, Mathf.Min(question + 1, 10) + " / 10");
++        Write(scoreText, JourneyLocalization.Choose("امتیاز: ", "Score: ", "النتيجة: ") + score + " / 10");
++        if (finishing) { Write(questionText, JourneyLocalization.Choose("آزمون تمام شد", "Quiz complete", "اكتمل الاختبار")); return; }
++        var localized = bank.questions[start + question].Localized;
++        Write(questionText, localized.question);
++        for (int i = 0; i < 4; i++) Write(answerButtons[i].GetComponentInChildren<TMP_Text>(true), localized.options[i]);
++    }
++    private IEnumerator FadeOut()
++    {
++        group.interactable = false;
++        yield return new WaitForSecondsRealtime(resultSeconds);
++        float elapsed = 0f;
++        while (elapsed < fadeSeconds)
++        { elapsed += Time.unscaledDeltaTime; group.alpha = 1f - Mathf.Clamp01(elapsed / Mathf.Max(0.01f, fadeSeconds)); yield return null; }
++        var chest = owner; Hide(); if (chest) chest.FinishQuiz();
++    }
++    private void Hide()
++    {
++        if (answerButtons != null)
++            for (int i = 0; i < Mathf.Min(4, answerButtons.Length); i++)
++                if (answerButtons[i] && handlers[i] != null) answerButtons[i].onClick.RemoveListener(handlers[i]);
++        if (panel) panel.SetActive(false);
++        if (ownsPause) { Time.timeScale = savedTimeScale; ownsPause = false; }
++        owner = null;
++    }
++    public void Cancel(JourneyChestQuiz chest)
++    { if (owner != chest || !owner) return; StopAllCoroutines(); Hide(); }
++    private void OnDisable()
++    {
++        JourneyLocalization.Changed -= Refresh; StopAllCoroutines();
++        var chest = owner; Hide(); if (chest) chest.FinishQuiz();
++    }
++}
+diff --git a/Assets/Game/Scripts/JourneyChestPanel.cs.meta b/Assets/Game/Scripts/JourneyChestPanel.cs.meta
+new file mode 100644
+index 0000000..4889b55
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyChestPanel.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a445f79c577942288549ed55ed0f57a4
+diff --git a/Assets/Game/Scripts/JourneyChestQuestionBank.cs b/Assets/Game/Scripts/JourneyChestQuestionBank.cs
+new file mode 100644
+index 0000000..abb40b6
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyChestQuestionBank.cs
+@@ -0,0 +1,33 @@
++using System;
++using UnityEngine;
++[Serializable]
++public sealed class JourneyChestQuestionBank
++{
++    [Serializable] public sealed class Translation { public string question; public string[] options; }
++    [Serializable] public sealed class Question
++    {
++        public int id, correctIndex;
++        public Translation fa, en, ar;
++        public Translation Localized => JourneyLocalization.Language == 1 ? en : JourneyLocalization.Language == 2 ? ar : fa;
++    }
++    public Question[] questions;
++    public static bool TryLoad(TextAsset source, out JourneyChestQuestionBank bank)
++    {
++        bank = null;
++        try
++        {
++            bank = JsonUtility.FromJson<JourneyChestQuestionBank>(source.text);
++            if (bank == null || bank.questions == null || bank.questions.Length != 100) throw new Exception("Expected 100 questions.");
++            for (int i = 0; i < 100; i++)
++            {
++                var q = bank.questions[i];
++                if (q == null || q.id != i + 1 || q.correctIndex < 0 || q.correctIndex > 3) throw new Exception("Invalid question " + (i + 1));
++                foreach (var t in new[] { q.fa, q.en, q.ar })
++                    if (t == null || string.IsNullOrWhiteSpace(t.question) || t.options == null || t.options.Length != 4 ||
++                        Array.Exists(t.options, string.IsNullOrWhiteSpace)) throw new Exception("Missing translation for question " + q.id);
++            }
++            return true;
++        }
++        catch (Exception e) { Debug.LogError("Question Chest: " + e.Message, source); bank = null; return false; }
++    }
++}
+diff --git a/Assets/Game/Scripts/JourneyChestQuestionBank.cs.meta b/Assets/Game/Scripts/JourneyChestQuestionBank.cs.meta
+new file mode 100644
+index 0000000..28af55c
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyChestQuestionBank.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: c368856bc5f64eea8c013e8dc7ac1946
+diff --git a/Assets/Game/Scripts/JourneyChestQuiz.cs b/Assets/Game/Scripts/JourneyChestQuiz.cs
+index 0b7acd2..0b59bce 100644
+--- a/Assets/Game/Scripts/JourneyChestQuiz.cs
++++ b/Assets/Game/Scripts/JourneyChestQuiz.cs
+@@ -1,45 +1,138 @@
+-using TMPro;
++using System.Collections;
++using System.Collections.Generic;
+ using UnityEngine;
++using UnityEngine.EventSystems;
+ using UnityEngine.UI;
++using GameCreator.Runtime.Characters;
+ 
+ [DisallowMultipleComponent]
+ public sealed class JourneyChestQuiz : MonoBehaviour
+ {
++    [Range(1, 10)] public int chestNumber = 1;
+     public Animator chestAnimator;
+     public GameObject lightFx;
+-    public float interactionDistance = 5f;
++    [Min(0.1f)] public float interactionDistance = 5f;
+     public JourneyMenuController menu;
+     public Transform player;
+     public Camera interactionCamera;
+-    public GameObject questionPanel;
+-    public TMP_Text questionText, progressText, scoreText;
+-    public Button[] answerButtons = new Button[4];
+-    private int question, score;
+-    [Range(0,9)] public int questionSetIndex;
+-    static bool spawned;
+-    private ParticleSystem[] chestParticles;
+-    private bool opened, showing;
+-    public float questionDelay = 1.35f;
+-
+-    void Awake() { if (!chestAnimator) chestAnimator = GetComponentInChildren<Animator>(); if (!interactionCamera) interactionCamera=Camera.main; if (!menu) menu = FindFirstObjectByType<JourneyMenuController>(FindObjectsInactive.Include); if (!player) foreach (var c in FindObjectsByType<GameCreator.Runtime.Characters.Character>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (c.IsPlayer) { player = c.transform; break; } if (questionPanel) questionPanel.SetActive(false); if (lightFx) lightFx.SetActive(false); chestParticles = GetComponentsInChildren<ParticleSystem>(true); foreach (var particle in chestParticles) particle.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); if (chestAnimator) { chestAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate; chestAnimator.Play("Idle", 0, 0f); chestAnimator.Update(0f); chestAnimator.enabled = false; } }
+-    void Start() { if (spawned || name != "Question Chest") return; spawned = true; for (int i=1;i<10;i++) { var copy=Instantiate(gameObject, transform.position + new Vector3(i*8f,0,(i%2)*8f), transform.rotation); copy.name="Question Chest "+(i+1); var q=copy.GetComponent<JourneyChestQuiz>(); q.questionSetIndex=i; } }
+-    void Update() { if (opened || !player || (menu && !menu.IsGameplayActive) || Vector3.Distance(player.position, transform.position) > interactionDistance) return; if ((Input.GetMouseButtonDown(0) || Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began) && HitChest()) StartCoroutine(Open()); }
+-    bool HitChest(){if(!interactionCamera) interactionCamera=Camera.main;if(!interactionCamera)return false;Vector2 p=Input.touchCount>0?Input.GetTouch(0).position:(Vector2)Input.mousePosition;var ray=interactionCamera.ScreenPointToRay(p);return Physics.Raycast(ray,out var hit,100f,~0,QueryTriggerInteraction.Collide)&&(hit.transform==transform||hit.transform.IsChildOf(transform));}
+-    System.Collections.IEnumerator Open() { opened = true; if (chestAnimator) { chestAnimator.enabled = true; chestAnimator.CrossFadeInFixedTime("Opening_UnCommon", .1f); } foreach (var particle in chestParticles) particle.Play(true); yield return new WaitForSeconds(questionDelay); if (lightFx) lightFx.SetActive(true); EnsureUI(); questionPanel.SetActive(true); showing = true; Show(); }
+-    public void Answer(int selected) { if (!showing) return; if (selected == Correct(question)) score++; question++; if (question >= 10) { questionText.text = JourneyLocalization.Choose("آزمون تمام شد", "Quiz complete", "اكتمل الاختبار"); scoreText.text = JourneyLocalization.Choose("امتیاز نهایی: "+score+" از ۱۰", "Final score: "+score+" / 10", "النتيجة: "+score+" / 10"); foreach (var b in answerButtons) if (b) b.gameObject.SetActive(false); StartCoroutine(HidePanel()); } else Show(); }
+-    System.Collections.IEnumerator HidePanel() { yield return new WaitForSeconds(2f); var cg=questionPanel.GetComponent<CanvasGroup>() ?? questionPanel.AddComponent<CanvasGroup>(); for(float t=0;t<.3f;t+=Time.unscaledDeltaTime){cg.alpha=1f-t/.3f;yield return null;} questionPanel.SetActive(false); showing=false; }
+-    static readonly string[] Fa={"اولین سوره قرآن کدام است؟","قرآن چند جزء دارد؟","آخرین سوره قرآن کدام است؟","سوره حمد چند آیه دارد؟","کدام سوره قلب قرآن نام دارد؟","قرآن بر کدام پیامبر نازل شد؟","سوره اخلاص درباره چیست؟","کدام سوره با الحمدلله آغاز می‌شود؟","سوره فلق چند آیه دارد؟","نمازهای واجب روزانه چند تا هستند؟"};
+-    static readonly string[] En={"Which is the first surah?","How many Juz are in the Quran?","Which is the last surah?","How many verses are in Al-Fatihah?","Which surah is called the heart of Quran?","To which prophet was Quran revealed?","What is Al-Ikhlas about?","Which surah begins with Alhamdulillah?","How many verses are in Al-Falaq?","How many obligatory prayers are daily?"};
+-    static readonly string[] Ar={"ما أول سورة؟","كم جزءًا في القرآن؟","ما آخر سورة؟","كم آية في الفاتحة؟","أي سورة تسمى قلب القرآن؟","على أي نبي نزل القرآن؟","عم تتحدث سورة الإخلاص؟","أي سورة تبدأ بالحمد لله؟","كم آية في الفلق؟","كم صلاة مفروضة يوميًا؟"};
+-    static readonly string[][] Options={new[]{"حمد|ناس|فلق|اخلاص","20|25|30|40","ناس|فلق|حمد|کوثر","5|6|7|8","یس|ملک|رحمن|نبأ","موسی|عیسی|محمد|نوح","توحید|نماز|روزه|حج","حمد|ناس|کوثر|فلق","3|4|5|6","3|4|5|6"}};
+-    void Show() { int l=JourneyLocalization.Language; var bank=JourneyQuestionBank.All[Mathf.Clamp(questionSetIndex*10+question,0,JourneyQuestionBank.All.Length-1)]; questionText.text=l==0?bank.text:(l==1?En:Ar)[question]; progressText.text=(question+1)+" / 10"; scoreText.text=JourneyLocalization.Choose("امتیاز: "+score,"Score: "+score,"النتيجة: "+score); var a=bank.answers; for(int i=0;i<4;i++){var t=answerButtons[i].GetComponentInChildren<TMP_Text>();if(t)t.text=a[i];} }
+-    int Correct(int i) { return JourneyQuestionBank.All[Mathf.Clamp(questionSetIndex*10+i,0,JourneyQuestionBank.All.Length-1)].correct; }
+-    void EnsureUI()
+-    {
+-        if (questionPanel) return;
+-        var canvas = new GameObject("Chest Quiz Canvas").AddComponent<Canvas>(); canvas.renderMode=RenderMode.ScreenSpaceOverlay; canvas.sortingOrder=500; canvas.gameObject.AddComponent<GraphicRaycaster>(); canvas.gameObject.AddComponent<CanvasScaler>();
+-        questionPanel=new GameObject("Chest Quiz Panel"); questionPanel.transform.SetParent(canvas.transform,false); var r=questionPanel.AddComponent<RectTransform>(); r.anchorMin=new Vector2(.15f,.12f); r.anchorMax=new Vector2(.85f,.88f); r.offsetMin=r.offsetMax=Vector2.zero; var bg=questionPanel.AddComponent<Image>(); bg.color=new Color(.03f,.06f,.12f,.96f); var layout=questionPanel.AddComponent<VerticalLayoutGroup>(); layout.padding=new RectOffset(25,25,25,25); layout.spacing=10;
+-        questionText=Text("Question",28); progressText=Text("Progress",20); scoreText=Text("Score",20); answerButtons=new Button[4]; for(int i=0;i<4;i++){ int n=i; var go=new GameObject("Answer "+i); go.transform.SetParent(questionPanel.transform,false); var image=go.AddComponent<Image>(); image.color=new Color(.12f,.25f,.42f,1); var b=go.AddComponent<Button>(); b.targetGraphic=image; b.onClick.AddListener(()=>Answer(n)); answerButtons[i]=b; var t=Text("Answer Text",20); t.transform.SetParent(go.transform,false); var tr=t.GetComponent<RectTransform>(); tr.anchorMin=Vector2.zero; tr.anchorMax=Vector2.one; tr.offsetMin=tr.offsetMax=Vector2.zero; }
+-    }
+-    TMP_Text Text(string name,int size){var go=new GameObject(name);go.transform.SetParent(questionPanel.transform,false);var t=go.AddComponent<TextMeshProUGUI>();t.fontSize=size;t.color=Color.white;t.alignment=TextAlignmentOptions.Center;t.enableWordWrapping=true;return t;}
++    public JourneyChestPanel quizPanel;
++    public TextAsset questionBank;
++    [Min(0f)] public float afterOpeningDelay = 0.25f;
++    public bool Completed { get; private set; }
++    public static bool IsBusy => active != null;
++    private static JourneyChestQuiz active;
++    private bool running, savedControl;
++    private Character character;
++    private JourneyChestQuestionBank bank;
++    private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++    private static void ResetStatics() { active = null; }
++    private void Awake()
++    {
++        if (!chestAnimator) chestAnimator = GetComponentInChildren<Animator>(true);
++        if (!menu) menu = FindFirstObjectByType<JourneyMenuController>(FindObjectsInactive.Include);
++        if (!player)
++            foreach (var candidate in FindObjectsByType<Character>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++                if (candidate.IsPlayer) { player = candidate.transform; break; }
++        if (player) character = player.GetComponent<Character>();
++        if (!quizPanel) quizPanel = FindFirstObjectByType<JourneyChestPanel>(FindObjectsInactive.Include);
++        SetEffects(false);
++    }
++    private void OnEnable() { if (!Completed) SetClosedPose(); }
++    private void SetClosedPose()
++    {
++        if (!chestAnimator) return;
++        chestAnimator.enabled = true;
++        if (chestAnimator.HasState(0, Animator.StringToHash("Base Layer.Closed")))
++        { chestAnimator.Play("Base Layer.Closed", 0, 0f); chestAnimator.Update(0f); }
++        chestAnimator.enabled = false;
++    }
++    private bool CanOpen => !Completed && !IsBusy && !JourneyRadialMenu.IsOpen &&
++        !LightBrushPuzzle.IsMovementBlocked && player && (!menu || menu.IsGameplayActive) &&
++        (player.position - transform.position).sqrMagnitude <= interactionDistance * interactionDistance;
++    private void Update()
++    {
++        if (!CanOpen) return;
++        Vector2 point;
++        if (Input.touchCount > 0)
++        {
++            var touch = Input.GetTouch(0);
++            if (touch.phase != TouchPhase.Began) return;
++            point = touch.position;
++        }
++        else { if (!Input.GetMouseButtonDown(0)) return; point = Input.mousePosition; }
++        if (IsOverButton(point)) return;
++        if (!interactionCamera) interactionCamera = Camera.main;
++        if (interactionCamera && Physics.Raycast(interactionCamera.ScreenPointToRay(point), out var hit,
++            100f, ~0, QueryTriggerInteraction.Ignore) &&
++            (hit.transform == transform || hit.transform.IsChildOf(transform))) TryOpen();
++    }
++    // Transparent camera drag surfaces must not block world interactions.
++    private bool IsOverButton(Vector2 point)
++    {
++        if (!EventSystem.current) return false;
++        uiHits.Clear();
++        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, uiHits);
++        foreach (var hit in uiHits)
++            if (hit.module is GraphicRaycaster && hit.gameObject.GetComponentInParent<Selectable>()) return true;
++        return false;
++    }
++    public void TryOpen()
++    {
++        if (!CanOpen) return;
++        if (!quizPanel || !quizPanel.IsConfigured || !chestAnimator || !questionBank || chestNumber < 1 || chestNumber > 10)
++        { Debug.LogError("Run Quran Kids > Chests > Setup Ten Question Chests and save the scene.", this); return; }
++        foreach (string state in new[] { "Closed", "Start", "Shake", "Opening" })
++            if (!chestAnimator.HasState(0, Animator.StringToHash("Base Layer." + state)))
++            { Debug.LogError("Question Chest controller is missing state: " + state, this); return; }
++        if (!JourneyChestQuestionBank.TryLoad(questionBank, out bank)) return;
++        active = this; running = true;
++        if (character) { savedControl = character.Player.IsControllable; character.Player.IsControllable = false; }
++        StartCoroutine(OpenSequence());
++    }
++    private IEnumerator OpenSequence()
++    {
++        chestAnimator.enabled = true; chestAnimator.speed = 1f;
++        chestAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
++        yield return PlayState("Start");
++        yield return PlayState("Shake");
++        yield return PlayState("Opening");
++        chestAnimator.enabled = false;
++        SetEffects(true);
++        yield return new WaitForSeconds(afterOpeningDelay);
++        // Do not open over the main/settings menu if the player opened it mid-animation.
++        while (menu && !menu.IsGameplayActive) yield return null;
++        quizPanel.Show(this, bank, chestNumber);
++    }
++    private IEnumerator PlayState(string state)
++    {
++        int hash = Animator.StringToHash("Base Layer." + state);
++        chestAnimator.Play(hash, 0, 0f); chestAnimator.Update(0f);
++        do { yield return null; }
++        while (chestAnimator && (chestAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash != hash ||
++            chestAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime < 1f));
++    }
++    private void SetEffects(bool value)
++    {
++        if (!lightFx) return;
++        lightFx.SetActive(value);
++        foreach (var ps in lightFx.GetComponentsInChildren<ParticleSystem>(true))
++            if (value) ps.Play(false);
++            else ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
++    }
++    public void FinishQuiz() { Completed = true; Release(); }
++    private void Release()
++    {
++        if (!running) return;
++        if (character) character.Player.IsControllable = savedControl;
++        if (active == this) active = null;
++        running = false; SetEffects(false);
++    }
++    private void OnDisable()
++    {
++        StopAllCoroutines();
++        if (quizPanel) quizPanel.Cancel(this);
++        if (chestAnimator) chestAnimator.enabled = false;
++        Release();
++    }
+ }
+diff --git a/Assets/Game/Scripts/JourneyGraphicsSettings.cs b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+index bbca181..0c76922 100644
+--- a/Assets/Game/Scripts/JourneyGraphicsSettings.cs
++++ b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+@@ -215,7 +215,8 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+             // Skeletons and rider guards own their Animator lifecycle. Letting the
+             // global distance pass write speed here can permanently preserve zero
+             // speed while their gameplay scripts are paused or waking them.
+-            if (animator.GetComponentInParent<JourneySkeletonEnemy>(true) != null ||
++            if (animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
++                animator.GetComponentInParent<JourneySkeletonEnemy>(true) != null ||
+                 animator.GetComponentInParent<JourneyRiderGuard>(true) != null) continue;
+             if (!animatorSpeeds.ContainsKey(animator)) animatorSpeeds.Add(animator, animator.speed);
+             animator.speed = (animator.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr
+diff --git a/Assets/Game/Scripts/LightBrushPuzzle.cs b/Assets/Game/Scripts/LightBrushPuzzle.cs
+index 1ba941c..004fb5f 100644
+--- a/Assets/Game/Scripts/LightBrushPuzzle.cs
++++ b/Assets/Game/Scripts/LightBrushPuzzle.cs
+@@ -143,7 +143,7 @@ public class LightBrushPuzzle : MonoBehaviour
+     private bool inputFocused = true;
+     private bool inputPaused;
+ 
+-    public static bool IsMovementBlocked => movementBlockers.Count > 0 || JourneyVoiceBoard.IsPointerCaptured || JourneyStoneThrowController.IsMovementBlocked || JourneyPlayerCombat.IsMovementBlocked;
++    public static bool IsMovementBlocked => JourneyChestQuiz.IsBusy || movementBlockers.Count > 0 || JourneyVoiceBoard.IsPointerCaptured || JourneyStoneThrowController.IsMovementBlocked || JourneyPlayerCombat.IsMovementBlocked;
+ 
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+     private static void ResetMovementBlockers()
+@@ -282,7 +282,7 @@ public class LightBrushPuzzle : MonoBehaviour
+     {
+         UpdateMovementBlock();
+         AnimateLinePulse();
+-        if (JourneyRadialMenu.IsOpen || JourneyVoiceBoard.IsPointerCaptured || JourneyStoneThrowController.IsMovementBlocked || JourneyPlayerCombat.IsMovementBlocked)
++        if (JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen || JourneyVoiceBoard.IsPointerCaptured || JourneyStoneThrowController.IsMovementBlocked || JourneyPlayerCombat.IsMovementBlocked)
+         {
+             if (drawing) ResetBrush();
+             return;
+diff --git a/Assets/Game/Shaders.meta b/Assets/Game/Shaders.meta
+new file mode 100644
+index 0000000..b1aa527
+--- /dev/null
++++ b/Assets/Game/Shaders.meta
+@@ -0,0 +1,3 @@
++fileFormatVersion: 2
++guid: 467fdb14e6a04cf29a62da19ae775acb
++folderAsset: yes
+diff --git a/Assets/Game/Shaders/JourneyChestGlow.shader b/Assets/Game/Shaders/JourneyChestGlow.shader
+new file mode 100644
+index 0000000..fb32e10
+--- /dev/null
++++ b/Assets/Game/Shaders/JourneyChestGlow.shader
+@@ -0,0 +1,43 @@
++Shader "Journey/Chest Glow URP"
++{
++    Properties
++    {
++        [MainTexture] _BaseMap("Glow Texture", 2D) = "white" {}
++        [MainColor] _BaseColor("Tint", Color) = (1,1,1,1)
++    }
++    SubShader
++    {
++        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent" "RenderType"="Transparent" }
++        Pass
++        {
++            Name "ChestGlow"
++            Tags { "LightMode"="SRPDefaultUnlit" }
++            Blend SrcAlpha One
++            ZWrite Off
++            Cull Off
++            HLSLPROGRAM
++            #pragma vertex Vert
++            #pragma fragment Frag
++            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
++            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; };
++            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; };
++            TEXTURE2D(_BaseMap);
++            SAMPLER(sampler_BaseMap);
++            CBUFFER_START(UnityPerMaterial)
++                float4 _BaseMap_ST;
++                half4 _BaseColor;
++            CBUFFER_END
++            Varyings Vert(Attributes input)
++            {
++                Varyings output;
++                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
++                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
++                output.color = input.color * _BaseColor;
++                return output;
++            }
++            half4 Frag(Varyings input) : SV_Target
++            { return SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * input.color; }
++            ENDHLSL
++        }
++    }
++}
+diff --git a/Assets/Game/Shaders/JourneyChestGlow.shader.meta b/Assets/Game/Shaders/JourneyChestGlow.shader.meta
+new file mode 100644
+index 0000000..0bfc69a
+--- /dev/null
++++ b/Assets/Game/Shaders/JourneyChestGlow.shader.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 32b3fe153e254dd8b2375ef76814a89b

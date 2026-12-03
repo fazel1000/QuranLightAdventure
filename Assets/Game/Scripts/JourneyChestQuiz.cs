@@ -1,42 +1,143 @@
-using TMPro;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using GameCreator.Runtime.Characters;
 
 [DisallowMultipleComponent]
 public sealed class JourneyChestQuiz : MonoBehaviour
 {
+    [Range(1, 10)] public int chestNumber = 1;
     public Animator chestAnimator;
     public GameObject lightFx;
-    public float interactionDistance = 5f;
+    [Min(0.1f)] public float interactionDistance = 5f;
     public JourneyMenuController menu;
     public Transform player;
     public Camera interactionCamera;
-    public GameObject questionPanel;
-    public TMP_Text questionText, progressText, scoreText;
-    public Button[] answerButtons = new Button[4];
-    private int question, score;
-    private ParticleSystem[] chestParticles;
-    private bool opened, showing;
-    public float questionDelay = 1.35f;
-
-    void Awake() { if (!chestAnimator) chestAnimator = GetComponentInChildren<Animator>(); if (!interactionCamera) interactionCamera=Camera.main; if (!menu) menu = FindFirstObjectByType<JourneyMenuController>(FindObjectsInactive.Include); if (!player) foreach (var c in FindObjectsByType<GameCreator.Runtime.Characters.Character>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (c.IsPlayer) { player = c.transform; break; } if (questionPanel) questionPanel.SetActive(false); if (lightFx) lightFx.SetActive(false); chestParticles = GetComponentsInChildren<ParticleSystem>(true); foreach (var particle in chestParticles) particle.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); if (chestAnimator) { chestAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate; chestAnimator.Play("Idle", 0, 0f); chestAnimator.Update(0f); chestAnimator.enabled = false; } }
-    void Update() { if (opened || !player || (menu && !menu.IsGameplayActive) || Vector3.Distance(player.position, transform.position) > interactionDistance) return; if ((Input.GetMouseButtonDown(0) || Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began) && HitChest()) StartCoroutine(Open()); }
-    bool HitChest(){if(!interactionCamera) interactionCamera=Camera.main;if(!interactionCamera)return false;Vector2 p=Input.touchCount>0?Input.GetTouch(0).position:(Vector2)Input.mousePosition;var ray=interactionCamera.ScreenPointToRay(p);return Physics.Raycast(ray,out var hit,100f,~0,QueryTriggerInteraction.Collide)&&(hit.transform==transform||hit.transform.IsChildOf(transform));}
-    System.Collections.IEnumerator Open() { opened = true; if (chestAnimator) { chestAnimator.enabled = true; chestAnimator.CrossFadeInFixedTime("Opening_UnCommon", .1f); } foreach (var particle in chestParticles) particle.Play(true); yield return new WaitForSeconds(questionDelay); if (lightFx) lightFx.SetActive(true); EnsureUI(); questionPanel.SetActive(true); showing = true; Show(); }
-    public void Answer(int selected) { if (!showing) return; if (selected == Correct(question)) score++; question++; if (question >= 10) { questionText.text = JourneyLocalization.Choose("آزمون تمام شد", "Quiz complete", "اكتمل الاختبار"); scoreText.text = JourneyLocalization.Choose("امتیاز نهایی: "+score+" از ۱۰", "Final score: "+score+" / 10", "النتيجة: "+score+" / 10"); foreach (var b in answerButtons) if (b) b.gameObject.SetActive(false); StartCoroutine(HidePanel()); } else Show(); }
-    System.Collections.IEnumerator HidePanel() { yield return new WaitForSeconds(2f); var cg=questionPanel.GetComponent<CanvasGroup>() ?? questionPanel.AddComponent<CanvasGroup>(); for(float t=0;t<.3f;t+=Time.unscaledDeltaTime){cg.alpha=1f-t/.3f;yield return null;} questionPanel.SetActive(false); showing=false; }
-    static readonly string[] Fa={"اولین سوره قرآن کدام است؟","قرآن چند جزء دارد؟","آخرین سوره قرآن کدام است؟","سوره حمد چند آیه دارد؟","کدام سوره قلب قرآن نام دارد؟","قرآن بر کدام پیامبر نازل شد؟","سوره اخلاص درباره چیست؟","کدام سوره با الحمدلله آغاز می‌شود؟","سوره فلق چند آیه دارد؟","نمازهای واجب روزانه چند تا هستند؟"};
-    static readonly string[] En={"Which is the first surah?","How many Juz are in the Quran?","Which is the last surah?","How many verses are in Al-Fatihah?","Which surah is called the heart of Quran?","To which prophet was Quran revealed?","What is Al-Ikhlas about?","Which surah begins with Alhamdulillah?","How many verses are in Al-Falaq?","How many obligatory prayers are daily?"};
-    static readonly string[] Ar={"ما أول سورة؟","كم جزءًا في القرآن؟","ما آخر سورة؟","كم آية في الفاتحة؟","أي سورة تسمى قلب القرآن؟","على أي نبي نزل القرآن؟","عم تتحدث سورة الإخلاص؟","أي سورة تبدأ بالحمد لله؟","كم آية في الفلق؟","كم صلاة مفروضة يوميًا؟"};
-    static readonly string[][] Options={new[]{"حمد|ناس|فلق|اخلاص","20|25|30|40","ناس|فلق|حمد|کوثر","5|6|7|8","یس|ملک|رحمن|نبأ","موسی|عیسی|محمد|نوح","توحید|نماز|روزه|حج","حمد|ناس|کوثر|فلق","3|4|5|6","3|4|5|6"}};
-    void Show() { int l=JourneyLocalization.Language; questionText.text=(l==1?En:l==2?Ar:Fa)[question]; progressText.text=(question+1)+" / 10"; scoreText.text=JourneyLocalization.Choose("امتیاز: "+score,"Score: "+score,"النتيجة: "+score); var a=Options[0][question].Split('|'); for(int i=0;i<4;i++){var t=answerButtons[i].GetComponentInChildren<TMP_Text>();if(t)t.text=a[i];} }
-    int Correct(int i) { return i % 4; }
-    void EnsureUI()
+    public JourneyChestPanel quizPanel;
+    public TextAsset questionBank;
+    [Min(0f)] public float afterOpeningDelay = 0.25f;
+    public bool Completed { get; private set; }
+    public static bool IsBusy => active != null;
+    private static JourneyChestQuiz active;
+    private bool running, savedControl;
+    private Character character;
+    private JourneyChestQuestionBank bank;
+    private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() { active = null; }
+    private void Awake()
     {
-        if (questionPanel) return;
-        var canvas = new GameObject("Chest Quiz Canvas").AddComponent<Canvas>(); canvas.renderMode=RenderMode.ScreenSpaceOverlay; canvas.sortingOrder=500; canvas.gameObject.AddComponent<GraphicRaycaster>(); canvas.gameObject.AddComponent<CanvasScaler>();
-        questionPanel=new GameObject("Chest Quiz Panel"); questionPanel.transform.SetParent(canvas.transform,false); var r=questionPanel.AddComponent<RectTransform>(); r.anchorMin=new Vector2(.15f,.12f); r.anchorMax=new Vector2(.85f,.88f); r.offsetMin=r.offsetMax=Vector2.zero; var bg=questionPanel.AddComponent<Image>(); bg.color=new Color(.03f,.06f,.12f,.96f); var layout=questionPanel.AddComponent<VerticalLayoutGroup>(); layout.padding=new RectOffset(25,25,25,25); layout.spacing=10;
-        questionText=Text("Question",28); progressText=Text("Progress",20); scoreText=Text("Score",20); answerButtons=new Button[4]; for(int i=0;i<4;i++){ int n=i; var go=new GameObject("Answer "+i); go.transform.SetParent(questionPanel.transform,false); var image=go.AddComponent<Image>(); image.color=new Color(.12f,.25f,.42f,1); var b=go.AddComponent<Button>(); b.targetGraphic=image; b.onClick.AddListener(()=>Answer(n)); answerButtons[i]=b; var t=Text("Answer Text",20); t.transform.SetParent(go.transform,false); var tr=t.GetComponent<RectTransform>(); tr.anchorMin=Vector2.zero; tr.anchorMax=Vector2.one; tr.offsetMin=tr.offsetMax=Vector2.zero; }
+        if (!chestAnimator) chestAnimator = GetComponentInChildren<Animator>(true);
+        if (!menu) menu = FindFirstObjectByType<JourneyMenuController>(FindObjectsInactive.Include);
+        if (!player)
+            foreach (var candidate in FindObjectsByType<Character>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (candidate.IsPlayer) { player = candidate.transform; break; }
+        if (player) character = player.GetComponent<Character>();
+        if (!quizPanel) quizPanel = FindFirstObjectByType<JourneyChestPanel>(FindObjectsInactive.Include);
+        SetEffects(false);
     }
-    TMP_Text Text(string name,int size){var go=new GameObject(name);go.transform.SetParent(questionPanel.transform,false);var t=go.AddComponent<TextMeshProUGUI>();t.fontSize=size;t.color=Color.white;t.alignment=TextAlignmentOptions.Center;t.enableWordWrapping=true;return t;}
+    private void OnEnable() { if (!Completed) SetClosedPose(); }
+    private void SetClosedPose()
+    {
+        if (!chestAnimator) return;
+        chestAnimator.enabled = true;
+        if (chestAnimator.HasState(0, Animator.StringToHash("Base Layer.Closed")))
+        { chestAnimator.Play("Base Layer.Closed", 0, 0f); chestAnimator.Update(0f); }
+        chestAnimator.enabled = false;
+    }
+    private bool CanOpen => !Completed && !IsBusy && !JourneyRadialMenu.IsOpen &&
+        !LightBrushPuzzle.IsMovementBlocked && player && (!menu || menu.IsGameplayActive) &&
+        (player.position - transform.position).sqrMagnitude <= interactionDistance * interactionDistance;
+    private void Update()
+    {
+        if (!CanOpen) return;
+        Vector2 point;
+        if (Input.touchCount > 0)
+        {
+            var touch = Input.GetTouch(0);
+            if (touch.phase != TouchPhase.Began) return;
+            point = touch.position;
+        }
+        else { if (!Input.GetMouseButtonDown(0)) return; point = Input.mousePosition; }
+        if (IsOverButton(point)) return;
+        if (!interactionCamera) interactionCamera = Camera.main;
+        if (interactionCamera && Physics.Raycast(interactionCamera.ScreenPointToRay(point), out var hit,
+            100f, ~0, QueryTriggerInteraction.Ignore) &&
+            (hit.transform == transform || hit.transform.IsChildOf(transform))) TryOpen();
+    }
+    // Transparent camera drag surfaces must not block world interactions.
+    private bool IsOverButton(Vector2 point)
+    {
+        if (!EventSystem.current) return false;
+        uiHits.Clear();
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, uiHits);
+        foreach (var hit in uiHits)
+            if (hit.module is GraphicRaycaster && hit.gameObject.GetComponentInParent<Selectable>()) return true;
+        return false;
+    }
+    public void TryOpen()
+    {
+        if (!CanOpen) return;
+        if (!quizPanel || !quizPanel.IsConfigured || !chestAnimator || !questionBank || chestNumber < 1 || chestNumber > 10)
+        { Debug.LogError("Run Quran Kids > Chests > Setup Ten Question Chests and save the scene.", this); return; }
+        foreach (string state in new[] { "Closed", "Start", "Shake", "Opening" })
+            if (!chestAnimator.HasState(0, Animator.StringToHash("Base Layer." + state)))
+            { Debug.LogError("Question Chest controller is missing state: " + state, this); return; }
+        if (!JourneyChestQuestionBank.TryLoad(questionBank, out bank)) return;
+        active = this; running = true;
+        if (character) { savedControl = character.Player.IsControllable; character.Player.IsControllable = false; }
+        quizPanel.PlayChestClick();
+        StartCoroutine(OpenSequence());
+    }
+    private IEnumerator OpenSequence()
+    {
+        chestAnimator.enabled = true; chestAnimator.speed = 1f;
+        chestAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        yield return PlayState("Start");
+        yield return PlayState("Shake");
+        yield return PlayState("Opening");
+        chestAnimator.enabled = false;
+        SetEffects(true);
+        yield return new WaitForSeconds(afterOpeningDelay);
+        // Do not open over the main/settings menu if the player opened it mid-animation.
+        while (menu && !menu.IsGameplayActive) yield return null;
+        quizPanel.Show(this, bank, chestNumber);
+    }
+    private IEnumerator PlayState(string state)
+    {
+        int hash = Animator.StringToHash("Base Layer." + state);
+        chestAnimator.Play(hash, 0, 0f); chestAnimator.Update(0f);
+        do { yield return null; }
+        while (chestAnimator && (chestAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash != hash ||
+            chestAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime < 1f));
+    }
+    private void SetEffects(bool value)
+    {
+        // Also clear legacy embedded particles, not only the assigned FX root.
+        if (!value)
+            foreach (var particle in GetComponentsInChildren<ParticleSystem>(true))
+                particle.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+        if (!lightFx) return;
+        lightFx.SetActive(value);
+        foreach (var ps in lightFx.GetComponentsInChildren<ParticleSystem>(true))
+            if (value) ps.Play(false);
+            else ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+    }
+    public void FinishQuiz() { Completed = true; Release(); }
+    private void Release()
+    {
+        if (!running) return;
+        if (character) character.Player.IsControllable = savedControl;
+        if (active == this) active = null;
+        running = false; SetEffects(false);
+    }
+    private void OnDisable()
+    {
+        StopAllCoroutines();
+        if (quizPanel) quizPanel.Cancel(this);
+        if (chestAnimator) chestAnimator.enabled = false;
+        Release();
+    }
 }
