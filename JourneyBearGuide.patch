@@ -1,0 +1,352 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyBearGuideSetup.cs b/Assets/Game/Scripts/Editor/JourneyBearGuideSetup.cs
+new file mode 100644
+index 0000000..b056d4d
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyBearGuideSetup.cs
+@@ -0,0 +1,110 @@
++#if UNITY_EDITOR
++using System;
++using System.Linq;
++using UnityEditor;
++using UnityEditor.Animations;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++public static class JourneyBearGuideSetup
++{
++    private const string ControllerPath = "Assets/Game/Data/JourneyBearGuide.controller";
++    private const string AnimationPath = "Assets/Forest Animals/Bear/3D/Animations/";
++    private static T[] All<T>(Scene scene) where T : Component => scene.GetRootGameObjects()
++        .SelectMany(root => root.GetComponentsInChildren<T>(true)).ToArray();
++
++    [MenuItem("Quran Kids/Bear/Setup Matching Card Guide")]
++    public static void Setup()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        var scene = SceneManager.GetActiveScene();
++        var packs = All<Transform>(scene).Where(t => t.name == "Matching Card Pack 1").ToArray();
++        if (packs.Length != 1)
++        { Debug.LogError("Open the gameplay scene with exactly one Matching Card Pack 1."); return; }
++        var puzzles = packs[0].GetComponentsInChildren<CardGameManager>(true);
++        if (puzzles.Length != 1)
++        { Debug.LogError("Matching Card Pack 1 must contain one configured CardGameManager. Run matching-card setup first."); return; }
++        var selected = Selection.activeGameObject;
++        var animator = selected ? selected.GetComponentInParent<Animator>() : null;
++        if (!animator && selected) animator = selected.GetComponentInChildren<Animator>(true);
++        if (!animator || animator.gameObject.scene != scene ||
++            !animator.name.Equals("Bear", StringComparison.OrdinalIgnoreCase))
++            animator = All<Animator>(scene).Where(a => a.gameObject.activeInHierarchy &&
++                    a.name.Equals("Bear", StringComparison.OrdinalIgnoreCase))
++                .OrderBy(a => (a.transform.position - packs[0].position).sqrMagnitude).FirstOrDefault();
++        if (!animator)
++        { Debug.LogError("Select the Bear beside Matching Card Pack 1, then run setup again."); return; }
++        var character = All<GameCreator.Runtime.Characters.Character>(scene).FirstOrDefault(c => c.IsPlayer);
++        var menu = All<JourneyMenuController>(scene).FirstOrDefault();
++        if (!character || !menu) { Debug.LogError("The gameplay player or menu is missing from this scene."); return; }
++        var sleep = Clip("Bear Misc.FBX", "Bear Sleep");
++        var idle = Clip("Bear Idle.FBX", "Bear Idle");
++        var talk = Clip("Bear Misc.FBX", "Bear Talk");
++        if (!sleep || !idle || !talk) { Debug.LogError("The original Bear Sleep, Bear Idle or Bear Talk animation is missing."); return; }
++        Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName("Setup matching-card bear guide");
++        if (!AssetDatabase.IsValidFolder("Assets/Game/Data")) AssetDatabase.CreateFolder("Assets/Game", "Data");
++        var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
++        if (!controller)
++        {
++            controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
++            var machine = controller.layers[0].stateMachine;
++            var sleeping = machine.AddState("Sleep"); sleeping.motion = sleep;
++            machine.defaultState = sleeping;
++            machine.AddState("Idle").motion = idle;
++            machine.AddState("Talk").motion = talk;
++            EditorUtility.SetDirty(controller);
++        }
++        var bear = animator.gameObject;
++        var guide = bear.GetComponent<JourneyBearGuide>() ?? Undo.AddComponent<JourneyBearGuide>(bear);
++        Undo.RecordObject(guide, "Configure bear guide");
++        Undo.RecordObject(animator, "Configure bear animations");
++        animator.runtimeAnimatorController = controller;
++        animator.applyRootMotion = false;
++        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
++        animator.speed = 1f; animator.enabled = true;
++        guide.bearAnimator = animator; guide.player = character.transform;
++        guide.menu = menu; guide.matchingPuzzle = puzzles[0];
++        if (!guide.voiceSource)
++        {
++            // A dedicated child avoids changing any existing animal sound source.
++            var audio = new GameObject("Bear Guide Voice");
++            Undo.RegisterCreatedObjectUndo(audio, "Create bear voice");
++            audio.transform.SetParent(bear.transform, false);
++            guide.voiceSource = Undo.AddComponent<AudioSource>(audio);
++        }
++        Undo.RecordObject(guide.voiceSource, "Configure bear voice");
++        guide.voiceSource.playOnAwake = false; guide.voiceSource.loop = false;
++        guide.voiceSource.spatialBlend = 0f;
++        if (!bear.GetComponentsInChildren<Collider>(true).Any(c => c.enabled && !c.isTrigger))
++        {
++            // Fit to the rendered model in local coordinates; preserve user colliders on rerun.
++            var renderers = bear.GetComponentsInChildren<Renderer>(true);
++            var bounds = new Bounds(Vector3.zero, Vector3.zero); bool initialized = false;
++            foreach (var renderer in renderers)
++            {
++                var b = renderer.bounds;
++                for (int i = 0; i < 8; i++)
++                {
++                    var corner = b.center + Vector3.Scale(b.extents, new Vector3(
++                        (i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
++                    var local = bear.transform.InverseTransformPoint(corner);
++                    if (!initialized) { bounds = new Bounds(local, Vector3.zero); initialized = true; }
++                    else bounds.Encapsulate(local);
++                }
++            }
++            var collider = Undo.AddComponent<BoxCollider>(bear);
++            collider.center = initialized ? bounds.center : Vector3.up;
++            collider.size = initialized ? Vector3.Max(bounds.size, Vector3.one * 0.1f) : new Vector3(2f, 2f, 2f);
++        }
++        foreach (var obj in new UnityEngine.Object[] { guide, animator, guide.voiceSource })
++        { EditorUtility.SetDirty(obj); PrefabUtility.RecordPrefabInstancePropertyModifications(obj); }
++        EditorSceneManager.MarkSceneDirty(scene); AssetDatabase.SaveAssets(); Undo.CollapseUndoOperations(undo);
++        Selection.activeGameObject = bear;
++        Debug.Log("Bear configured for Matching Card Pack 1. Assign nine voice clips in Journey Bear Guide, save the scene, then test Play Mode.", guide);
++    }
++    private static AnimationClip Clip(string file, string name) => AssetDatabase.LoadAllAssetsAtPath(AnimationPath + file)
++        .OfType<AnimationClip>().FirstOrDefault(clip => clip.name == name);
++}
++#endif
+diff --git a/Assets/Game/Scripts/Editor/JourneyBearGuideSetup.cs.meta b/Assets/Game/Scripts/Editor/JourneyBearGuideSetup.cs.meta
+new file mode 100644
+index 0000000..2ebf89f
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyBearGuideSetup.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a8fa91861aff511387ade8a2b06a8282
+diff --git a/Assets/Game/Scripts/JourneyBearGuide.cs b/Assets/Game/Scripts/JourneyBearGuide.cs
+new file mode 100644
+index 0000000..46fb2a1
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyBearGuide.cs
+@@ -0,0 +1,200 @@
++using System;
++using System.Collections.Generic;
++using UnityEngine;
++using UnityEngine.EventSystems;
++using UnityEngine.InputSystem;
++using UnityEngine.UI;
++
++[DisallowMultipleComponent]
++public sealed class JourneyBearGuide : MonoBehaviour
++{
++    [Serializable]
++    public sealed class Voice
++    {
++        public AudioClip persian;
++        public AudioClip english;
++        public AudioClip arabic;
++        public AudioClip Selected => JourneyLocalization.Language == 1 ? english :
++            JourneyLocalization.Language == 2 ? arabic : persian;
++    }
++
++    [Header("Scene references")]
++    public Animator bearAnimator;
++    public Transform player;
++    public Camera interactionCamera;
++    public JourneyMenuController menu;
++    public CardGameManager matchingPuzzle;
++    public AudioSource voiceSource;
++    [Header("Distances and timing")]
++    [Min(0.1f)] public float wakeDistance = 10f;
++    [Min(0.1f)] public float clickDistance = 10f;
++    [Min(0f)] public float greetingDelay = 0.4f;
++    [Min(0f)] public float praiseDelay = 1f;
++    [Min(1f)] public float tapSlopPixels = 24f;
++    [Header("Greeting - Persian / English / Arabic")]
++    public Voice greeting = new Voice();
++    [Header("Puzzle explanation - Persian / English / Arabic")]
++    public Voice explanation = new Voice();
++    [Header("Puzzle completed - Persian / English / Arabic")]
++    public Voice praise = new Voice();
++    [Range(0f, 1f)] public float voiceVolume = 1f;
++
++    private const int NoPointer = int.MinValue, MousePointer = -1;
++    private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
++    private bool awakeBear, greeted, praised, speaking, pausedVoice;
++    private bool focused = true, appPaused, cancelledTap;
++    private float wakeElapsed, completionElapsed;
++    private int activePointer = NoPointer;
++    private Vector2 pressPosition;
++    private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
++        (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
++        !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked;
++
++    private void Awake()
++    {
++        if (!bearAnimator) bearAnimator = GetComponentInChildren<Animator>(true);
++        if (!menu) menu = FindFirstObjectByType<JourneyMenuController>(FindObjectsInactive.Include);
++        if (!player)
++            foreach (var character in FindObjectsByType<GameCreator.Runtime.Characters.Character>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++                if (character.IsPlayer && character.gameObject.scene == gameObject.scene) { player = character.transform; break; }
++        if (!voiceSource) voiceSource = gameObject.AddComponent<AudioSource>();
++        voiceSource.playOnAwake = false; voiceSource.loop = false;
++        voiceSource.spatialBlend = 0f; // Clearly audible even while the player faces the cards.
++        voiceSource.Stop();
++        if (!bearAnimator || !matchingPuzzle)
++        { Debug.LogError("Bear Guide: run Quran Kids > Bear > Setup Matching Card Guide.", this); enabled = false; return; }
++        foreach (string state in new[] { "Sleep", "Idle", "Talk" })
++            if (!bearAnimator.HasState(0, Animator.StringToHash("Base Layer." + state)))
++            { Debug.LogError("Bear Guide controller is missing " + state + ". Run setup again.", this); enabled = false; return; }
++        bearAnimator.applyRootMotion = false;
++        bearAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
++    }
++    private void OnEnable()
++    {
++        if (bearAnimator)
++        {
++            bearAnimator.speed = 1f;
++            bearAnimator.Play(awakeBear ? "Base Layer.Idle" : "Base Layer.Sleep", 0, 0f);
++        }
++    }
++    private void Pose(string name)
++    { if (bearAnimator) bearAnimator.CrossFadeInFixedTime("Base Layer." + name, 0.15f, 0); }
++    private void Update()
++    {
++        if (!GameplayAllowed)
++        {
++            Suspend();
++            return;
++        }
++        if (bearAnimator) bearAnimator.speed = 1f;
++        if (pausedVoice) { voiceSource.UnPause(); pausedVoice = false; }
++        if (speaking && !voiceSource.isPlaying) { speaking = false; Pose("Idle"); }
++        if (matchingPuzzle && matchingPuzzle.IsComplete) completionElapsed += Time.deltaTime;
++        if (!awakeBear)
++        {
++            if (!InRange(wakeDistance)) return;
++            awakeBear = true; Pose("Idle");
++        }
++        if (!greeted)
++        {
++            wakeElapsed += Time.deltaTime;
++            if (wakeElapsed < greetingDelay) return;
++            greeted = true; Speak(greeting); return;
++        }
++        if (!praised && matchingPuzzle && matchingPuzzle.IsComplete && !speaking && completionElapsed >= praiseDelay)
++        {
++            // Wait for this puzzle's success effect; don't overlap its feedback.
++            if (matchingPuzzle.AudioMusic && matchingPuzzle.AudioMusic.isPlaying) return;
++            praised = true; Speak(praise); return;
++        }
++        if (speaking || !InRange(clickDistance)) { CancelTap(); return; }
++        ReadTap();
++    }
++    private bool InRange(float distance) => player &&
++        (player.position - transform.position).sqrMagnitude <= distance * distance;
++    private void Speak(Voice voice)
++    {
++        AudioClip clip = voice == null ? null : voice.Selected;
++        if (!clip) { Pose("Idle"); return; } // Empty fields are optional; no wrong-language fallback.
++        voiceSource.clip = clip; voiceSource.volume = Mathf.Clamp01(voiceVolume);
++        voiceSource.Play(); speaking = true; Pose("Talk"); CancelTap();
++    }
++    private void ReadTap()
++    {
++        bool touchUsed = false, observedPointer = false;
++        if (Touchscreen.current != null)
++            foreach (var touch in Touchscreen.current.touches)
++            {
++                bool held = touch.press.isPressed, released = touch.press.wasReleasedThisFrame;
++                if (!held && !released) continue;
++                touchUsed = true;
++                int id = touch.touchId.ReadValue(); Vector2 position = touch.position.ReadValue();
++                if (touch.press.wasPressedThisFrame) BeginTap(id, position);
++                if (activePointer != id) continue;
++                observedPointer = true; ContinueTap(position);
++                if (released) EndTap(id, position);
++            }
++        if (activePointer != NoPointer && activePointer != MousePointer && !observedPointer) CancelTap();
++        var mouse = Mouse.current;
++        if (touchUsed || mouse == null) { if (activePointer == MousePointer) CancelTap(); return; }
++        Vector2 mousePosition = mouse.position.ReadValue();
++        if (mouse.leftButton.wasPressedThisFrame) BeginTap(MousePointer, mousePosition);
++        if (activePointer != MousePointer) return;
++        ContinueTap(mousePosition);
++        if (mouse.leftButton.wasReleasedThisFrame) EndTap(MousePointer, mousePosition);
++        else if (!mouse.leftButton.isPressed) CancelTap();
++    }
++    private void BeginTap(int pointer, Vector2 position)
++    {
++        if (speaking || activePointer != NoPointer || IsOverUI(position) || !HitBear(position)) return;
++        activePointer = pointer; pressPosition = position; cancelledTap = false;
++    }
++    private void ContinueTap(Vector2 position)
++    { if ((position - pressPosition).sqrMagnitude > tapSlopPixels * tapSlopPixels) cancelledTap = true; }
++    private void EndTap(int pointer, Vector2 position)
++    {
++        if (activePointer != pointer) return;
++        bool valid = !cancelledTap && !IsOverUI(position) && HitBear(position);
++        CancelTap();
++        if (valid && !speaking && GameplayAllowed && InRange(clickDistance)) Speak(explanation);
++    }
++    private void CancelTap() { activePointer = NoPointer; cancelledTap = false; }
++    private bool HitBear(Vector2 position)
++    {
++        var camera = interactionCamera ? interactionCamera : Camera.main;
++        if (!camera) return false;
++        // Ignore the player's body but preserve occlusion by walls and other props.
++        var hits = Physics.RaycastAll(camera.ScreenPointToRay(position), 100f, ~0, QueryTriggerInteraction.Ignore);
++        float nearest = float.PositiveInfinity; Transform target = null;
++        foreach (var hit in hits)
++        {
++            if (player && hit.transform.IsChildOf(player)) continue;
++            if (hit.distance >= nearest) continue;
++            nearest = hit.distance; target = hit.transform;
++        }
++        return target && (target == transform || target.IsChildOf(transform));
++    }
++    private bool IsOverUI(Vector2 position)
++    {
++        if (!EventSystem.current) return false;
++        uiHits.Clear(); EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = position }, uiHits);
++        foreach (var hit in uiHits)
++            if (hit.module is GraphicRaycaster && (hit.gameObject.GetComponentInParent<Selectable>() ||
++                hit.gameObject.GetComponentInParent<GameCreator.Runtime.Common.TTouchStick>())) return true;
++        return false;
++    }
++    private void OnDisable()
++    {
++        if (voiceSource) voiceSource.Stop();
++        speaking = pausedVoice = false; CancelTap();
++        if (bearAnimator) { bearAnimator.speed = 1f; Pose(awakeBear ? "Idle" : "Sleep"); }
++    }
++    private void Suspend()
++    {
++        CancelTap();
++        if (speaking && !pausedVoice && voiceSource) { voiceSource.Pause(); pausedVoice = true; }
++        if (bearAnimator) bearAnimator.speed = 0f;
++    }
++    private void OnApplicationFocus(bool value) { focused = value; if (!value) Suspend(); }
++    private void OnApplicationPause(bool value) { appPaused = value; if (value) Suspend(); }
++}
+diff --git a/Assets/Game/Scripts/JourneyBearGuide.cs.meta b/Assets/Game/Scripts/JourneyBearGuide.cs.meta
+new file mode 100644
+index 0000000..e4731ea
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyBearGuide.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 39f960374a29521d8073074cf80d8b23
+diff --git a/Assets/Game/Scripts/JourneyGraphicsSettings.cs b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+index 0c76922..3f974bd 100644
+--- a/Assets/Game/Scripts/JourneyGraphicsSettings.cs
++++ b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+@@ -215,7 +215,8 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+             // Skeletons and rider guards own their Animator lifecycle. Letting the
+             // global distance pass write speed here can permanently preserve zero
+             // speed while their gameplay scripts are paused or waking them.
+-            if (animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
++            if (animator.GetComponentInParent<JourneyBearGuide>(true) != null ||
++                animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
+                 animator.GetComponentInParent<JourneySkeletonEnemy>(true) != null ||
+                 animator.GetComponentInParent<JourneyRiderGuard>(true) != null) continue;
+             if (!animatorSpeeds.ContainsKey(animator)) animatorSpeeds.Add(animator, animator.speed);

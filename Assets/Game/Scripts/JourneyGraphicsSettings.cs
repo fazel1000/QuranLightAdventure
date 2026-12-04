@@ -215,7 +215,8 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
             // Skeletons and rider guards own their Animator lifecycle. Letting the
             // global distance pass write speed here can permanently preserve zero
             // speed while their gameplay scripts are paused or waking them.
-            if (animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
+            if (animator.GetComponentInParent<JourneyBearGuide>(true) != null ||
+                animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
                 animator.GetComponentInParent<JourneySkeletonEnemy>(true) != null ||
                 animator.GetComponentInParent<JourneyRiderGuard>(true) != null) continue;
             if (!animatorSpeeds.ContainsKey(animator)) animatorSpeeds.Add(animator, animator.speed);
