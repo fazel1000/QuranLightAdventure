@@ -28,6 +28,10 @@ public sealed class JourneyBearGuide : MonoBehaviour
     [Header("Distances and timing")]
     [Min(0.1f)] public float wakeDistance = 10f;
     [Min(0.1f)] public float clickDistance = 10f;
+    [Header("Animation blending (seconds)")]
+    [Min(0.1f)] public float wakeBlendSeconds = 1.5f;
+    [Min(0.05f)] public float poseBlendSeconds = 0.35f;
+    [Tooltip("Pause after the Sleep-to-Idle blend finishes, before the greeting.")]
     [Min(0f)] public float greetingDelay = 0.4f;
     [Min(0f)] public float praiseDelay = 1f;
     [Min(1f)] public float tapSlopPixels = 24f;
@@ -43,6 +47,7 @@ public sealed class JourneyBearGuide : MonoBehaviour
     private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
     private bool awakeBear, greeted, praised, speaking, pausedVoice;
     private bool focused = true, appPaused, cancelledTap;
+    private bool waking, celebrating;
     private float wakeElapsed, completionElapsed;
     private int activePointer = NoPointer;
     private Vector2 pressPosition;
@@ -63,7 +68,7 @@ public sealed class JourneyBearGuide : MonoBehaviour
         voiceSource.Stop();
         if (!bearAnimator || !matchingPuzzle)
         { Debug.LogError("Bear Guide: run Quran Kids > Bear > Setup Matching Card Guide.", this); enabled = false; return; }
-        foreach (string state in new[] { "Sleep", "Idle", "Talk" })
+        foreach (string state in new[] { "Sleep", "Idle", "Talk", "Success" })
             if (!bearAnimator.HasState(0, Animator.StringToHash("Base Layer." + state)))
             { Debug.LogError("Bear Guide controller is missing " + state + ". Run setup again.", this); enabled = false; return; }
         bearAnimator.applyRootMotion = false;
@@ -77,8 +82,13 @@ public sealed class JourneyBearGuide : MonoBehaviour
             bearAnimator.Play(awakeBear ? "Base Layer.Idle" : "Base Layer.Sleep", 0, 0f);
         }
     }
-    private void Pose(string name)
-    { if (bearAnimator) bearAnimator.CrossFadeInFixedTime("Base Layer." + name, 0.15f, 0); }
+    private void Pose(string name, float blendSeconds = -1f)
+    {
+        if (bearAnimator) bearAnimator.CrossFadeInFixedTime("Base Layer." + name,
+            Mathf.Max(0.05f, blendSeconds < 0f ? poseBlendSeconds : blendSeconds), 0, 0f);
+    }
+    private bool HasSettledIn(string name) => bearAnimator && !bearAnimator.IsInTransition(0) &&
+        bearAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash("Base Layer." + name);
     private void Update()
     {
         if (!GameplayAllowed)
@@ -93,7 +103,15 @@ public sealed class JourneyBearGuide : MonoBehaviour
         if (!awakeBear)
         {
             if (!InRange(wakeDistance)) return;
-            awakeBear = true; Pose("Idle");
+            awakeBear = true; waking = true; wakeElapsed = 0f;
+            Pose("Idle", Mathf.Max(0.1f, wakeBlendSeconds));
+            return;
+        }
+        if (waking)
+        {
+            // Never interrupt the long wake-up blend with the greeting's Talk state.
+            if (!HasSettledIn("Idle")) return;
+            waking = false;
         }
         if (!greeted)
         {
@@ -101,11 +119,20 @@ public sealed class JourneyBearGuide : MonoBehaviour
             if (wakeElapsed < greetingDelay) return;
             greeted = true; Speak(greeting); return;
         }
+        if (celebrating)
+        {
+            CancelTap();
+            // Wait for one full Success clip, not an estimated number of seconds.
+            if (!HasSettledIn("Success") || bearAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime < 1f) return;
+            celebrating = false; praised = true;
+            Speak(praise); // Talk + localized voice, then Idle when the voice ends.
+            return;
+        }
         if (!praised && matchingPuzzle && matchingPuzzle.IsComplete && !speaking && completionElapsed >= praiseDelay)
         {
             // Wait for this puzzle's success effect; don't overlap its feedback.
             if (matchingPuzzle.AudioMusic && matchingPuzzle.AudioMusic.isPlaying) return;
-            praised = true; Speak(praise); return;
+            celebrating = true; Pose("Success"); CancelTap(); return;
         }
         if (speaking || !InRange(clickDistance)) { CancelTap(); return; }
         ReadTap();
@@ -186,7 +213,7 @@ public sealed class JourneyBearGuide : MonoBehaviour
     private void OnDisable()
     {
         if (voiceSource) voiceSource.Stop();
-        speaking = pausedVoice = false; CancelTap();
+        speaking = pausedVoice = waking = celebrating = false; CancelTap();
         if (bearAnimator) { bearAnimator.speed = 1f; Pose(awakeBear ? "Idle" : "Sleep"); }
     }
     private void Suspend()

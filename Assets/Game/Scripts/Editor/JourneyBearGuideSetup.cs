@@ -10,6 +10,7 @@ using UnityEngine.SceneManagement;
 public static class JourneyBearGuideSetup
 {
     private const string ControllerPath = "Assets/Game/Data/JourneyBearGuide.controller";
+    private const string SuccessPath = "Assets/Game/Data/JourneyBearSuccess.anim";
     private const string AnimationPath = "Assets/Forest Animals/Bear/3D/Animations/";
     private static T[] All<T>(Scene scene) where T : Component => scene.GetRootGameObjects()
         .SelectMany(root => root.GetComponentsInChildren<T>(true)).ToArray();
@@ -41,21 +42,34 @@ public static class JourneyBearGuideSetup
         var sleep = Clip("Bear Misc.FBX", "Bear Sleep");
         var idle = Clip("Bear Idle.FBX", "Bear Idle");
         var talk = Clip("Bear Misc.FBX", "Bear Talk");
-        if (!sleep || !idle || !talk) { Debug.LogError("The original Bear Sleep, Bear Idle or Bear Talk animation is missing."); return; }
+        var success = Clip("Bear Misc.FBX", "Bear Success");
+        if (!sleep || !idle || !talk || !success)
+        { Debug.LogError("The original Bear Sleep, Bear Idle, Bear Talk or Bear Success animation is missing."); return; }
         Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
         Undo.SetCurrentGroupName("Setup matching-card bear guide");
         if (!AssetDatabase.IsValidFolder("Assets/Game/Data")) AssetDatabase.CreateFolder("Assets/Game", "Data");
         var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-        if (!controller)
+        if (!controller) controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+        // Upgrade existing controllers too; keep the scene's audio assignments intact.
+        var successOnce = AssetDatabase.LoadAssetAtPath<AnimationClip>(SuccessPath);
+        if (!successOnce)
         {
-            controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
-            var machine = controller.layers[0].stateMachine;
-            var sleeping = machine.AddState("Sleep"); sleeping.motion = sleep;
-            machine.defaultState = sleeping;
-            machine.AddState("Idle").motion = idle;
-            machine.AddState("Talk").motion = talk;
-            EditorUtility.SetDirty(controller);
+            successOnce = UnityEngine.Object.Instantiate(success);
+            successOnce.name = "Journey Bear Success";
+            AssetDatabase.CreateAsset(successOnce, SuccessPath);
         }
+        Undo.RecordObject(successOnce, "Make bear success play once");
+        var settings = AnimationUtility.GetAnimationClipSettings(successOnce);
+        settings.loopTime = false; settings.loopBlend = false;
+        AnimationUtility.SetAnimationClipSettings(successOnce, settings);
+        EditorUtility.SetDirty(successOnce);
+        var machine = controller.layers[0].stateMachine;
+        Undo.RecordObject(machine, "Upgrade bear guide states");
+        machine.defaultState = State(machine, "Sleep", sleep);
+        State(machine, "Idle", idle);
+        State(machine, "Talk", talk);
+        State(machine, "Success", successOnce);
+        EditorUtility.SetDirty(machine); EditorUtility.SetDirty(controller);
         var bear = animator.gameObject;
         var guide = bear.GetComponent<JourneyBearGuide>() ?? Undo.AddComponent<JourneyBearGuide>(bear);
         Undo.RecordObject(guide, "Configure bear guide");
@@ -103,6 +117,16 @@ public static class JourneyBearGuideSetup
         EditorSceneManager.MarkSceneDirty(scene); AssetDatabase.SaveAssets(); Undo.CollapseUndoOperations(undo);
         Selection.activeGameObject = bear;
         Debug.Log("Bear configured for Matching Card Pack 1. Assign nine voice clips in Journey Bear Guide, save the scene, then test Play Mode.", guide);
+    }
+    private static AnimatorState State(AnimatorStateMachine machine, string name, AnimationClip clip)
+    {
+        var state = machine.states.Select(s => s.state).FirstOrDefault(s => s.name == name);
+        if (!state) state = machine.AddState(name);
+        Undo.RecordObject(state, "Configure bear " + name);
+        state.motion = clip; state.speed = 1f;
+        // The script owns ordering, so no automatic transition can skip Success.
+        foreach (var transition in state.transitions.ToArray()) state.RemoveTransition(transition);
+        EditorUtility.SetDirty(state); return state;
     }
     private static AnimationClip Clip(string file, string name) => AssetDatabase.LoadAllAssetsAtPath(AnimationPath + file)
         .OfType<AnimationClip>().FirstOrDefault(clip => clip.name == name);
