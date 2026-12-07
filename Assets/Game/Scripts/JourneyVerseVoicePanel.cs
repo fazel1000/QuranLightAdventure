@@ -83,7 +83,7 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
         AudioClip selectedAudio, string displayOverride, TMP_Text verseLabel,
         TMP_Text percentLabel, TMP_Text statusLabel, float pressDelay)
     {
-        if (!isActiveAndEnabled || board == null) return false;
+        if (!isActiveAndEnabled || board == null || readerOpen) return false;
         if (assessing || requestingPermission || IsRecording) return CurrentBoard == board;
         bool changed = CurrentBoard != board || surahNumber != selectedSurah || verseNumber != selectedVerse;
         if (changed && verseAudioSource != null) verseAudioSource.Stop();
@@ -111,6 +111,51 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
         if (!string.IsNullOrEmpty(displayOverride)) return displayOverride;
         return repository != null && repository.IsReady
             ? repository.GetVerseDisplayText(selectedSurah, selectedVerse) : string.Empty;
+    }
+
+    private bool readerOpen;
+    public bool OpenReader()
+    {
+        if (!isActiveAndEnabled || IsAudioBusy) return false;
+        if (CurrentBoard != null) DeselectBoard(CurrentBoard);
+        readerOpen = true;
+        return true;
+    }
+
+    public void RecordReaderVerse(int surah, int dataVerse, TMP_Text score, TMP_Text status)
+    {
+        if (!readerOpen || IsAssessing || IsRecordPending) return;
+        if (!IsRecording)
+        {
+            surahNumber = surah;
+            verseNumber = dataVerse;
+            verseAudio = null;
+            recordingPressDelay = 0f;
+            percentText = score;
+            statusText = status;
+            if (!IsReady)
+            {
+                SetStatus(PreparationStatus);
+                if (!IsPreparing) RetryPreparation();
+                return;
+            }
+        }
+        ToggleRecording();
+    }
+
+    public void ReleaseReaderVerse()
+    {
+        if (!readerOpen) return;
+        CancelBoard(null);
+        percentText = statusText = verseText = null;
+        visibleScore = null;
+        lastStatusMessage = null;
+    }
+
+    public void CloseReader()
+    {
+        ReleaseReaderVerse();
+        readerOpen = false;
     }
 
     public void CancelBoard(JourneyVoiceBoard board)
