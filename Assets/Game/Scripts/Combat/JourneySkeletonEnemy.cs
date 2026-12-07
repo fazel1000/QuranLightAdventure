@@ -42,6 +42,15 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     public bool checkWholeSwing = true;
     [Tooltip("Logs body/shield/miss and health changes once per attack. Disable after testing.")]
     public bool debugContacts;
+    [Header("Blade rebound on shield or body contact")]
+    public bool reboundOnContact = true;
+    [Min(0.05f)] public float reboundSeconds = 0.35f;
+    [Min(0f)] public float impactHoldSeconds = 0.025f;
+    [Tooltip("Small retreat in clip seconds to keep the blade outside the contact surface.")]
+    [Range(0f, 0.05f)] public float contactBackoffSeconds = 0.01f;
+    private bool rebounding, reboundFireEvents;
+    private float reboundStartTime, reboundElapsed, reboundAnimatorSpeed;
+    private static readonly int AttackStateHash = Animator.StringToHash("Base Layer.Attack");
     private bool warnedBodyHitbox;
     private readonly JourneyBladeContacts bladeContacts = new JourneyBladeContacts();
     private bool bladeHistory;
@@ -270,13 +279,15 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     private void UpdateAttack()
     {
         StopAgent(true);
-        FacePlayer();
+        // Turning the root during rebound would push the blade through the player again.
+        if (!rebounding) FacePlayer();
     }
 
     // Query after animation evaluation, using the visible blade pose.
     private void LateUpdate()
     {
         if (!ready || IsDead || !attacking || playerCombat == null || !playerCombat.GameplayActive) return;
+        if (rebounding) { UpdateRebound(); return; }
         if (Time.frameCount <= swingRequestFrame) return;
         var state = modelAnimator.GetCurrentAnimatorStateInfo(0);
         if (state.IsName("Base Layer.Attack"))
@@ -304,11 +315,15 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
                     Vector3 a = bladeBase.position, b = bladeTip.position;
                     Vector3 fromA = bladeHistory ? previousBladeBase : a;
                     Vector3 fromB = bladeHistory ? previousBladeTip : b;
+                    float fromTime = bladeHistory ? previousSwingTime : t;
+                    float toTime = t;
                     float dt = t - previousSwingTime;
                     if (bladeHistory && dt > 0.00001f)
                     {
                         float begin = Mathf.Clamp01((windowStart - previousSwingTime) / dt);
                         float finish = Mathf.Clamp01((windowEnd - previousSwingTime) / dt);
+                        fromTime = Mathf.Lerp(previousSwingTime, t, begin);
+                        toTime = Mathf.Lerp(previousSwingTime, t, finish);
                         a = Vector3.Lerp(previousBladeBase, bladeBase.position, finish);
                         b = Vector3.Lerp(previousBladeTip, bladeTip.position, finish);
                         fromA = Vector3.Lerp(previousBladeBase, bladeBase.position, begin);
@@ -318,6 +333,10 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
                     if (contact != 0)
                     {
                         attackHitDone = true;
+                        // A raised shield stops the blade first; without that contact,
+                        // allow it to reach the body collider, then rebound there.
+                        if (reboundOnContact && (contact == 1 || contact == 2))
+                            BeginRebound(Mathf.Lerp(fromTime, toTime, bladeContacts.FirstContactFraction), fromTime, state.length);
                         if (contact == 1)
                         {
                             if (debugContacts) Debug.Log(name + ": FIRST CONTACT = SHIELD; this swing is blocked.", this);
@@ -330,6 +349,9 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
                             if (debugContacts) Debug.Log(name + ": FIRST CONTACT = BODY; HP " + before + " -> " +
                                 playerCombat.CurrentHealth + ". Unchanged HP may mean hit/respawn invulnerability; full HP may mean respawn.", this);
                         }
+                        // Damage/blocked callbacks may have killed the enemy or respawned the player.
+                        // Never re-enter the forward swing after that callback.
+                        if (rebounding || !attacking || IsDead) return;
                     }
                 }
                 else
@@ -356,8 +378,74 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
         if (attacking && Time.time - attackStarted > 10f) FinishAttack();
     }
 
+    private void BeginRebound(float contactTime, float previousTime, float clipLength)
+    {
+        rebounding = true;
+        reboundElapsed = 0f;
+        reboundAnimatorSpeed = modelAnimator.speed;
+        reboundFireEvents = modelAnimator.fireEvents;
+        modelAnimator.speed = 0f;
+        modelAnimator.fireEvents = false;
+        float safeTime = Mathf.Clamp01(contactTime);
+        SampleAttack(safeTime);
+        // The swept endpoints are linear but bones travel on arcs. Refine an
+        // overlapping sampled pose before this LateUpdate can be rendered.
+        if (BladeOverlapsPlayer())
+        {
+            float blockedTime = safeTime;
+            float clearTime = Mathf.Min(safeTime, Mathf.Clamp01(previousTime));
+            SampleAttack(clearTime);
+            while (clearTime > 0f && BladeOverlapsPlayer())
+            {
+                blockedTime = clearTime;
+                clearTime = Mathf.Max(0f, clearTime - 0.05f);
+                SampleAttack(clearTime);
+            }
+            if (!BladeOverlapsPlayer())
+                for (int i = 0; i < 8; i++)
+                {
+                    float mid = (clearTime + blockedTime) * 0.5f;
+                    SampleAttack(mid);
+                    if (BladeOverlapsPlayer()) blockedTime = mid; else clearTime = mid;
+                }
+            safeTime = clearTime;
+        }
+        reboundStartTime = Mathf.Max(0f, safeTime - contactBackoffSeconds / Mathf.Max(0.01f, clipLength));
+        SampleAttack(reboundStartTime);
+        bladeHistory = false;
+    }
+    private bool BladeOverlapsPlayer() => bladeContacts.Check(bladeBase.position, bladeTip.position,
+        bladeBase.position, bladeTip.position, bladeRadius, playerCombat) != 0;
+    private void SampleAttack(float normalizedTime)
+    {
+        // Manual sampling works without unsupported negative Animator.speed.
+        modelAnimator.Play(AttackStateHash, 0, normalizedTime);
+        modelAnimator.Update(0f);
+    }
+    private void UpdateRebound()
+    {
+        reboundElapsed += Time.deltaTime;
+        float progress = Mathf.Clamp01((reboundElapsed - Mathf.Max(0f, impactHoldSeconds)) / Mathf.Max(0.05f, reboundSeconds));
+        float remaining = 1f - progress;
+        SampleAttack(reboundStartTime * remaining * remaining);
+        if (progress >= 1f) FinishAttack();
+    }
+    private void EndRebound()
+    {
+        if (!rebounding) return;
+        rebounding = false;
+        if (modelAnimator)
+        {
+            modelAnimator.fireEvents = reboundFireEvents;
+            if (pausedAnimation) savedAnimatorSpeed = reboundAnimatorSpeed;
+            else modelAnimator.speed = reboundAnimatorSpeed;
+        }
+        bladeHistory = false;
+    }
+
     private void FinishAttack()
     {
+        EndRebound();
         attacking = false;
         nextAttack = Time.time + attackCooldown;
         PlayAnimation("Idle");
@@ -372,6 +460,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
         if (effectsSource != null && hitSound != null) effectsSource.PlayOneShot(hitSound);
         if (receivedHits < Mathf.Max(1, swordHitsToDie)) return;
         mode = Mode.Dead;
+        EndRebound();
         attacking = false;
         StopAgent(true);
         agent.enabled = false;
@@ -385,6 +474,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     {
         if (!ready || IsDead) return;
         mode = Mode.Return;
+        EndRebound();
         attacking = false;
         routeTravelling = false;
         nextAttack = Time.time + attackCooldown;
@@ -471,7 +561,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     }
     private void Fail(string message) { Debug.LogError("JourneySkeletonEnemy: " + message, this); enabled = false; }
     private void OnDisable()
-    { enemies.Remove(this); StopAgent(true); if (sleeping && modelAnimator != null) modelAnimator.enabled = animatorBeforeSleep; sleeping = false; PauseAnimation(false); }
+    { enemies.Remove(this); EndRebound(); attacking = false; currentAnimation = null; StopAgent(true); if (sleeping && modelAnimator != null) modelAnimator.enabled = animatorBeforeSleep; sleeping = false; PauseAnimation(false); }
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = new Color(1f, 0.7f, 0.1f, 0.8f); Gizmos.DrawWireSphere(transform.position, detectionDistance);

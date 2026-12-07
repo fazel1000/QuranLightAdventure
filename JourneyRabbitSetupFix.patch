@@ -1,0 +1,104 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs b/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs
+index 214f34c..49f5479 100644
+--- a/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs
+@@ -20,17 +20,36 @@
+     public static void Setup()
+     {
+         if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+-        var scene = SceneManager.GetActiveScene();
+-        var roots = All<Transform>(scene).Where(t => t.name.Trim() == "ButtonsBoard").ToArray();
+-        if (roots.Length != 1)
+-        { Debug.LogError("Open the gameplay scene containing the first ButtonsBoard (without a numbered suffix)."); return; }
+-        var boards = roots[0].GetComponentsInChildren<JourneyVoiceBoard>(true).Where(b => b.enabled && b.VerseNumber == 1).ToArray();
+-        if (boards.Length != 1) { Debug.LogError("The first ButtonsBoard must contain one configured voice board for verse 1."); return; }
+-        var config = new SerializedObject(boards[0]);
+-        var surah = config.FindProperty("surah").objectReferenceValue as JourneySurahDefinition;
+-        var legacy = config.FindProperty("verse").objectReferenceValue as JourneyVerseDefinition;
+-        if ((surah ? surah.surahNumber : legacy ? legacy.surahNumber : 0) != 112)
+-        { Debug.LogError("The first board must be Ikhlas entry 1 (Bismillah)."); return; }
++        var selected = Selection.activeGameObject;
++        // Use the selected rabbit's scene, including when another scene is active.
++        var scene = selected && selected.scene.IsValid() && selected.scene.isLoaded
++            ? selected.scene : SceneManager.GetActiveScene();
++        var animator = selected ? selected.GetComponentInParent<Animator>() : null;
++        if (!animator && selected) animator = selected.GetComponentInChildren<Animator>(true);
++        if (!IsRabbit(animator) || animator.gameObject.scene != scene)
++        {
++            var rabbits = All<Animator>(scene).Where(a => a.gameObject.activeInHierarchy && IsRabbit(a)).ToArray();
++            if (rabbits.Length != 1)
++            { Debug.LogError("Select the Rabbit beside the first Bismillah board in the Hierarchy, then run setup again."); return; }
++            animator = rabbits[0];
++        }
++        // Prefabs can contain several transforms named ButtonsBoard. Identify the
++        // enabled voice component by its verse asset, never by the object's name.
++        var candidates = All<JourneyVoiceBoard>(scene).Where(IsBismillahBoard).ToArray();
++        if (candidates.Length == 0)
++        { Debug.LogError("No enabled JourneyVoiceBoard for Ikhlas 112, verse 1 (Bismillah) was found in the rabbit's scene. Check the first board's Surah and Verse Number.", animator); return; }
++        var existingGuide = animator.GetComponent<JourneyRabbitGuide>();
++        var board = existingGuide && candidates.Contains(existingGuide.firstBoard) ? existingGuide.firstBoard : null;
++        if (!board)
++        {
++            var active = candidates.Where(b => b.gameObject.activeInHierarchy).ToArray();
++            var pool = active.Length > 0 ? active : candidates;
++            board = pool.OrderBy(b => (BoardPosition(b) - animator.transform.position).sqrMagnitude).First();
++            if (pool.Length > 1)
++                Debug.LogWarning("Several Bismillah boards exist. Using the nearest to the selected Rabbit: " + board.name +
++                    ". Check First Board on Journey Rabbit Guide after setup.", board);
++        }
++        var config = new SerializedObject(board);
+         var service = config.FindProperty("voiceService").objectReferenceValue as JourneyVerseVoicePanel;
+         var services = All<JourneyVerseVoicePanel>(scene);
+         if (!service && services.Length == 1) service = services[0];
+@@ -38,13 +57,6 @@
+         var menu = All<JourneyMenuController>(scene).FirstOrDefault();
+         if (!service || !character || !menu)
+         { Debug.LogError("Assign the first board's voice service and keep the player/menu in this scene."); return; }
+-        var selected = Selection.activeGameObject;
+-        var animator = selected ? selected.GetComponentInParent<Animator>() : null;
+-        if (!animator && selected) animator = selected.GetComponentInChildren<Animator>(true);
+-        if (!animator || animator.gameObject.scene != scene || !animator.name.Equals("Rabbit", StringComparison.OrdinalIgnoreCase))
+-            animator = All<Animator>(scene).Where(a => a.gameObject.activeInHierarchy && a.name.Equals("Rabbit", StringComparison.OrdinalIgnoreCase))
+-                .OrderBy(a => (a.transform.position - roots[0].position).sqrMagnitude).FirstOrDefault();
+-        if (!animator) { Debug.LogError("Select the Rabbit beside the first ButtonsBoard and run setup again."); return; }
+         var sleep = Clip("Rabbit Misc.FBX", "Rabbit Sleep");
+         var idle = Clip("Rabbit Idle.FBX", "Rabbit Idle");
+         var talk = Clip("Rabbit Misc.FBX", "Rabbit Talk");
+@@ -78,7 +90,7 @@
+         animator.applyRootMotion = false; animator.keepAnimatorStateOnDisable = true;
+         animator.cullingMode = AnimatorCullingMode.AlwaysAnimate; animator.speed = 1f; animator.enabled = true;
+         guide.rabbitAnimator = animator; guide.player = character.transform; guide.menu = menu;
+-        guide.firstBoard = boards[0]; guide.voiceService = service;
++        guide.firstBoard = board; guide.voiceService = service;
+         if (!guide.voiceSource)
+         {
+             var audio = new GameObject("Rabbit Guide Voice");
+@@ -93,6 +105,28 @@
+         AssetDatabase.SaveAssets(); EditorSceneManager.MarkSceneDirty(scene); Undo.CollapseUndoOperations(undo);
+         Selection.activeGameObject = rabbit;
+         Debug.Log("Rabbit ready. Assign Welcome and First Recording Praise clips for Persian/English/Arabic, then save the scene. Progress persists between runs.", guide);
++    }
++    private static bool IsRabbit(Animator animator)
++    {
++        if (!animator) return false;
++        if (animator.GetComponent<JourneyRabbitGuide>()) return true;
++        // Avatar identity also supports renamed rabbit instances.
++        return animator.name.IndexOf("Rabbit", StringComparison.OrdinalIgnoreCase) >= 0 ||
++            (animator.avatar && animator.avatar.name.IndexOf("Rabbit", StringComparison.OrdinalIgnoreCase) >= 0);
++    }
++    private static bool IsBismillahBoard(JourneyVoiceBoard board)
++    {
++        if (!board || !board.enabled || board.VerseNumber != 1) return false;
++        var config = new SerializedObject(board);
++        var surah = config.FindProperty("surah").objectReferenceValue as JourneySurahDefinition;
++        var legacy = config.FindProperty("verse").objectReferenceValue as JourneyVerseDefinition;
++        return (surah ? surah.surahNumber : legacy ? legacy.surahNumber : 0) == 112;
++    }
++    private static Vector3 BoardPosition(JourneyVoiceBoard board)
++    {
++        var config = new SerializedObject(board);
++        var visual = config.FindProperty("recordVisual").objectReferenceValue as Transform;
++        return visual ? visual.position : board.transform.position;
+     }
+     private static AnimatorState State(AnimatorStateMachine machine, string name, AnimationClip clip)
+     {

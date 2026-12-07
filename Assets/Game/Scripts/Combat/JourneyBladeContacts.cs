@@ -7,6 +7,8 @@ internal sealed class JourneyBladeContacts
     private readonly RaycastHit[] casts = new RaycastHit[64];
     private static int syncedFrame = -1;
     private float shieldTime, bodyTime;
+    // Fraction of the queried blade sweep at its winning first contact.
+    public float FirstContactFraction { get; private set; } = 1f;
 
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -16,6 +18,7 @@ internal sealed class JourneyBladeContacts
     public int Check(Vector3 oldBase, Vector3 oldTip, Vector3 newBase, Vector3 newTip,
         float radius, JourneyPlayerCombat player)
     {
+        FirstContactFraction = 1f;
         Collider body = player.bodyHitbox;
         BoxCollider shield = player.shieldHitbox;
         if (body == null || !body.enabled || !body.gameObject.activeInHierarchy) return 0;
@@ -59,8 +62,10 @@ internal sealed class JourneyBladeContacts
         Overlap(newBase, newTip, radius, 1f, mask, body, shield, canBlock);
         // Once body contact has happened, a later shield contact cannot undo it.
         // If frame resolution cannot distinguish the order, do not grant a free block.
-        if (!float.IsPositiveInfinity(bodyTime) && bodyTime <= shieldTime + 0.00001f) return 2;
-        return float.IsPositiveInfinity(shieldTime) ? 0 : 1;
+        if (!float.IsPositiveInfinity(bodyTime) && bodyTime <= shieldTime + 0.00001f)
+        { FirstContactFraction = Mathf.Clamp01(bodyTime); return 2; }
+        if (float.IsPositiveInfinity(shieldTime)) return 0;
+        FirstContactFraction = Mathf.Clamp01(shieldTime); return 1;
     }
 
     private void Overlap(Vector3 a, Vector3 b, float radius, float time, int mask,

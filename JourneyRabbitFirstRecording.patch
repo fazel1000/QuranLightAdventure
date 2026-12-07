@@ -1,0 +1,382 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs b/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs
+new file mode 100644
+index 0000000..214f34c
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs
+@@ -0,0 +1,118 @@
++#if UNITY_EDITOR
++using System;
++using System.Linq;
++using UnityEditor;
++using UnityEditor.Animations;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++public static class JourneyRabbitGuideSetup
++{
++    private const string DataPath = "Assets/Game/Data";
++    private const string ControllerPath = DataPath + "/JourneyRabbitGuide.controller";
++    private const string SuccessPath = DataPath + "/JourneyRabbitSuccessLoop.anim";
++    private const string AnimationPath = "Assets/Forest Animals/Rabbit/3D/Animations/";
++    private static T[] All<T>(Scene scene) where T : Component => scene.GetRootGameObjects()
++        .SelectMany(root => root.GetComponentsInChildren<T>(true)).ToArray();
++
++    [MenuItem("Quran Kids/Rabbit/Setup First Recording Guide")]
++    public static void Setup()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        var scene = SceneManager.GetActiveScene();
++        var roots = All<Transform>(scene).Where(t => t.name.Trim() == "ButtonsBoard").ToArray();
++        if (roots.Length != 1)
++        { Debug.LogError("Open the gameplay scene containing the first ButtonsBoard (without a numbered suffix)."); return; }
++        var boards = roots[0].GetComponentsInChildren<JourneyVoiceBoard>(true).Where(b => b.enabled && b.VerseNumber == 1).ToArray();
++        if (boards.Length != 1) { Debug.LogError("The first ButtonsBoard must contain one configured voice board for verse 1."); return; }
++        var config = new SerializedObject(boards[0]);
++        var surah = config.FindProperty("surah").objectReferenceValue as JourneySurahDefinition;
++        var legacy = config.FindProperty("verse").objectReferenceValue as JourneyVerseDefinition;
++        if ((surah ? surah.surahNumber : legacy ? legacy.surahNumber : 0) != 112)
++        { Debug.LogError("The first board must be Ikhlas entry 1 (Bismillah)."); return; }
++        var service = config.FindProperty("voiceService").objectReferenceValue as JourneyVerseVoicePanel;
++        var services = All<JourneyVerseVoicePanel>(scene);
++        if (!service && services.Length == 1) service = services[0];
++        var character = All<GameCreator.Runtime.Characters.Character>(scene).FirstOrDefault(c => c.IsPlayer);
++        var menu = All<JourneyMenuController>(scene).FirstOrDefault();
++        if (!service || !character || !menu)
++        { Debug.LogError("Assign the first board's voice service and keep the player/menu in this scene."); return; }
++        var selected = Selection.activeGameObject;
++        var animator = selected ? selected.GetComponentInParent<Animator>() : null;
++        if (!animator && selected) animator = selected.GetComponentInChildren<Animator>(true);
++        if (!animator || animator.gameObject.scene != scene || !animator.name.Equals("Rabbit", StringComparison.OrdinalIgnoreCase))
++            animator = All<Animator>(scene).Where(a => a.gameObject.activeInHierarchy && a.name.Equals("Rabbit", StringComparison.OrdinalIgnoreCase))
++                .OrderBy(a => (a.transform.position - roots[0].position).sqrMagnitude).FirstOrDefault();
++        if (!animator) { Debug.LogError("Select the Rabbit beside the first ButtonsBoard and run setup again."); return; }
++        var sleep = Clip("Rabbit Misc.FBX", "Rabbit Sleep");
++        var idle = Clip("Rabbit Idle.FBX", "Rabbit Idle");
++        var talk = Clip("Rabbit Misc.FBX", "Rabbit Talk");
++        var success = Clip("Rabbit Misc.FBX", "Rabbit Success");
++        if (!sleep || !idle || !talk || !success) { Debug.LogError("The original rabbit animation clips are missing."); return; }
++        Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName("Setup first-recording rabbit guide");
++        if (!AssetDatabase.IsValidFolder(DataPath)) AssetDatabase.CreateFolder("Assets/Game", "Data");
++        var successLoop = AssetDatabase.LoadAssetAtPath<AnimationClip>(SuccessPath);
++        if (!successLoop)
++        {
++            successLoop = UnityEngine.Object.Instantiate(success); successLoop.name = "Journey Rabbit Success Loop";
++            AssetDatabase.CreateAsset(successLoop, SuccessPath);
++        }
++        Undo.RecordObject(successLoop, "Configure rabbit success loop");
++        var settings = AnimationUtility.GetAnimationClipSettings(successLoop);
++        settings.loopTime = true; AnimationUtility.SetAnimationClipSettings(successLoop, settings);
++        EditorUtility.SetDirty(successLoop);
++        var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
++        if (!controller) controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
++        var machine = controller.layers[0].stateMachine;
++        Undo.RecordObject(machine, "Configure rabbit states");
++        machine.defaultState = State(machine, "Sleep", sleep);
++        State(machine, "Idle", idle); State(machine, "Talk", talk); State(machine, "Success", successLoop);
++        EditorUtility.SetDirty(machine); EditorUtility.SetDirty(controller);
++        var rabbit = animator.gameObject;
++        var guide = rabbit.GetComponent<JourneyRabbitGuide>() ?? Undo.AddComponent<JourneyRabbitGuide>(rabbit);
++        Undo.RecordObject(guide, "Configure rabbit guide");
++        Undo.RecordObject(animator, "Configure rabbit animation");
++        animator.runtimeAnimatorController = controller;
++        animator.applyRootMotion = false; animator.keepAnimatorStateOnDisable = true;
++        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate; animator.speed = 1f; animator.enabled = true;
++        guide.rabbitAnimator = animator; guide.player = character.transform; guide.menu = menu;
++        guide.firstBoard = boards[0]; guide.voiceService = service;
++        if (!guide.voiceSource)
++        {
++            var audio = new GameObject("Rabbit Guide Voice");
++            Undo.RegisterCreatedObjectUndo(audio, "Create rabbit voice"); audio.transform.SetParent(rabbit.transform, false);
++            guide.voiceSource = Undo.AddComponent<AudioSource>(audio);
++        }
++        Undo.RecordObject(guide.voiceSource, "Configure rabbit voice");
++        guide.voiceSource.playOnAwake = false; guide.voiceSource.loop = false; guide.voiceSource.spatialBlend = 0f;
++        // Preserve the user's six AudioClips, timing fields, model position, and saved progress on rerun.
++        foreach (var obj in new UnityEngine.Object[] { guide, animator, guide.voiceSource })
++        { EditorUtility.SetDirty(obj); PrefabUtility.RecordPrefabInstancePropertyModifications(obj); }
++        AssetDatabase.SaveAssets(); EditorSceneManager.MarkSceneDirty(scene); Undo.CollapseUndoOperations(undo);
++        Selection.activeGameObject = rabbit;
++        Debug.Log("Rabbit ready. Assign Welcome and First Recording Praise clips for Persian/English/Arabic, then save the scene. Progress persists between runs.", guide);
++    }
++    private static AnimatorState State(AnimatorStateMachine machine, string name, AnimationClip clip)
++    {
++        var state = machine.states.Select(s => s.state).FirstOrDefault(s => s.name == name);
++        if (!state) state = machine.AddState(name);
++        Undo.RecordObject(state, "Configure rabbit " + name); state.motion = clip; state.speed = 1f;
++        foreach (var transition in state.transitions.ToArray()) state.RemoveTransition(transition);
++        EditorUtility.SetDirty(state); return state;
++    }
++    private static AnimationClip Clip(string file, string name) => AssetDatabase.LoadAllAssetsAtPath(AnimationPath + file)
++        .OfType<AnimationClip>().FirstOrDefault(clip => clip.name == name);
++
++    [MenuItem("Quran Kids/Rabbit/Reset Intro Progress For Testing")]
++    public static void ResetProgress()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) { Debug.LogWarning("Exit Play Mode before resetting rabbit progress."); return; }
++        PlayerPrefs.DeleteKey(JourneyRabbitGuide.WelcomeKey);
++        PlayerPrefs.DeleteKey(JourneyRabbitGuide.RecordingKey);
++        PlayerPrefs.DeleteKey(JourneyRabbitGuide.PraiseKey);
++        PlayerPrefs.Save(); Debug.Log("Only rabbit introduction progress was reset. Next Play starts the introduction again.");
++    }
++}
++#endif
+diff --git a/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs.meta b/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs.meta
+new file mode 100644
+index 0000000..cc6a608
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyRabbitGuideSetup.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: f59fc0a9d26d598ebf3858a1a281aa35
+diff --git a/Assets/Game/Scripts/JourneyGraphicsSettings.cs b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+index 3f974bd..85ca2a9 100644
+--- a/Assets/Game/Scripts/JourneyGraphicsSettings.cs
++++ b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+@@ -215,7 +215,8 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+             // Skeletons and rider guards own their Animator lifecycle. Letting the
+             // global distance pass write speed here can permanently preserve zero
+             // speed while their gameplay scripts are paused or waking them.
+-            if (animator.GetComponentInParent<JourneyBearGuide>(true) != null ||
++            if (animator.GetComponentInParent<JourneyRabbitGuide>(true) != null ||
++                animator.GetComponentInParent<JourneyBearGuide>(true) != null ||
+                 animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
+                 animator.GetComponentInParent<JourneySkeletonEnemy>(true) != null ||
+                 animator.GetComponentInParent<JourneyRiderGuard>(true) != null) continue;
+@@ -228,6 +229,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+         Animation[] legacyAnimations = FindObjectsByType<Animation>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+         foreach (Animation animation in legacyAnimations)
+         {
++            if (animation != null && animation.GetComponentInParent<JourneyRabbitGuide>(true) != null) continue;
+             if (animation == null || animation.transform.IsChildOf(playerTransform)) continue;
+             if (!legacyAnimationSpeeds.ContainsKey(animation)) legacyAnimationSpeeds.Add(animation, animation[animation.clip != null ? animation.clip.name : string.Empty]?.speed ?? 1f);
+             AnimationState state = animation.clip != null ? animation[animation.clip.name] : null;
+diff --git a/Assets/Game/Scripts/JourneyRabbitGuide.cs b/Assets/Game/Scripts/JourneyRabbitGuide.cs
+new file mode 100644
+index 0000000..7e4f67d
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyRabbitGuide.cs
+@@ -0,0 +1,193 @@
++using System;
++using UnityEngine;
++
++// Runs after the recording controls so narration pauses before the next audio frame.
++[DefaultExecutionOrder(1000), DisallowMultipleComponent]
++public sealed class JourneyRabbitGuide : MonoBehaviour
++{
++    [Serializable]
++    public sealed class Voice
++    {
++        public AudioClip persian, english, arabic;
++        public AudioClip Selected => JourneyLocalization.Language == 1 ? english :
++            JourneyLocalization.Language == 2 ? arabic : persian;
++    }
++    public const string WelcomeKey = "JourneyOfLight.RabbitIntro.Welcome.v1";
++    public const string RecordingKey = "JourneyOfLight.RabbitIntro.Recording.v1";
++    public const string PraiseKey = "JourneyOfLight.RabbitIntro.Praise.v1";
++
++    [Header("Scene references")]
++    public Animator rabbitAnimator;
++    public Transform player;
++    public JourneyMenuController menu;
++    public JourneyVoiceBoard firstBoard;
++    public JourneyVerseVoicePanel voiceService;
++    public AudioSource voiceSource;
++    [Header("First-run introduction")]
++    [Min(0f)] public float initialSleepSeconds = 3f;
++    [Min(0.1f)] public float wakeBlendSeconds = 1.5f;
++    [Min(0.1f)] public float sleepBlendSeconds = 1.5f;
++    [Min(0.05f)] public float poseBlendSeconds = 0.35f;
++    [Min(1)] public int successRepeats = 3;
++    public Voice welcome = new Voice();
++    public Voice firstRecordingPraise = new Voice();
++    [Range(0f, 1f)] public float voiceVolume = 1f;
++    [Header("Distance optimization")]
++    [Min(0.1f)] public float visibleDistance = 20f;
++    [Range(0.05f, 1f)] public float distanceCheckSeconds = 0.2f;
++
++    private enum Phase { Sleeping, Waking, Welcoming, Success, PraiseTail, ReturningToSleep }
++    private Phase phase;
++    private bool welcomed, recordingCaptured, praised, hidden, soundPlaying, soundPaused;
++    private bool focused = true, appPaused;
++    private float sleepElapsed, nextDistanceCheck;
++    private int repeatsThisTime;
++    private Renderer[] visuals;
++    private Animator[] animators;
++    private Animation[] legacyAnimations;
++    private Collider[] colliders;
++    private bool[] visualEnabled, animatorEnabled, legacyEnabled, colliderEnabled;
++    private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
++        (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
++        !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked &&
++        (!voiceService || !voiceService.IsAudioBusy);
++
++    private void Awake()
++    {
++        if (!rabbitAnimator) rabbitAnimator = GetComponentInChildren<Animator>(true);
++        if (!player)
++            foreach (var character in FindObjectsByType<GameCreator.Runtime.Characters.Character>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++                if (character.IsPlayer && character.gameObject.scene == gameObject.scene) { player = character.transform; break; }
++        if (!menu) menu = FindFirstObjectByType<JourneyMenuController>(FindObjectsInactive.Include);
++        if (!voiceService) voiceService = FindFirstObjectByType<JourneyVerseVoicePanel>(FindObjectsInactive.Include);
++        if (!voiceSource) voiceSource = gameObject.AddComponent<AudioSource>();
++        voiceSource.playOnAwake = false; voiceSource.loop = false; voiceSource.spatialBlend = 0f;
++        voiceSource.Stop();
++        visuals = GetComponentsInChildren<Renderer>(true);
++        animators = GetComponentsInChildren<Animator>(true);
++        legacyAnimations = GetComponentsInChildren<Animation>(true);
++        colliders = GetComponentsInChildren<Collider>(true);
++        visualEnabled = new bool[visuals.Length]; animatorEnabled = new bool[animators.Length];
++        legacyEnabled = new bool[legacyAnimations.Length]; colliderEnabled = new bool[colliders.Length];
++        foreach (var animator in animators) animator.keepAnimatorStateOnDisable = true;
++        welcomed = PlayerPrefs.GetInt(WelcomeKey, 0) != 0;
++        recordingCaptured = PlayerPrefs.GetInt(RecordingKey, 0) != 0;
++        praised = PlayerPrefs.GetInt(PraiseKey, 0) != 0;
++        if (!rabbitAnimator || !firstBoard || !voiceService || !player)
++        { Debug.LogError("Rabbit Guide: run Quran Kids > Rabbit > Setup First Recording Guide.", this); enabled = false; return; }
++        foreach (string state in new[] { "Sleep", "Idle", "Talk", "Success" })
++            if (!rabbitAnimator.HasState(0, Animator.StringToHash("Base Layer." + state)))
++            { Debug.LogError("Rabbit Guide controller is missing " + state + ". Run setup again.", this); enabled = false; return; }
++        rabbitAnimator.applyRootMotion = false;
++        rabbitAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
++    }
++    private void OnEnable()
++    {
++        if (voiceService) voiceService.RecordingCaptured += OnRecordingCaptured;
++        nextDistanceCheck = 0f;
++        if (rabbitAnimator) { rabbitAnimator.speed = 1f; rabbitAnimator.Play("Base Layer.Sleep", 0, 0f); }
++    }
++    private void OnRecordingCaptured(JourneyVoiceBoard board, int surah, int verse)
++    {
++        // Identity and verse checks exclude every other board, including other Bismillahs.
++        if (recordingCaptured || board != firstBoard || surah != 112 || verse != 1) return;
++        recordingCaptured = true;
++        SaveFlag(RecordingKey); // Keep the pending celebration if the player leaves or closes the app.
++    }
++    private static void SaveFlag(string key) { PlayerPrefs.SetInt(key, 1); PlayerPrefs.Save(); }
++    private void Update()
++    {
++        if (Time.unscaledTime >= nextDistanceCheck)
++        {
++            nextDistanceCheck = Time.unscaledTime + Mathf.Max(0.05f, distanceCheckSeconds);
++            SetHidden(!player || (player.position - transform.position).sqrMagnitude > visibleDistance * visibleDistance);
++        }
++        if (hidden) return;
++        if (!GameplayAllowed) { Suspend(); return; }
++        rabbitAnimator.speed = 1f;
++        if (soundPaused) { voiceSource.UnPause(); soundPaused = false; }
++        if (soundPlaying && !voiceSource.isPlaying) soundPlaying = false;
++        switch (phase)
++        {
++            case Phase.Sleeping:
++                if (!welcomed)
++                {
++                    sleepElapsed += Time.deltaTime;
++                    if (sleepElapsed >= initialSleepSeconds) Wake();
++                }
++                else if (recordingCaptured && !praised) Wake();
++                break;
++            case Phase.Waking:
++                if (!Settled("Idle")) break;
++                if (!welcomed) { PlayVoice(welcome); Pose("Talk", poseBlendSeconds); phase = Phase.Welcoming; }
++                else StartSuccess();
++                break;
++            case Phase.Welcoming:
++                if (soundPlaying) break;
++                welcomed = true; SaveFlag(WelcomeKey);
++                if (recordingCaptured && !praised) StartSuccess(); else ReturnToSleep();
++                break;
++            case Phase.Success:
++                if (!Settled("Success") || rabbitAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime < repeatsThisTime) break;
++                if (soundPlaying) { Pose("Idle", poseBlendSeconds); phase = Phase.PraiseTail; }
++                else FinishPraise();
++                break;
++            case Phase.PraiseTail:
++                if (!soundPlaying) FinishPraise();
++                break;
++            case Phase.ReturningToSleep:
++                if (Settled("Sleep")) phase = Phase.Sleeping;
++                break;
++        }
++    }
++    private void Wake() { Pose("Idle", wakeBlendSeconds); phase = Phase.Waking; }
++    private void StartSuccess()
++    {
++        repeatsThisTime = Mathf.Max(1, successRepeats);
++        Pose("Success", poseBlendSeconds); PlayVoice(firstRecordingPraise); phase = Phase.Success;
++    }
++    private void FinishPraise() { praised = true; SaveFlag(PraiseKey); ReturnToSleep(); }
++    private void ReturnToSleep() { Pose("Sleep", sleepBlendSeconds); phase = Phase.ReturningToSleep; }
++    private void Pose(string name, float seconds) => rabbitAnimator.CrossFadeInFixedTime(
++        "Base Layer." + name, Mathf.Max(0.05f, seconds), 0, 0f);
++    private bool Settled(string name) => !rabbitAnimator.IsInTransition(0) &&
++        rabbitAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash("Base Layer." + name);
++    private void PlayVoice(Voice voice)
++    {
++        var clip = voice == null ? null : voice.Selected;
++        soundPlaying = soundPaused = false;
++        if (!clip) return;
++        voiceSource.clip = clip; voiceSource.volume = Mathf.Clamp01(voiceVolume);
++        voiceSource.Play(); soundPlaying = true;
++    }
++    private void Suspend()
++    {
++        if (soundPlaying && !soundPaused && voiceSource) { voiceSource.Pause(); soundPaused = true; }
++        if (rabbitAnimator) rabbitAnimator.speed = 0f;
++    }
++    private void SetHidden(bool value)
++    {
++        if (hidden == value || visuals == null) return;
++        hidden = value;
++        if (value) Suspend();
++        // Keep this small component active to detect return and receive recording events.
++        for (int i = 0; i < visuals.Length; i++) if (visuals[i])
++        { if (value) visualEnabled[i] = visuals[i].enabled; visuals[i].enabled = !value && visualEnabled[i]; }
++        for (int i = 0; i < animators.Length; i++) if (animators[i])
++        { if (value) animatorEnabled[i] = animators[i].enabled; animators[i].enabled = !value && animatorEnabled[i]; }
++        for (int i = 0; i < legacyAnimations.Length; i++) if (legacyAnimations[i])
++        { if (value) legacyEnabled[i] = legacyAnimations[i].enabled; legacyAnimations[i].enabled = !value && legacyEnabled[i]; }
++        for (int i = 0; i < colliders.Length; i++) if (colliders[i])
++        { if (value) colliderEnabled[i] = colliders[i].enabled; colliders[i].enabled = !value && colliderEnabled[i]; }
++    }
++    private void OnDisable()
++    {
++        if (voiceService) voiceService.RecordingCaptured -= OnRecordingCaptured;
++        if (voiceSource) voiceSource.Stop();
++        soundPlaying = soundPaused = false; phase = Phase.Sleeping; sleepElapsed = 0f;
++        SetHidden(false);
++        if (rabbitAnimator) rabbitAnimator.speed = 1f;
++    }
++    private void OnApplicationFocus(bool value) { focused = value; if (!value) Suspend(); }
++    private void OnApplicationPause(bool value) { appPaused = value; if (value) Suspend(); }
++}
+diff --git a/Assets/Game/Scripts/JourneyRabbitGuide.cs.meta b/Assets/Game/Scripts/JourneyRabbitGuide.cs.meta
+new file mode 100644
+index 0000000..1bcb017
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyRabbitGuide.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 178a780c61ea5a2193721c52f866a331
+diff --git a/Assets/Game/Scripts/JourneyVerseVoicePanel.cs b/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
+index 64e1728..40ec8a1 100644
+--- a/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
++++ b/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
+@@ -65,6 +65,8 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
+     public bool IsAudioBusy => isActiveAndEnabled && (requestingPermission || assessing ||
+         (recorder != null && recorder.IsRecording) || (verseAudioSource != null && verseAudioSource.isPlaying) || (praiseSource != null && praiseSource.isPlaying));
+     public event Action<float> ScoreEvaluated;
++    // A real captured clip, after the microphone stops; independent of assessment score.
++    public event Action<JourneyVoiceBoard, int, int> RecordingCaptured;
+     private float recordingPressDelay;
+     private Coroutine recordingRequest;
+ 
+@@ -268,6 +270,7 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
+         RefreshButtons();
+         try
+         {
++            RecordingCaptured?.Invoke(CurrentBoard, selectedSurah, selectedVerse);
+             QuranAssessmentResult result = await assessmentEngine.AssessAsync(selectedSurah, selectedVerse, clip);
+             if (this == null || version != generation || !isActiveAndEnabled) return;
+             if (!result.success) throw new InvalidOperationException(result.error);

@@ -1,0 +1,26 @@
+diff --git a/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs b/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs
+index f7dd58b..bf14d01 100644
+--- a/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs
++++ b/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs
+@@ -42,7 +42,7 @@
+     public bool checkWholeSwing = true;
+     [Tooltip("Logs body/shield/miss and health changes once per attack. Disable after testing.")]
+     public bool debugContacts;
+-    [Header("Blade rebound on active shield contact")]
++    [Header("Blade rebound on shield or body contact")]
+     public bool reboundOnContact = true;
+     [Min(0.05f)] public float reboundSeconds = 0.35f;
+     [Min(0f)] public float impactHoldSeconds = 0.025f;
+@@ -333,9 +333,9 @@
+                     if (contact != 0)
+                     {
+                         attackHitDone = true;
+-                        // Contact 1 is only returned for a raised, actively held shield.
+-                        // Body hits keep the original forward follow-through.
+-                        if (reboundOnContact && contact == 1)
++                        // A raised shield stops the blade first; without that contact,
++                        // allow it to reach the body collider, then rebound there.
++                        if (reboundOnContact && (contact == 1 || contact == 2))
+                             BeginRebound(Mathf.Lerp(fromTime, toTime, bladeContacts.FirstContactFraction), fromTime, state.length);
+                         if (contact == 1)
+                         {

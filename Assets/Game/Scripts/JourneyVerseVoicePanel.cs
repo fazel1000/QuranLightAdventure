@@ -65,6 +65,8 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
     public bool IsAudioBusy => isActiveAndEnabled && (requestingPermission || assessing ||
         (recorder != null && recorder.IsRecording) || (verseAudioSource != null && verseAudioSource.isPlaying) || (praiseSource != null && praiseSource.isPlaying));
     public event Action<float> ScoreEvaluated;
+    // A real captured clip, after the microphone stops; independent of assessment score.
+    public event Action<JourneyVoiceBoard, int, int> RecordingCaptured;
     private float recordingPressDelay;
     private Coroutine recordingRequest;
 
@@ -268,6 +270,7 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
         RefreshButtons();
         try
         {
+            RecordingCaptured?.Invoke(CurrentBoard, selectedSurah, selectedVerse);
             QuranAssessmentResult result = await assessmentEngine.AssessAsync(selectedSurah, selectedVerse, clip);
             if (this == null || version != generation || !isActiveAndEnabled) return;
             if (!result.success) throw new InvalidOperationException(result.error);
