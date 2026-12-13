@@ -1,0 +1,98 @@
+diff --git a/Assets/Game/Scripts/JourneyVerseVoicePanel.cs b/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
+index 6eb3bcf..c79ffe9 100644
+--- a/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
++++ b/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
+@@ -395,7 +395,7 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
+ 
+     private void ApplyPercentTextSize(float size)
+     {
+-        if (percentText == null) return;
++        if (readerOpen || percentText == null) return;
+         percentText.enableAutoSizing = false;
+         percentText.fontSize = Mathf.Max(1f, size);
+         JourneyLanguageTextStyle.ApplyTo(percentText, false, size);
+diff --git a/Assets/Scenes/First Grade of Elementary School.unity b/Assets/Scenes/First Grade of Elementary School.unity
+index 5a990c7..f1aae72 100644
+--- a/Assets/Scenes/First Grade of Elementary School.unity	
++++ b/Assets/Scenes/First Grade of Elementary School.unity	
+@@ -466108,7 +466108,7 @@ MonoBehaviour:
+   m_fontSize: 40
+   m_fontSizeBase: 40
+   m_fontWeight: 400
+-  m_enableAutoSizing: 1
++  m_enableAutoSizing: 0
+   m_fontSizeMin: 18
+   m_fontSizeMax: 40
+   m_fontStyle: 0
+@@ -466247,7 +466247,7 @@ MonoBehaviour:
+   m_fontSize: 32
+   m_fontSizeBase: 32
+   m_fontWeight: 400
+-  m_enableAutoSizing: 1
++  m_enableAutoSizing: 0
+   m_fontSizeMin: 18
+   m_fontSizeMax: 32
+   m_fontStyle: 0
+@@ -466386,7 +466386,7 @@ MonoBehaviour:
+   m_fontSize: 30
+   m_fontSizeBase: 30
+   m_fontWeight: 400
+-  m_enableAutoSizing: 1
++  m_enableAutoSizing: 0
+   m_fontSizeMin: 18
+   m_fontSizeMax: 30
+   m_fontStyle: 0
+@@ -466720,7 +466720,7 @@ MonoBehaviour:
+   m_fontSize: 40
+   m_fontSizeBase: 40
+   m_fontWeight: 400
+-  m_enableAutoSizing: 1
++  m_enableAutoSizing: 0
+   m_fontSizeMin: 18
+   m_fontSizeMax: 40
+   m_fontStyle: 0
+@@ -466859,7 +466859,7 @@ MonoBehaviour:
+   m_fontSize: 32
+   m_fontSizeBase: 32
+   m_fontWeight: 400
+-  m_enableAutoSizing: 1
++  m_enableAutoSizing: 0
+   m_fontSizeMin: 18
+   m_fontSizeMax: 32
+   m_fontStyle: 0
+@@ -466998,7 +466998,7 @@ MonoBehaviour:
+   m_fontSize: 30
+   m_fontSizeBase: 30
+   m_fontWeight: 400
+-  m_enableAutoSizing: 1
++  m_enableAutoSizing: 0
+   m_fontSizeMin: 18
+   m_fontSizeMax: 30
+   m_fontStyle: 0
+@@ -467332,7 +467332,7 @@ MonoBehaviour:
+   m_fontSize: 40
+   m_fontSizeBase: 40
+   m_fontWeight: 400
+-  m_enableAutoSizing: 1
++  m_enableAutoSizing: 0
+   m_fontSizeMin: 18
+   m_fontSizeMax: 40
+   m_fontStyle: 0
+@@ -467471,7 +467471,7 @@ MonoBehaviour:
+   m_fontSize: 32
+   m_fontSizeBase: 32
+   m_fontWeight: 400
+-  m_enableAutoSizing: 1
++  m_enableAutoSizing: 0
+   m_fontSizeMin: 18
+   m_fontSizeMax: 32
+   m_fontStyle: 0
+@@ -467610,7 +467610,7 @@ MonoBehaviour:
+   m_fontSize: 30
+   m_fontSizeBase: 30
+   m_fontWeight: 400
+-  m_enableAutoSizing: 1
++  m_enableAutoSizing: 0
+   m_fontSizeMin: 18
+   m_fontSizeMax: 30
+   m_fontStyle: 0

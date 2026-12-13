@@ -395,7 +395,7 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
 
     private void ApplyPercentTextSize(float size)
     {
-        if (percentText == null) return;
+        if (readerOpen || percentText == null) return;
         percentText.enableAutoSizing = false;
         percentText.fontSize = Mathf.Max(1f, size);
         JourneyLanguageTextStyle.ApplyTo(percentText, false, size);
