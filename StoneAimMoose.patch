@@ -1,0 +1,395 @@
+diff --git a/Assets/Game/Scripts/JourneyMooseGuide.cs b/Assets/Game/Scripts/JourneyMooseGuide.cs
+index c9a7c3a..925eeb5 100644
+--- a/Assets/Game/Scripts/JourneyMooseGuide.cs
++++ b/Assets/Game/Scripts/JourneyMooseGuide.cs
+@@ -1,4 +1,5 @@
+ using UnityEngine;
++using UnityEngine.AI;
+ 
+ [DisallowMultipleComponent, RequireComponent(typeof(Animator))]
+ public sealed class JourneyMooseGuide : MonoBehaviour
+@@ -6,6 +7,7 @@ public sealed class JourneyMooseGuide : MonoBehaviour
+     private const string AwakeKey = "Journey.Moose.Awake.v1";
+     private const string Sleep = "Base Layer.Moose Sleep";
+     private const string Idle = "Base Layer.Moose Idle";
++    private const string Walk = "Base Layer.Moose Walk In Place";
+     private const string Talk = "Base Layer.Moose Talk";
+     private const string Success = "Base Layer.Moose Success";
+ 
+@@ -18,6 +20,16 @@ public sealed class JourneyMooseGuide : MonoBehaviour
+     [SerializeField] private JourneyBearGuide.Voice bodyHit = new JourneyBearGuide.Voice();
+     [SerializeField] private JourneyBearGuide.Voice bonusHit = new JourneyBearGuide.Voice();
+ 
++    [Header("Approach after a throw")]
++    [SerializeField, Min(1f)] private float stopDistance = 5f;
++    [SerializeField, Min(0.1f)] private float walkSpeed = 1.3f;
++    [SerializeField, Min(0.1f)] private float clearance = 0.65f;
++    private NavMeshPath route;
++    private readonly Vector3[] corners = new Vector3[64];
++    private int corner, cornerCount;
++    private float nextRouteTime;
++    private bool approaching, walking;
++
+     private Animator model;
+     private AudioSource voice;
+     private bool awakeMoose, waking, celebrating, talking, paused;
+@@ -25,6 +37,7 @@ public sealed class JourneyMooseGuide : MonoBehaviour
+ 
+     private void Awake()
+     {
++        route = new NavMeshPath();
+         model = GetComponent<Animator>();
+         model.applyRootMotion = false;
+         // JourneyGraphicsSettings owns animator.speed beyond 50 metres.
+@@ -39,16 +52,98 @@ public sealed class JourneyMooseGuide : MonoBehaviour
+     {
+         model.Play(awakeMoose ? Idle : Sleep, 0, 0f);
+         model.Update(0f);
+-        if (tower) tower.HitAccepted += OnHit;
++        if (!tower) return;
++        tower.HitAccepted += OnHit;
++        tower.StoneLaunched += ApproachPlayer;
+     }
+ 
+     private void OnDisable()
+     {
+-        if (tower) tower.HitAccepted -= OnHit;
++        if (tower)
++        {
++            tower.HitAccepted -= OnHit;
++            tower.StoneLaunched -= ApproachPlayer;
++        }
++        approaching = walking = false;
+         voice.Stop();
+         waking = celebrating = talking = paused = pendingBody = pendingBonus = false;
+     }
+ 
++    private void ApproachPlayer()
++    {
++        approaching = true;
++        nextRouteTime = 0f;
++    }
++
++    private Vector3 ApproachDirection(Vector3 direct)
++    {
++        // Use the baked route where available. Always check actual colliders,
++        // since the pit wall may have been added after the last bake.
++        if (Time.time >= nextRouteTime)
++        {
++            nextRouteTime = Time.time + 0.5f;
++            cornerCount = 0;
++            corner = 1;
++            if (NavMesh.SamplePosition(transform.position, out var start, 1.5f, NavMesh.AllAreas) &&
++                NavMesh.SamplePosition(player.position, out var goal, 1.5f, NavMesh.AllAreas) &&
++                NavMesh.CalculatePath(start.position, goal.position, NavMesh.AllAreas, route) &&
++                route.status == NavMeshPathStatus.PathComplete)
++                cornerCount = route.GetCornersNonAlloc(corners);
++        }
++        while (corner < cornerCount)
++        {
++            Vector3 offset = corners[corner] - transform.position;
++            offset.y = 0f;
++            if (offset.sqrMagnitude > 0.09f) return offset.normalized;
++            corner++;
++        }
++        return direct.normalized;
++    }
++
++    private static bool Ground(Vector3 point, out float height)
++    {
++        height = point.y;
++        if (!Physics.Raycast(point + Vector3.up * 0.6f, Vector3.down, out var hit,
++                1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
++            hit.normal.y < 0.8f || hit.rigidbody != null) return false;
++        height = hit.point.y;
++        return true;
++    }
++
++    private bool TryStep(Vector3 heading, float step)
++    {
++        Vector3 here = transform.position;
++        Vector3 next = here + heading * step;
++        Vector3 front = next + heading * clearance;
++        Vector3 side = Vector3.Cross(Vector3.up, heading) * clearance * 0.7f;
++        if (!Ground(next, out float floor) || !Ground(front, out float ahead) ||
++            !Ground(front + side, out float left) || !Ground(front - side, out float right) ||
++            Mathf.Abs(ahead - floor) > 0.35f || Mathf.Abs(left - floor) > 0.4f ||
++            Mathf.Abs(right - floor) > 0.4f) return false;
++
++        next.y = floor;
++        Vector3 bottom = next + Vector3.up * (clearance + 0.18f);
++        if (Physics.CheckCapsule(bottom, bottom + Vector3.up * 1.6f, clearance,
++                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
++        transform.position = next;
++        return true;
++    }
++
++    private void Advance(Vector3 direction)
++    {
++        float remaining = direction.magnitude - stopDistance;
++        if (remaining <= 0.01f) approaching = false;
++        float step = Mathf.Min(remaining, Mathf.Min(walkSpeed * Time.deltaTime, 0.1f));
++        bool moving = approaching && step > 0f && TryStep(ApproachDirection(direction), step);
++        if (!moving) approaching = false;
++        if (moving) talking = false;
++        if (walking == moving) return;
++        walking = moving;
++        talking = !walking && voice.isPlaying;
++        string pose = walking ? Walk : talking ? Talk : Idle;
++        model.CrossFadeInFixedTime(pose, 0.25f, 0, 0f);
++    }
++
+     private void OnHit(bool bonus)
+     {
+         // Coalesce rapid hits while a line is playing, prioritizing the bonus.
+@@ -62,6 +157,7 @@ public sealed class JourneyMooseGuide : MonoBehaviour
+ 
+     private void Celebrate()
+     {
++        walking = false;
+         celebrating = true;
+         model.CrossFadeInFixedTime(Success, 0.15f, 0, 0f);
+     }
+@@ -80,7 +176,7 @@ public sealed class JourneyMooseGuide : MonoBehaviour
+ 
+         Vector3 direction = player.position - transform.position;
+         if (!awakeMoose && !waking && !celebrating && !voice.isPlaying &&
+-            direction.sqrMagnitude < wakeDistance * wakeDistance)
++            (approaching || direction.sqrMagnitude < wakeDistance * wakeDistance))
+         {
+             waking = true;
+             talking = false;
+@@ -96,7 +192,9 @@ public sealed class JourneyMooseGuide : MonoBehaviour
+                 : facing;
+         }
+ 
+-        if (model.speed <= 0f || model.IsInTransition(0)) return;
++        if (model.speed <= 0f) return;
++        if (awakeMoose && approaching && !celebrating) Advance(direction);
++        if (model.IsInTransition(0)) return;
+         AnimatorStateInfo state = model.GetCurrentAnimatorStateInfo(0);
+         if (waking)
+         {
+@@ -141,7 +239,8 @@ public sealed class JourneyMooseGuide : MonoBehaviour
+         if (!clip) return;
+         voice.clip = clip;
+         voice.Play();
+-        if (celebrating || talking) return;
++        if (celebrating || talking || walking) return;
++        walking = false;
+         talking = true;
+         model.CrossFadeInFixedTime(Talk, 0.18f, 0, 0f);
+     }
+diff --git a/Assets/Game/Scripts/StoneThrowing/JourneyStoneThrowController.cs b/Assets/Game/Scripts/StoneThrowing/JourneyStoneThrowController.cs
+index e7fba14..f04c2b0 100644
+--- a/Assets/Game/Scripts/StoneThrowing/JourneyStoneThrowController.cs
++++ b/Assets/Game/Scripts/StoneThrowing/JourneyStoneThrowController.cs
+@@ -47,11 +47,11 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+     [InspectorName("Full Charge Seconds")]
+     [SerializeField, Min(0.1f)] private float fullChargeSeconds = 7f;
+ 
+-    [Tooltip("Launch speed limit with a quick drag and release. Low charge can fall short of distant targets.")]
++    [Tooltip("Preferred quick-release speed. The arc always reaches an unobstructed aim point.")]
+     [InspectorName("Minimum Throw Speed")]
+     [SerializeField, Min(0.1f)] private float minimumThrowSpeed = 10f;
+ 
+-    [Tooltip("Launch speed limit at full charge. Nearby targets use a slower arc. Does not change animation speed.")]
++    [Tooltip("Preferred full-charge speed. Higher charge shortens flight time.")]
+     [InspectorName("Maximum Throw Speed")]
+     [FormerlySerializedAs("maximumThrowSpeed")]
+     [SerializeField, Min(0.1f)] private float throwSpeed = 40f;
+@@ -71,7 +71,6 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+     [Tooltip("Include solid scenery and stones; the closest hit must be a stone.")]
+     [SerializeField] private LayerMask pickupRayLayers = ~0;
+     [SerializeField, Range(12, 80)] private int previewSegments = 40;
+-    [SerializeField, Min(0.02f)] private float previewStep = 0.08f;
+     [Header("PICKUP - actual playback duration, not a start delay")]
+     [SerializeField, Min(0.2f)] private float pickupDurationSeconds = 2f;
+     [Tooltip("Fraction of the pickup animation where the hand touches the stone. 0.35 means 0.7 seconds in a two-second animation.")]
+@@ -119,7 +118,9 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+     private JourneyThrowableStone[] stones;
+     private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
+     private bool releasing, wasActive, initialized;
+-    private Vector3 releaseAimPoint;
++    private Vector3 releaseAimPoint, releaseNormal;
++    private Vector3 displayedPoint, displayedNormal;
++    private bool hasDisplayedAim;
+     private int dragPointerId = int.MinValue;
+     private Vector2 dragStart, dragPosition;
+     private Vector2 dragScreenSize;
+@@ -197,14 +198,18 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+         Cursor.lockState = CursorLockMode.None;
+         Cursor.visible = false;
+         ReadPointers();
+-        if (held != null && draggingThrow && !pickingUp && !releasing) DrawPreview();
+-        else if (trajectory != null) trajectory.enabled = false;
++        if (!draggingThrow && trajectory != null) trajectory.enabled = false;
+         UpdateUI();
+     }
+ 
+     private void LateUpdate()
+     {
+         if (CanContinueFlight) Cursor.visible = false;
++        if (!CanContinueFlight || !held || !draggingThrow || pickingUp || releasing) return;
++        displayedPoint = AimPointAt(AimScreenPosition(dragPosition), out displayedNormal);
++        float threshold = minimumDragDistance * Mathf.Min(Screen.width, Screen.height);
++        hasDisplayedAim = (dragPosition - dragStart).sqrMagnitude >= threshold * threshold;
++        DrawPreview();
+     }
+ 
+     private void ReadPointers()
+@@ -263,6 +268,7 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+         if (held == null) { TryPickUp(id, position); return; }
+         if (throwButton == null || !throwButton.isActiveAndEnabled || !throwButton.IsInteractable() ||
+             SelectableAt(position) != throwButton) return;
++        hasDisplayedAim = false;
+         draggingThrow = true;
+         chargeStartedAt = Time.time;
+         dragPointerId = id;
+@@ -344,19 +350,22 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+         blockThroughFrame = Time.frameCount + 1;
+     }
+ 
+-    private Vector3 AimPointAt(Vector2 screenPosition)
++    private Vector3 AimPointAt(Vector2 screenPosition, out Vector3 normal)
+     {
+         Ray ray = gameplayCamera.ScreenPointToRay(screenPosition);
+         // Ignore the player's own body and pickup stones, even with an All Layers mask.
++        normal = Vector3.zero;
+         float closest = aimRayDistance;
+         Vector3 point = ray.GetPoint(closest);
+         foreach (RaycastHit hit in Physics.RaycastAll(ray, aimRayDistance,
+-                     flightCollisionLayers, QueryTriggerInteraction.Ignore))
++                     flightCollisionLayers, QueryTriggerInteraction.Collide))
+         {
++            if (hit.collider.isTrigger && (!target || !target.IsBonusCollider(hit.collider))) continue;
+             if (hit.transform.IsChildOf(player) ||
+                 hit.collider.GetComponentInParent<JourneyThrowableStone>() != null || hit.distance >= closest) continue;
+             closest = hit.distance;
+             point = hit.point;
++            normal = hit.normal;
+         }
+         return point;
+     }
+@@ -386,22 +395,20 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+         aimReticle.SetAsLastSibling();
+     }
+ 
+-    private Vector3 VelocityTo(Vector3 aimPoint, float speedLimit, out float flightTime)
++    private Vector3 VelocityTo(Vector3 point, Vector3 normal, float preferredSpeed, out float flightTime)
+     {
+-        Vector3 displacement = aimPoint - throwOrigin.position;
++        Vector3 displacement = point - held.ContactOffset(normal) - throwOrigin.position;
++        float distance = displacement.magnitude;
++        float duration = Mathf.Max(0.1f, minimumFlightSeconds) + distance * Mathf.Max(0f, flightSecondsPerUnit);
++        // Change the travel time with charge, never truncate the solved velocity.
+         float gravity = Physics.gravity.magnitude;
+-        flightTime = Mathf.Max(0.1f, minimumFlightSeconds) +
+-            displacement.magnitude * Mathf.Max(0f, flightSecondsPerUnit);
+-        if (gravity > 0.0001f)
+-        {
+-            // The arc rises g*T*T/8 above the straight launch-to-target chord at halfway.
+-            float arcTime = Mathf.Sqrt(8f * Mathf.Max(0f, minimumArcHeight) / gravity);
+-            flightTime = Mathf.Max(flightTime, arcTime);
+-        }
+-        Vector3 velocity = (displacement - 0.5f * Physics.gravity * flightTime * flightTime) / flightTime;
+-        // Charge sets the available energy. Insufficient charge falls short instead
+-        // of silently supplying extra power or moving the stone along a scripted path.
+-        return Vector3.ClampMagnitude(velocity, Mathf.Max(0.1f, speedLimit));
++        float arcTime = gravity > 0.0001f ? Mathf.Sqrt(8f * minimumArcHeight / gravity) : 0f;
++        float preferredTime = distance / Mathf.Max(0.1f, preferredSpeed);
++        float seconds = Mathf.Max(arcTime, Mathf.Max(minimumFlightSeconds, Mathf.Lerp(duration, preferredTime, 0.5f)));
++        float dt = Time.fixedDeltaTime;
++        flightTime = Mathf.Max(1, Mathf.CeilToInt(seconds / dt)) * dt;
++        // PhysX integrates gravity before position at each fixed step.
++        return displacement / flightTime - Physics.gravity * (0.5f * (flightTime + dt));
+     }
+ 
+     private void DrawPreview()
+@@ -411,13 +418,13 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+         int count = Mathf.Clamp(previewSegments, 12, 80);
+         trajectory.positionCount = count + 1;
+         Vector3 origin = throwOrigin.position, previous = origin;
+-        Vector3 velocity = VelocityTo(AimPointAt(AimScreenPosition(dragPosition)), ChargedThrowSpeed, out float flightTime);
+-        float step = Mathf.Max(Mathf.Max(0.02f, previewStep), flightTime / count);
++        Vector3 velocity = VelocityTo(displayedPoint, displayedNormal, ChargedThrowSpeed, out float flightTime);
++        float step = flightTime / count;
+         trajectory.SetPosition(0, origin);
+         for (int i = 1; i <= count; i++)
+         {
+             float time = i * step;
+-            Vector3 point = origin + velocity * time + Physics.gravity * (0.5f * time * time);
++            Vector3 point = origin + velocity * time + Physics.gravity * (0.5f * time * (time + Time.fixedDeltaTime));
+             Vector3 delta = point - previous;
+             if (Physics.SphereCast(previous, held.Radius, delta.normalized, out RaycastHit hit,
+                 delta.magnitude, flightCollisionLayers, QueryTriggerInteraction.Ignore))
+@@ -434,7 +441,13 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+     private void ThrowHeldStone(Vector2 screenPosition, float speed)
+     {
+         if (!CanContinueFlight || held == null || pickingUp || releasing) return;
+-        releaseAimPoint = AimPointAt(AimScreenPosition(screenPosition));
++        // The finger-up sample may move after the last visible reticle frame.
++        if (hasDisplayedAim)
++        {
++            releaseAimPoint = displayedPoint;
++            releaseNormal = displayedNormal;
++        }
++        else releaseAimPoint = AimPointAt(AimScreenPosition(screenPosition), out releaseNormal);
+         releaseSpeed = speed;
+         releasing = true;
+         if (trajectory != null) trajectory.enabled = false;
+@@ -448,7 +461,8 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
+         yield return new WaitForSeconds(Mathf.Max(0f, releaseDelay));
+         if (held != null && CanContinueFlight)
+         {
+-            held.Launch(throwOrigin.position, VelocityTo(releaseAimPoint, releaseSpeed, out _), flightCollisionLayers, this);
++            held.Launch(throwOrigin.position, VelocityTo(releaseAimPoint, releaseNormal, releaseSpeed, out _), flightCollisionLayers, this);
++            if (target && held.WasLaunchedBy(this)) target.NotifyStoneLaunched();
+             held = null;
+             PlaySound(throwSound);
+         }
+diff --git a/Assets/Game/Scripts/StoneThrowing/JourneyStoneTower.cs b/Assets/Game/Scripts/StoneThrowing/JourneyStoneTower.cs
+index b75fd94..afa3887 100644
+--- a/Assets/Game/Scripts/StoneThrowing/JourneyStoneTower.cs
++++ b/Assets/Game/Scripts/StoneThrowing/JourneyStoneTower.cs
+@@ -16,7 +16,9 @@ public sealed class JourneyStoneTower : MonoBehaviour
+     [SerializeField, Min(0.1f)] private float distancePerBonus = 5f;
+     [SerializeField, Min(0)] private int bonusPointsPerStep = 5;
+     [SerializeField, Min(0)] private int maximumDistanceBonus = 100;
++    public event System.Action StoneLaunched;
+     public event System.Action<bool> HitAccepted;
++    public void NotifyStoneLaunched() => StoneLaunched?.Invoke();
+     public int SuccessfulHits { get; private set; }
+     public float LastHitDistance { get; private set; }
+     public int LastAwardedPoints { get; private set; }
+diff --git a/Assets/Game/Scripts/StoneThrowing/JourneyThrowableStone.cs b/Assets/Game/Scripts/StoneThrowing/JourneyThrowableStone.cs
+index 13a677a..6ccbc8b 100644
+--- a/Assets/Game/Scripts/StoneThrowing/JourneyThrowableStone.cs
++++ b/Assets/Game/Scripts/StoneThrowing/JourneyThrowableStone.cs
+@@ -114,6 +114,15 @@ public sealed class JourneyThrowableStone : MonoBehaviour
+         transform.localRotation = Quaternion.identity;
+     }
+ 
++    // Find the supporting point of this particular convex stone against the
++    // aimed surface. Query the held pose explicitly while its collider is off.
++    public Vector3 ContactOffset(Vector3 normal)
++    {
++        if (normal == Vector3.zero) return Vector3.zero;
++        Vector3 probe = -normal * Mathf.Max(10f, cachedRadius * 100f);
++        return Physics.ClosestPoint(probe, hitCollider, Vector3.zero, transform.rotation);
++    }
++
+     public void Launch(Vector3 position, Vector3 velocity, LayerMask collisionLayers,
+         JourneyStoneThrowController controller)
+     {
+@@ -133,7 +142,9 @@ public sealed class JourneyThrowableStone : MonoBehaviour
+         body.interpolation = RigidbodyInterpolation.Interpolate;
+         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+         body.linearVelocity = velocity;
+-        body.angularVelocity = Random.onUnitSphere * 4f;
++        // Keep the solved contact face until physics takes over on impact.
++        body.rotation = transform.rotation;
++        body.angularVelocity = Vector3.zero;
+         body.WakeUp();
+         previousPhysicsCenter = PhysicsCenter;
+         // Collision filtering is configured in Project Settings > Physics.

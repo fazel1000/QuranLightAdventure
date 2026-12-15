@@ -12,6 +12,21 @@ public static class JourneyStoneMusicSetup
     private static T[] All<T>(Scene scene) where T : Component => scene.GetRootGameObjects()
         .SelectMany(root => root.GetComponentsInChildren<T>(true)).ToArray();
 
+    private static SphereCollider FindBonusSphere(Scene scene, JourneyStoneTower tower)
+    {
+        if (!tower) return null;
+        if (tower.name.Equals("Sheytan", StringComparison.OrdinalIgnoreCase))
+        {
+            var demon = All<SphereCollider>(scene).FirstOrDefault(sphere =>
+                sphere.name == "Four Face Demon" && sphere.transform.parent &&
+                sphere.transform.parent.name == "Walls And Rock");
+            if (demon) return demon;
+        }
+        if (tower.BonusHitSphere) return tower.BonusHitSphere;
+        return tower.GetComponentsInChildren<SphereCollider>(true)
+            .FirstOrDefault(candidate => candidate.GetComponentInParent<JourneyStoneTower>() == tower);
+    }
+
     [MenuItem("Quran Kids/Setup Stone Bonus and Music Zones")]
     private static void Setup()
     {
@@ -23,14 +38,12 @@ public static class JourneyStoneMusicSetup
         var player = All<Character>(scene).FirstOrDefault(character => character.IsPlayer);
         var tower = All<JourneyStoneTower>(scene).FirstOrDefault(target => target.name.Equals("Sheytan", StringComparison.OrdinalIgnoreCase));
         if (tower == null) tower = All<JourneyStoneTower>(scene).FirstOrDefault();
-        var sphere = tower != null ? tower.GetComponent<SphereCollider>() : null;
-        if (sphere == null && tower != null)
-            sphere = tower.GetComponentsInChildren<SphereCollider>(true).FirstOrDefault(candidate => candidate.GetComponentInParent<JourneyStoneTower>() == tower);
+        var sphere = FindBonusSphere(scene, tower);
         var sign = All<Transform>(scene).FirstOrDefault(candidate => candidate.name.Trim() == "Sign 1 Side" &&
             candidate.GetComponentsInChildren<AudioSource>(true).Any(source => source.name.Trim() == "Minab"));
         if (tower == null || sphere == null || music == null || player == null || sign == null || pilots.Length == 0)
         {
-            Debug.LogError("Setup needs JourneyStoneTower with a SphereCollider, JourneyShuffleMusic, JourneyDronePilot, Player, and Sign 1 Side with its Minab AudioSource in the active scene.");
+            Debug.LogError("Setup needs JourneyStoneTower with a bonus sphere, JourneyShuffleMusic, JourneyDronePilot, Player, and Sign 1 Side with its Minab AudioSource in the active scene.");
             return;
         }
         Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
@@ -40,7 +53,9 @@ public static class JourneyStoneMusicSetup
         targetData.FindProperty("bonusHitSphere").objectReferenceValue = sphere;
         targetData.FindProperty("bonusHitMultiplier").intValue = 3;
         targetData.ApplyModifiedProperties();
-        Undo.RecordObject(sphere, "Use the bonus sphere as a trigger"); sphere.enabled = true; sphere.isTrigger = true;
+        Undo.RecordObject(sphere, "Enable the bonus sphere");
+        sphere.enabled = true;
+        if (sphere.transform.IsChildOf(tower.transform)) sphere.isTrigger = true;
         foreach (var pilot in pilots)
         {
             Undo.RecordObject(pilot, "Pause gameplay music while following the drone");
@@ -60,7 +75,7 @@ public static class JourneyStoneMusicSetup
         JourneyWorldSetupUtility.Dirty(tower); JourneyWorldSetupUtility.Dirty(sphere); JourneyWorldSetupUtility.Dirty(zone);
         EditorSceneManager.MarkSceneDirty(scene); Undo.CollapseUndoOperations(group);
         Selection.activeGameObject = sign.gameObject;
-        Debug.Log("Stone/music setup COMPLETE: statue sphere is a trigger with x3 total hit reward; drone-camera music pauses and resumes; Sign 1 Side fades music from 30m to silence at 10m. Save the scene, then run Validate Stone Bonus and Music Zones.", zone);
+        Debug.Log("Stone/music setup COMPLETE: bonus sphere connected with x3 total hit reward; drone-camera music pauses and resumes; Sign 1 Side fades music from 30m to silence at 10m. Save the scene, then run Validate Stone Bonus and Music Zones.", zone);
     }
 
     [MenuItem("Quran Kids/Validate Stone Bonus and Music Zones")]
@@ -71,9 +86,9 @@ public static class JourneyStoneMusicSetup
         if (towers.Length == 0) { Debug.LogError("JourneyStoneTower is missing from the active scene."); errors++; }
         foreach (var tower in towers)
         {
-            if (tower.BonusHitSphere == null || !tower.BonusHitSphere.enabled || !tower.BonusHitSphere.isTrigger ||
-                tower.BonusHitSphere.GetComponentInParent<JourneyStoneTower>() != tower)
-            { Debug.LogError("Statue needs its own enabled bonus SphereCollider with Is Trigger on. Run Setup Stone Bonus and Music Zones.", tower); errors++; }
+            if (tower.BonusHitSphere == null || !tower.BonusHitSphere.enabled ||
+                tower.BonusHitSphere != FindBonusSphere(scene, tower))
+            { Debug.LogError("Check the assigned bonus SphereCollider and enable it. Run Setup Stone Bonus and Music Zones.", tower); errors++; }
             if (!tower.GetComponentsInChildren<Collider>(true).Any(collider => collider.enabled && !collider.isTrigger))
             { Debug.LogError("Keep the statue's non-trigger solid collider so stones can bounce naturally.", tower); errors++; }
         }

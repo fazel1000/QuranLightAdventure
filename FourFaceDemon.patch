@@ -1,0 +1,142 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyStoneMusicSetup.cs b/Assets/Game/Scripts/Editor/JourneyStoneMusicSetup.cs
+index 66dd3a6..7820894 100644
+--- a/Assets/Game/Scripts/Editor/JourneyStoneMusicSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyStoneMusicSetup.cs
+@@ -12,6 +12,21 @@ public static class JourneyStoneMusicSetup
+     private static T[] All<T>(Scene scene) where T : Component => scene.GetRootGameObjects()
+         .SelectMany(root => root.GetComponentsInChildren<T>(true)).ToArray();
+ 
++    private static SphereCollider FindBonusSphere(Scene scene, JourneyStoneTower tower)
++    {
++        if (!tower) return null;
++        if (tower.name.Equals("Sheytan", StringComparison.OrdinalIgnoreCase))
++        {
++            var demon = All<SphereCollider>(scene).FirstOrDefault(sphere =>
++                sphere.name == "Four Face Demon" && sphere.transform.parent &&
++                sphere.transform.parent.name == "Walls And Rock");
++            if (demon) return demon;
++        }
++        if (tower.BonusHitSphere) return tower.BonusHitSphere;
++        return tower.GetComponentsInChildren<SphereCollider>(true)
++            .FirstOrDefault(candidate => candidate.GetComponentInParent<JourneyStoneTower>() == tower);
++    }
++
+     [MenuItem("Quran Kids/Setup Stone Bonus and Music Zones")]
+     private static void Setup()
+     {
+@@ -23,14 +38,12 @@ public static class JourneyStoneMusicSetup
+         var player = All<Character>(scene).FirstOrDefault(character => character.IsPlayer);
+         var tower = All<JourneyStoneTower>(scene).FirstOrDefault(target => target.name.Equals("Sheytan", StringComparison.OrdinalIgnoreCase));
+         if (tower == null) tower = All<JourneyStoneTower>(scene).FirstOrDefault();
+-        var sphere = tower != null ? tower.GetComponent<SphereCollider>() : null;
+-        if (sphere == null && tower != null)
+-            sphere = tower.GetComponentsInChildren<SphereCollider>(true).FirstOrDefault(candidate => candidate.GetComponentInParent<JourneyStoneTower>() == tower);
++        var sphere = FindBonusSphere(scene, tower);
+         var sign = All<Transform>(scene).FirstOrDefault(candidate => candidate.name.Trim() == "Sign 1 Side" &&
+             candidate.GetComponentsInChildren<AudioSource>(true).Any(source => source.name.Trim() == "Minab"));
+         if (tower == null || sphere == null || music == null || player == null || sign == null || pilots.Length == 0)
+         {
+-            Debug.LogError("Setup needs JourneyStoneTower with a SphereCollider, JourneyShuffleMusic, JourneyDronePilot, Player, and Sign 1 Side with its Minab AudioSource in the active scene.");
++            Debug.LogError("Setup needs JourneyStoneTower with a bonus sphere, JourneyShuffleMusic, JourneyDronePilot, Player, and Sign 1 Side with its Minab AudioSource in the active scene.");
+             return;
+         }
+         Undo.IncrementCurrentGroup(); int group = Undo.GetCurrentGroup();
+@@ -40,7 +53,9 @@ public static class JourneyStoneMusicSetup
+         targetData.FindProperty("bonusHitSphere").objectReferenceValue = sphere;
+         targetData.FindProperty("bonusHitMultiplier").intValue = 3;
+         targetData.ApplyModifiedProperties();
+-        Undo.RecordObject(sphere, "Use the bonus sphere as a trigger"); sphere.enabled = true; sphere.isTrigger = true;
++        Undo.RecordObject(sphere, "Enable the bonus sphere");
++        sphere.enabled = true;
++        if (sphere.transform.IsChildOf(tower.transform)) sphere.isTrigger = true;
+         foreach (var pilot in pilots)
+         {
+             Undo.RecordObject(pilot, "Pause gameplay music while following the drone");
+@@ -60,7 +75,7 @@ public static class JourneyStoneMusicSetup
+         JourneyWorldSetupUtility.Dirty(tower); JourneyWorldSetupUtility.Dirty(sphere); JourneyWorldSetupUtility.Dirty(zone);
+         EditorSceneManager.MarkSceneDirty(scene); Undo.CollapseUndoOperations(group);
+         Selection.activeGameObject = sign.gameObject;
+-        Debug.Log("Stone/music setup COMPLETE: statue sphere is a trigger with x3 total hit reward; drone-camera music pauses and resumes; Sign 1 Side fades music from 30m to silence at 10m. Save the scene, then run Validate Stone Bonus and Music Zones.", zone);
++        Debug.Log("Stone/music setup COMPLETE: bonus sphere connected with x3 total hit reward; drone-camera music pauses and resumes; Sign 1 Side fades music from 30m to silence at 10m. Save the scene, then run Validate Stone Bonus and Music Zones.", zone);
+     }
+ 
+     [MenuItem("Quran Kids/Validate Stone Bonus and Music Zones")]
+@@ -71,9 +86,9 @@ public static class JourneyStoneMusicSetup
+         if (towers.Length == 0) { Debug.LogError("JourneyStoneTower is missing from the active scene."); errors++; }
+         foreach (var tower in towers)
+         {
+-            if (tower.BonusHitSphere == null || !tower.BonusHitSphere.enabled || !tower.BonusHitSphere.isTrigger ||
+-                tower.BonusHitSphere.GetComponentInParent<JourneyStoneTower>() != tower)
+-            { Debug.LogError("Statue needs its own enabled bonus SphereCollider with Is Trigger on. Run Setup Stone Bonus and Music Zones.", tower); errors++; }
++            if (tower.BonusHitSphere == null || !tower.BonusHitSphere.enabled ||
++                tower.BonusHitSphere != FindBonusSphere(scene, tower))
++            { Debug.LogError("Check the assigned bonus SphereCollider and enable it. Run Setup Stone Bonus and Music Zones.", tower); errors++; }
+             if (!tower.GetComponentsInChildren<Collider>(true).Any(collider => collider.enabled && !collider.isTrigger))
+             { Debug.LogError("Keep the statue's non-trigger solid collider so stones can bounce naturally.", tower); errors++; }
+         }
+diff --git a/Assets/Game/Scripts/StoneThrowing/JourneyThrowableStone.cs b/Assets/Game/Scripts/StoneThrowing/JourneyThrowableStone.cs
+index 5773e5f..13a677a 100644
+--- a/Assets/Game/Scripts/StoneThrowing/JourneyThrowableStone.cs
++++ b/Assets/Game/Scripts/StoneThrowing/JourneyThrowableStone.cs
+@@ -172,8 +172,10 @@ public sealed class JourneyThrowableStone : MonoBehaviour
+     private void TryScoreHit(Collider other, Vector3 hit)
+     {
+         if (!thrown || spent || held || owner == null || !owner.CanContinueFlight) return;
+-        JourneyStoneTower tower = other != null ? other.GetComponentInParent<JourneyStoneTower>() : null;
+-        if (tower == null || tower != owner.Target) return;
++        JourneyStoneTower tower = owner.Target;
++        if (tower == null || other == null) return;
++        // The assigned bonus sphere may be a sibling of the statue.
++        if (!tower.IsBonusCollider(other) && other.GetComponentInParent<JourneyStoneTower>() != tower) return;
+         // Give the bonus priority when trigger and solid contact callbacks
+         // arrive in the opposite order during the same simulation step.
+         if (!tower.IsBonusCollider(other) && !tower.ContainsBonusPoint(hit) &&
+diff --git a/Assets/Scenes/First Grade of Elementary School.unity b/Assets/Scenes/First Grade of Elementary School.unity
+index 0c1fed8..e1177e0 100644
+--- a/Assets/Scenes/First Grade of Elementary School.unity	
++++ b/Assets/Scenes/First Grade of Elementary School.unity	
+@@ -459280,7 +459280,6 @@ GameObject:
+   - component: {fileID: 1711813855052882130}
+   - component: {fileID: 3469287838042035226}
+   - component: {fileID: 3469287838042035225}
+-  - component: {fileID: 3469287838042035227}
+   m_Layer: 0
+   m_Name: Sheytan
+   m_TagString: Untagged
+@@ -464123,7 +464122,7 @@ MonoBehaviour:
+   aimPoint: {fileID: 0}
+   pointsPerHit: 5
+   scoreReceiver: {fileID: 289486552}
+-  bonusHitSphere: {fileID: 3469287838042035227}
++  bonusHitSphere: {fileID: 3469287837334560128}
+   bonusHitMultiplier: 3
+   distancePerBonus: 5
+   bonusPointsPerStep: 5
+@@ -464157,27 +464156,6 @@ MeshCollider:
+   m_Convex: 0
+   m_CookingOptions: 30
+   m_Mesh: {fileID: 3833951984404888989, guid: fbc924c1cced0554192071e9c5b8ff80, type: 3}
+---- !u!135 &3469287838042035227
+-SphereCollider:
+-  m_ObjectHideFlags: 0
+-  m_CorrespondingSourceObject: {fileID: 0}
+-  m_PrefabInstance: {fileID: 0}
+-  m_PrefabAsset: {fileID: 0}
+-  m_GameObject: {fileID: 919132147588743431}
+-  m_Material: {fileID: 0}
+-  m_IncludeLayers:
+-    serializedVersion: 2
+-    m_Bits: 0
+-  m_ExcludeLayers:
+-    serializedVersion: 2
+-    m_Bits: 0
+-  m_LayerOverridePriority: 0
+-  m_IsTrigger: 1
+-  m_ProvidesContacts: 0
+-  m_Enabled: 0
+-  serializedVersion: 3
+-  m_Radius: 0.55
+-  m_Center: {x: 0.010000013, y: 5.69, z: 0.00000044668587}
+ --- !u!33 &3469287838138271606
+ MeshFilter:
+   m_ObjectHideFlags: 0

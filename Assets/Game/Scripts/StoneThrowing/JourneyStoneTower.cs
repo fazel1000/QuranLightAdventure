@@ -16,7 +16,9 @@ public sealed class JourneyStoneTower : MonoBehaviour
     [SerializeField, Min(0.1f)] private float distancePerBonus = 5f;
     [SerializeField, Min(0)] private int bonusPointsPerStep = 5;
     [SerializeField, Min(0)] private int maximumDistanceBonus = 100;
+    public event System.Action StoneLaunched;
     public event System.Action<bool> HitAccepted;
+    public void NotifyStoneLaunched() => StoneLaunched?.Invoke();
     public int SuccessfulHits { get; private set; }
     public float LastHitDistance { get; private set; }
     public int LastAwardedPoints { get; private set; }

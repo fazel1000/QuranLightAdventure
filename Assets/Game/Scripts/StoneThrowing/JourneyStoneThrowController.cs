@@ -449,6 +449,7 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
         if (held != null && CanContinueFlight)
         {
             held.Launch(throwOrigin.position, VelocityTo(releaseAimPoint, releaseSpeed, out _), flightCollisionLayers, this);
+            if (target && held.WasLaunchedBy(this)) target.NotifyStoneLaunched();
             held = null;
             PlaySound(throwSound);
         }

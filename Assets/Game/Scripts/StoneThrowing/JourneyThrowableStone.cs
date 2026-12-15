@@ -172,8 +172,10 @@ public sealed class JourneyThrowableStone : MonoBehaviour
     private void TryScoreHit(Collider other, Vector3 hit)
     {
         if (!thrown || spent || held || owner == null || !owner.CanContinueFlight) return;
-        JourneyStoneTower tower = other != null ? other.GetComponentInParent<JourneyStoneTower>() : null;
-        if (tower == null || tower != owner.Target) return;
+        JourneyStoneTower tower = owner.Target;
+        if (tower == null || other == null) return;
+        // The assigned bonus sphere may be a sibling of the statue.
+        if (!tower.IsBonusCollider(other) && other.GetComponentInParent<JourneyStoneTower>() != tower) return;
         // Give the bonus priority when trigger and solid contact callbacks
         // arrive in the opposite order during the same simulation step.
         if (!tower.IsBonusCollider(other) && !tower.ContainsBonusPoint(hit) &&
