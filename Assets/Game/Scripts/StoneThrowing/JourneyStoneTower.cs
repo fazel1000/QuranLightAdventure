@@ -16,6 +16,7 @@ public sealed class JourneyStoneTower : MonoBehaviour
     [SerializeField, Min(0.1f)] private float distancePerBonus = 5f;
     [SerializeField, Min(0)] private int bonusPointsPerStep = 5;
     [SerializeField, Min(0)] private int maximumDistanceBonus = 100;
+    public event System.Action<bool> HitAccepted;
     public int SuccessfulHits { get; private set; }
     public float LastHitDistance { get; private set; }
     public int LastAwardedPoints { get; private set; }
@@ -85,7 +86,8 @@ public sealed class JourneyStoneTower : MonoBehaviour
         LastHitDistance = horizontal.magnitude;
         double steps = System.Math.Floor(LastHitDistance / Mathf.Max(0.1f, distancePerBonus));
         double bonus = System.Math.Min(Mathf.Max(0, maximumDistanceBonus), steps * Mathf.Max(0, bonusPointsPerStep));
-        LastHitMultiplier = IsBonusCollider(struckCollider) || ContainsBonusPoint(hit) ? Mathf.Max(1, bonusHitMultiplier) : 1;
+        bool bonusHit = IsBonusCollider(struckCollider) || ContainsBonusPoint(hit);
+        LastHitMultiplier = bonusHit ? Mathf.Max(1, bonusHitMultiplier) : 1;
         LastAwardedPoints = (int)System.Math.Min(int.MaxValue, ((double)Mathf.Max(0, pointsPerHit) + bonus) * LastHitMultiplier);
         if (scoreReceiver != null) scoreReceiver.AddVoicePoints(LastAwardedPoints);
         else Debug.LogWarning("JourneyStoneTower: assign Score Receiver to display points in the existing score UI.", this);
@@ -95,6 +97,7 @@ public sealed class JourneyStoneTower : MonoBehaviour
         if (lightHaptic) CandyCoded.HapticFeedback.HapticFeedback.LightFeedback();
 #endif
         SuccessfulHits++;
+        HitAccepted?.Invoke(bonusHit);
         onHit.Invoke(LastAwardedPoints);
         return true;
     }
