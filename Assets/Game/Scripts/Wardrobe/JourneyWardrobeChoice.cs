@@ -25,7 +25,7 @@ public sealed class JourneyWardrobeChoice : MonoBehaviour
     }
     private void Previous() { if (appearance != null) appearance.Step(category, -1); }
     private void Next() { if (appearance != null) appearance.Step(category, 1); }
-    private void Refresh()
+    public void Refresh()
     {
         int count = appearance != null ? appearance.OptionCount(category) : 0;
         if (previous != null) previous.interactable = count > 1;
@@ -33,6 +33,19 @@ public sealed class JourneyWardrobeChoice : MonoBehaviour
         string name = JourneyLocalization.Choose(FA[category], EN[category], AR[category]);
         int index = appearance != null ? appearance.GetSelection(category) : 0;
         string choice = index == 0 ? JourneyLocalization.Choose("هیچ‌کدام", "None", "بدون") : index.ToString();
+        if (appearance && appearance.isGirl)
+        {
+            bool dress = appearance.GetSelection(0) == 4;
+            if (category == 0 && dress) choice = JourneyLocalization.Choose("پیراهن", "Dress", "فستان");
+            if (dress && (category == 1 || category == 3 || category == 5))
+            {
+                if (previous) previous.interactable = false;
+                if (next) next.interactable = false;
+                choice = "—";
+            }
+            else if (category == 3 && appearance.GetSelection(5) == 1)
+                choice = JourneyLocalization.Choose("زیر روسری", "Covered", "مغطى");
+        }
         JourneyLocalizedText.Write(label, name + " : " + choice);
     }
 }

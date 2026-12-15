@@ -142,7 +142,7 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
         var colors = button.colors; colors.normalColor = selectedState ? selectedColor : normalColor;
         colors.selectedColor = colors.normalColor; button.colors = colors;
     }
-    private void RefreshCharacterEquipment()
+    public void RefreshCharacterEquipment()
     {
         ClearCharacterEquipment();
         if (inventory == null || room == null || room.preview == null) return;

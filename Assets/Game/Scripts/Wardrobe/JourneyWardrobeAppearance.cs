@@ -11,17 +11,23 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
     public static event Action Changed;
     private const string Key = "JourneyOfLight.Outfit.v1";
     [Serializable] private class Outfit { public int[] values = { 1, 1, 1, 1, 0, 0, 0, 0 }; }
-    private static Outfit outfit;
+    public bool isGirl;
+    private const string GirlKey = "JourneyOfLight.GirlOutfit.v1";
+    private static Outfit boyOutfit, girlOutfit;
+    private string SaveKey => isGirl ? GirlKey : Key;
     private readonly Dictionary<string, GameObject> parts = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() { outfit = null; Changed = null; }
-    private static Outfit Current
+    private static void ResetStatics() { boyOutfit = girlOutfit = null; Changed = null; }
+    private Outfit Current
     {
         get
         {
+            Outfit outfit = isGirl ? girlOutfit : boyOutfit;
             if (outfit != null) return outfit;
-            try { outfit = JsonUtility.FromJson<Outfit>(PlayerPrefs.GetString(Key, "")); } catch { }
+            try { outfit = JsonUtility.FromJson<Outfit>(PlayerPrefs.GetString(SaveKey, "")); } catch { }
             if (outfit == null || outfit.values == null || outfit.values.Length != 8) outfit = new Outfit();
+            if (isGirl) girlOutfit = outfit;
+            else boyOutfit = outfit;
             return outfit;
         }
     }
@@ -30,25 +36,82 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
         foreach (var t in GetComponentsInChildren<Transform>(true))
             if (t.GetComponent<Renderer>() != null) parts[t.name.Trim()] = t.gameObject;
     }
+    // Seed the preview from the installed scene character before the first swap.
+    public void ReadInitialBoyOutfit()
+    {
+        if (isGirl || !preserveAuthoredOutfitUntilChoice || PlayerPrefs.HasKey(Key)) return;
+        bool Active(string name) => parts.TryGetValue(name, out var item) && item && item.activeSelf;
+        int Selected(string prefix, int count)
+        {
+            for (int i = 1; i <= count; i++) if (Active(prefix + i)) return i;
+            return 0;
+        }
+        boyOutfit = new Outfit
+        {
+            values = new[]
+            {
+                Active("dress") ? 5 : Selected("top", 4), Selected("pants", 4),
+                Selected("shoes", 5), Selected("hair", 4),
+                Active("glasses 2") ? 2 : Active("glasses1") ? 1 : 0,
+                Active("scarf") ? 1 : 0, Active("backpack") ? 1 : 0, 0
+            }
+        };
+    }
+
     private void OnEnable() { Changed += Apply; Apply(); }
     private void OnDisable() { Changed -= Apply; }
     public int GetSelection(int slot) => slot >= 0 && slot < 8 ? Current.values[slot] : 0;
     public int OptionCount(int slot)
     {
+        if (isGirl)
+        {
+            switch (slot)
+            {
+                case 0: return 4;
+                case 1: case 2: case 3: return 3;
+                case 5: return 2;
+                default: return 0;
+            }
+        }
         switch (slot) { case 0: return 6; case 1: return 5; case 2: return 6; case 3: return 5; case 4: return 3; case 5: case 6: return 2; case 7: return 1 + hatOptions.Length; default: return 0; }
     }
     public void Step(int slot, int delta)
     {
         int count = OptionCount(slot); if (count < 2) return;
-        Current.values[slot] = ((GetSelection(slot) + delta) % count + count) % count;
+        int first = isGirl && slot != 5 ? 1 : 0;
+        Current.values[slot] = first + ((GetSelection(slot) - first + delta) % count + count) % count;
+        if (isGirl && slot == 3) Current.values[5] = 0;
         // A head covering and hair/hat occupy the same space.
         if (slot == 5 && Current.values[5] != 0) Current.values[7] = 0;
         if (slot == 7 && Current.values[7] != 0) Current.values[5] = 0;
-        PlayerPrefs.SetString(Key, JsonUtility.ToJson(Current)); PlayerPrefs.Save(); Changed?.Invoke();
+        PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(Current)); PlayerPrefs.Save(); Changed?.Invoke();
     }
     private void Set(string name, bool value) { if (parts.TryGetValue(name, out var go) && go != null) go.SetActive(value); }
+    private void ApplyGirl()
+    {
+        bool dress = GetSelection(0) == 4;
+        bool scarf = GetSelection(5) == 1;
+        Set("Body", false);
+        Set("Body_Torso", false);
+        Set("Body_Arms", false);
+        Set("Body_Leg", false);
+        Set("Body_Hands", true);
+        Set("Body_Head", true);
+        Set("Body_Feet", true);
+        Set("Dress", dress);
+        Set("Scarf", !dress && scarf);
+        for (int i = 1; i <= 3; i++)
+        {
+            Set("Top" + i, GetSelection(0) == i);
+            Set("Pants" + i, !dress && GetSelection(1) == i);
+            Set("Hair" + i, !dress && !scarf && GetSelection(3) == i);
+            Set(i == 1 ? "Shose_1" : "Shose" + i, GetSelection(2) == i);
+        }
+    }
+
     private void Apply()
     {
+        if (isGirl) { ApplyGirl(); return; }
         if (preserveAuthoredOutfitUntilChoice && !PlayerPrefs.HasKey(Key)) return;
         int top = Mathf.Clamp(GetSelection(0), 0, 5), pants = Mathf.Clamp(GetSelection(1), 0, 4);
         bool dress = top == 5, scarf = GetSelection(5) != 0;

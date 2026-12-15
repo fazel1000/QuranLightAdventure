@@ -1,0 +1,486 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs b/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs
+new file mode 100644
+index 0000000..5732361
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs
+@@ -0,0 +1,184 @@
++using System;
++using System.IO;
++using System.Linq;
++using TMPro;
++using UnityEditor;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++using Object = UnityEngine.Object;
++
++public static class JourneyGirlWardrobeSetup
++{
++    private const string Kit = "Assets/3d Objects/Modular Girl Avatar Kit";
++    private const string Output = "Assets/Game/Characters/JourneyGirl";
++    private const string PrefabPath = Output + "/JourneyGirl.prefab";
++
++    [MenuItem("Tools/Journey of Light/Set Up Girl Wardrobe")]
++    private static void Setup()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        var scene = SceneManager.GetActiveScene();
++        var room = Object.FindObjectsByType<JourneyWardrobeRoom>(FindObjectsInactive.Include, FindObjectsSortMode.None)
++            .FirstOrDefault(candidate => candidate.gameObject.scene == scene);
++        var source = AssetDatabase.LoadAssetAtPath<GameObject>(Kit + "/Modular girl_Rig.fbx");
++        if (!room || !room.preview || !room.gameplayModelPrefab || !room.wardrobePanel || !source)
++            throw new InvalidOperationException("Open First Grade of Elementary School and check the wardrobe and girl FBX.");
++        var boy = room.gameplayModelPrefab.GetComponent<Animator>();
++        if (!boy || !boy.avatar || !boy.avatar.isHuman || !boy.avatar.isValid)
++            throw new InvalidOperationException("The wardrobe boy needs a valid Humanoid avatar.");
++        if (!AssetDatabase.IsValidFolder(Output)) AssetDatabase.CreateFolder("Assets/Game/Characters", "JourneyGirl");
++
++        var prefab = BuildGirl(source, boy.avatar);
++        var selector = room.GetComponent<JourneyGirlWardrobe>() ?? Undo.AddComponent<JourneyGirlWardrobe>(room.gameObject);
++        Undo.RecordObject(selector, "Connect wardrobe character switch");
++        selector.girlPrefab = prefab;
++        var panel = room.wardrobePanel.transform;
++        var existing = panel.Find("Switch Character");
++        if (!existing)
++        {
++            var font = panel.Find("Clothes Tab").GetComponentInChildren<TMP_Text>(true).font;
++            var button = JourneyProgressSetup.MakeButton("Switch Character", panel, Vector2.zero,
++                new Vector2(220, 64), "انتخاب دختر", font);
++            var rect = (RectTransform)button.transform;
++            rect.anchorMin = new Vector2(0.79f, 0.875f);
++            rect.anchorMax = new Vector2(0.98f, 0.975f);
++            rect.offsetMin = rect.offsetMax = Vector2.zero;
++            var label = button.GetComponentInChildren<TMP_Text>(true);
++            label.rectTransform.anchorMin = new Vector2(0.04f, 0.06f);
++            label.rectTransform.anchorMax = new Vector2(0.96f, 0.94f);
++            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
++            label.enableAutoSizing = true;
++            label.fontSizeMin = 14;
++            label.fontSizeMax = 32;
++            existing = rect;
++        }
++        selector.switchButton = existing.GetComponent<Button>();
++        selector.switchLabel = existing.GetComponentInChildren<TMP_Text>(true);
++        EditorUtility.SetDirty(selector);
++        EditorSceneManager.MarkSceneDirty(scene);
++        AssetDatabase.SaveAssets();
++        Selection.activeGameObject = existing.gameObject;
++        Debug.Log("Girl wardrobe ready. Save the scene and test Switch Character in Play mode.", selector);
++    }
++
++    private static GameObject BuildGirl(GameObject source, Avatar boy)
++    {
++        var root = Object.Instantiate(source);
++        try
++        {
++            root.name = "JourneyGirl";
++            var animator = root.GetComponent<Animator>() ?? root.AddComponent<Animator>();
++            animator.runtimeAnimatorController = null;
++            animator.applyRootMotion = false;
++            animator.avatar = BuildAvatar(root, boy);
++            var shader = Shader.Find("Universal Render Pipeline/Lit");
++            if (!shader) throw new InvalidOperationException("URP Lit shader is missing.");
++            var renderers = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
++            if (renderers.Length != 25)
++                throw new InvalidOperationException("Expected 25 skinned meshes in Modular girl_Rig. Check the FBX import settings.");
++            foreach (var renderer in renderers)
++            {
++                string part = renderer.name;
++                string material = part.StartsWith("Body_") ? "Body" : part == "Tongue" ? "Teeth" : part;
++                renderer.sharedMaterial = MaterialFor(material, shader);
++                renderer.enabled = true;
++                renderer.gameObject.SetActive(part == "Body_Head" || part == "Body_Hands" ||
++                    part == "Body_Feet" || part == "Eye" || part == "Eyebrow" || part == "Teeth" ||
++                    part == "Tongue" || part == "Hair1" || part == "Top1" || part == "Pants1" || part == "Shose_1");
++            }
++            animator.Rebind();
++            foreach (var bone in new[] { HumanBodyBones.Head, HumanBodyBones.LeftHand, HumanBodyBones.RightHand,
++                         HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot })
++                if (!animator.GetBoneTransform(bone))
++                    throw new InvalidOperationException("Girl avatar missing required binding: " + bone);
++            var appearance = root.AddComponent<JourneyWardrobeAppearance>();
++            appearance.isGirl = true;
++            var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
++            if (!prefab) throw new InvalidOperationException("Could not save JourneyGirl prefab.");
++            return prefab;
++        }
++        finally { Object.DestroyImmediate(root); }
++    }
++
++    private static Avatar BuildAvatar(GameObject root, Avatar boy)
++    {
++        // Both kits share the human bone names. Keep the girl's own proportions.
++        var bones = root.GetComponentsInChildren<Transform>(true);
++        var description = boy.humanDescription;
++        foreach (var mapping in description.human)
++            if (!bones.Any(t => t.name == mapping.boneName))
++                throw new InvalidOperationException("Missing girl bone: " + mapping.boneName);
++        foreach (var suffix in new[] { ".l", ".r" })
++        {
++            var arm = bones.First(t => t.name == "arm_stretch" + suffix);
++            var elbow = bones.First(t => t.name == "forearm_stretch" + suffix);
++            var hand = bones.First(t => t.name == "hand" + suffix);
++            Vector3 axis = hand.position.x > arm.position.x ? Vector3.right : Vector3.left;
++            arm.rotation = Quaternion.FromToRotation(elbow.position - arm.position, axis) * arm.rotation;
++            elbow.rotation = Quaternion.FromToRotation(hand.position - elbow.position, axis) * elbow.rotation;
++        }
++        description.skeleton = bones.Select(t => new SkeletonBone
++        {
++            name = t.name, position = t.localPosition, rotation = t.localRotation, scale = t.localScale
++        }).ToArray();
++        var avatar = AvatarBuilder.BuildHumanAvatar(root, description);
++        if (!avatar || !avatar.isValid || !avatar.isHuman)
++            throw new InvalidOperationException("Unity rejected the girl Humanoid mapping. Check the Avatar import log.");
++        avatar.name = "JourneyGirlAvatar";
++        string path = Output + "/JourneyGirlAvatar.asset";
++        var existing = AssetDatabase.LoadAssetAtPath<Avatar>(path);
++        if (!existing) { AssetDatabase.CreateAsset(avatar, path); return avatar; }
++        EditorUtility.CopySerialized(avatar, existing);
++        EditorUtility.SetDirty(existing);
++        Object.DestroyImmediate(avatar);
++        return existing;
++    }
++
++    private static Material MaterialFor(string part, Shader shader)
++    {
++        string path = Output + "/" + part + ".mat";
++        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
++        if (material) return material;
++        string prefix = Kit + "/Texture/Girl All _" + part + "_";
++        string suffix = part == "Teeth" ? " (2).png" : ".png";
++        var color = AssetDatabase.LoadAssetAtPath<Texture2D>(prefix + "BaseColor" + suffix);
++        var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(prefix + "Normal" + suffix);
++        if (!color || !normal) throw new InvalidOperationException("Missing girl textures for " + part);
++        var gloss = Smoothness(prefix + "Roughness" + suffix, part);
++        material = new Material(shader);
++        material.SetTexture("_BaseMap", color);
++        material.SetTexture("_BumpMap", normal);
++        material.EnableKeyword("_NORMALMAP");
++        material.SetTexture("_MetallicGlossMap", gloss);
++        material.SetFloat("_Smoothness", 1f);
++        material.EnableKeyword("_METALLICSPECGLOSSMAP");
++        AssetDatabase.CreateAsset(material, path);
++        return material;
++    }
++
++    private static Texture2D Smoothness(string source, string part)
++    {
++        // URP Lit expects smoothness in alpha and metallic in red.
++        string path = Output + "/" + part + "_MetallicSmoothness.png";
++        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
++        try
++        {
++            if (!texture.LoadImage(File.ReadAllBytes(source))) throw new IOException(source);
++            var pixels = texture.GetPixels32();
++            for (int i = 0; i < pixels.Length; i++)
++                pixels[i] = new Color32(0, 0, 0, (byte)(255 - pixels[i].r));
++            texture.Reinitialize(texture.width, texture.height, TextureFormat.RGBA32, false);
++            texture.SetPixels32(pixels);
++            texture.Apply();
++            File.WriteAllBytes(path, texture.EncodeToPNG());
++        }
++        finally { Object.DestroyImmediate(texture); }
++        AssetDatabase.ImportAsset(path);
++        var importer = (TextureImporter)AssetImporter.GetAtPath(path);
++        importer.sRGBTexture = false;
++        importer.SaveAndReimport();
++        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
++    }
++}
+diff --git a/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs.meta b/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs.meta
+new file mode 100644
+index 0000000..c24fac8
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 69a082fa1adf46a28db24152b74d11ad
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyEquipmentWardrobe.cs b/Assets/Game/Scripts/Wardrobe/JourneyEquipmentWardrobe.cs
+index 7a3ded2..9e27b61 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyEquipmentWardrobe.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyEquipmentWardrobe.cs
+@@ -142,7 +142,7 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
+         var colors = button.colors; colors.normalColor = selectedState ? selectedColor : normalColor;
+         colors.selectedColor = colors.normalColor; button.colors = colors;
+     }
+-    private void RefreshCharacterEquipment()
++    public void RefreshCharacterEquipment()
+     {
+         ClearCharacterEquipment();
+         if (inventory == null || room == null || room.preview == null) return;
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs b/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs
+new file mode 100644
+index 0000000..db9a5b2
+--- /dev/null
++++ b/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs
+@@ -0,0 +1,96 @@
++using TMPro;
++using UnityEngine;
++using UnityEngine.UI;
++
++[DisallowMultipleComponent, RequireComponent(typeof(JourneyWardrobeRoom))]
++public sealed class JourneyGirlWardrobe : MonoBehaviour
++{
++    private const string GirlSelected = "JourneyOfLight.GirlSelected.v1";
++    public GameObject girlPrefab;
++    public Button switchButton;
++    public TMP_Text switchLabel;
++    private JourneyWardrobeRoom room;
++    private JourneyWardrobeAppearance boy, girl;
++    private bool ready;
++
++    private void OnEnable()
++    {
++        if (switchButton) switchButton.onClick.AddListener(Toggle);
++        JourneyLocalization.Changed += UpdateLabel;
++        UpdateLabel();
++    }
++
++    private void OnDisable()
++    {
++        if (switchButton) switchButton.onClick.RemoveListener(Toggle);
++        JourneyLocalization.Changed -= UpdateLabel;
++    }
++
++    public void Initialize()
++    {
++        if (ready) return;
++        room = GetComponent<JourneyWardrobeRoom>();
++        boy = room.preview;
++        if (!room.player || !boy || !girlPrefab || !switchButton || !room.gameplayModelPrefab) return;
++
++        var current = room.player.Animim.Animator;
++        if (current && current.TryGetComponent<JourneyWardrobeAppearance>(out var outfit))
++            outfit.ReadInitialBoyOutfit();
++        var instance = Instantiate(girlPrefab, boy.transform.parent, false);
++        instance.name = "Girl Preview";
++        instance.SetActive(false);
++        instance.transform.SetLocalPositionAndRotation(boy.transform.localPosition, boy.transform.localRotation);
++        foreach (var child in instance.GetComponentsInChildren<Transform>(true))
++            child.gameObject.layer = boy.gameObject.layer;
++        girl = instance.GetComponent<JourneyWardrobeAppearance>();
++        var previewAnimator = instance.GetComponent<Animator>();
++        previewAnimator.runtimeAnimatorController = boy.GetComponent<Animator>().runtimeAnimatorController;
++        previewAnimator.applyRootMotion = false;
++        previewAnimator.updateMode = AnimatorUpdateMode.UnscaledTime;
++        ready = true;
++        if (PlayerPrefs.GetInt(GirlSelected, 0) == 1) Select(true);
++        else if (room.useHodaartForPlayer) room.TryChangeGameplayModel(room.gameplayModelPrefab, true);
++        UpdateLabel();
++    }
++
++    private void Toggle()
++    {
++        if (!ready || !room.IsOpen) return;
++        Select(room.preview == boy);
++    }
++
++    private void Select(bool useGirl)
++    {
++        var prefab = useGirl ? girlPrefab : room.gameplayModelPrefab;
++        if (!room.TryChangeGameplayModel(prefab, true)) return;
++
++        room.preview = useGirl ? girl : boy;
++        boy.gameObject.SetActive(!useGirl);
++        girl.gameObject.SetActive(useGirl);
++        foreach (var choice in room.wardrobePanel.GetComponentsInChildren<JourneyWardrobeChoice>(true))
++        {
++            choice.appearance = room.preview;
++            choice.gameObject.SetActive(!useGirl || girl.OptionCount(choice.category) > 0);
++            choice.Refresh();
++        }
++        var drag = room.wardrobePanel.GetComponent<JourneyWardrobeDrag>();
++        if (drag) drag.target = room.preview.transform;
++        if (room.IsOpen)
++        {
++            var equipment = GetComponent<JourneyEquipmentWardrobe>();
++            if (equipment) equipment.RefreshCharacterEquipment();
++            room.FitPreviewCamera();
++        }
++        UpdateLabel();
++        PlayerPrefs.SetInt(GirlSelected, useGirl ? 1 : 0);
++        PlayerPrefs.Save();
++    }
++
++    private void UpdateLabel()
++    {
++        if (!ready || !switchLabel) return;
++        JourneyLocalizedText.Write(switchLabel, room.preview == girl
++            ? JourneyLocalization.Choose("انتخاب پسر", "Switch to boy", "اختيار الولد")
++            : JourneyLocalization.Choose("انتخاب دختر", "Switch to girl", "اختيار البنت"));
++    }
++}
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs.meta b/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs.meta
+new file mode 100644
+index 0000000..82b9b4e
+--- /dev/null
++++ b/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 6a9ab9c262654d978f750a4d4aac052a
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs
+index 486404c..a3f2ef2 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs
+@@ -11,17 +11,23 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+     public static event Action Changed;
+     private const string Key = "JourneyOfLight.Outfit.v1";
+     [Serializable] private class Outfit { public int[] values = { 1, 1, 1, 1, 0, 0, 0, 0 }; }
+-    private static Outfit outfit;
++    public bool isGirl;
++    private const string GirlKey = "JourneyOfLight.GirlOutfit.v1";
++    private static Outfit boyOutfit, girlOutfit;
++    private string SaveKey => isGirl ? GirlKey : Key;
+     private readonly Dictionary<string, GameObject> parts = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+-    private static void ResetStatics() { outfit = null; Changed = null; }
+-    private static Outfit Current
++    private static void ResetStatics() { boyOutfit = girlOutfit = null; Changed = null; }
++    private Outfit Current
+     {
+         get
+         {
++            Outfit outfit = isGirl ? girlOutfit : boyOutfit;
+             if (outfit != null) return outfit;
+-            try { outfit = JsonUtility.FromJson<Outfit>(PlayerPrefs.GetString(Key, "")); } catch { }
++            try { outfit = JsonUtility.FromJson<Outfit>(PlayerPrefs.GetString(SaveKey, "")); } catch { }
+             if (outfit == null || outfit.values == null || outfit.values.Length != 8) outfit = new Outfit();
++            if (isGirl) girlOutfit = outfit;
++            else boyOutfit = outfit;
+             return outfit;
+         }
+     }
+@@ -30,25 +36,82 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+         foreach (var t in GetComponentsInChildren<Transform>(true))
+             if (t.GetComponent<Renderer>() != null) parts[t.name.Trim()] = t.gameObject;
+     }
++    // Seed the preview from the installed scene character before the first swap.
++    public void ReadInitialBoyOutfit()
++    {
++        if (isGirl || !preserveAuthoredOutfitUntilChoice || PlayerPrefs.HasKey(Key)) return;
++        bool Active(string name) => parts.TryGetValue(name, out var item) && item && item.activeSelf;
++        int Selected(string prefix, int count)
++        {
++            for (int i = 1; i <= count; i++) if (Active(prefix + i)) return i;
++            return 0;
++        }
++        boyOutfit = new Outfit
++        {
++            values = new[]
++            {
++                Active("dress") ? 5 : Selected("top", 4), Selected("pants", 4),
++                Selected("shoes", 5), Selected("hair", 4),
++                Active("glasses 2") ? 2 : Active("glasses1") ? 1 : 0,
++                Active("scarf") ? 1 : 0, Active("backpack") ? 1 : 0, 0
++            }
++        };
++    }
++
+     private void OnEnable() { Changed += Apply; Apply(); }
+     private void OnDisable() { Changed -= Apply; }
+     public int GetSelection(int slot) => slot >= 0 && slot < 8 ? Current.values[slot] : 0;
+     public int OptionCount(int slot)
+     {
++        if (isGirl)
++        {
++            switch (slot)
++            {
++                case 0: return 4;
++                case 1: case 2: case 3: return 3;
++                case 5: return 2;
++                default: return 0;
++            }
++        }
+         switch (slot) { case 0: return 6; case 1: return 5; case 2: return 6; case 3: return 5; case 4: return 3; case 5: case 6: return 2; case 7: return 1 + hatOptions.Length; default: return 0; }
+     }
+     public void Step(int slot, int delta)
+     {
+         int count = OptionCount(slot); if (count < 2) return;
+-        Current.values[slot] = ((GetSelection(slot) + delta) % count + count) % count;
++        int first = isGirl && slot != 5 ? 1 : 0;
++        Current.values[slot] = first + ((GetSelection(slot) - first + delta) % count + count) % count;
++        if (isGirl && slot == 3) Current.values[5] = 0;
+         // A head covering and hair/hat occupy the same space.
+         if (slot == 5 && Current.values[5] != 0) Current.values[7] = 0;
+         if (slot == 7 && Current.values[7] != 0) Current.values[5] = 0;
+-        PlayerPrefs.SetString(Key, JsonUtility.ToJson(Current)); PlayerPrefs.Save(); Changed?.Invoke();
++        PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(Current)); PlayerPrefs.Save(); Changed?.Invoke();
+     }
+     private void Set(string name, bool value) { if (parts.TryGetValue(name, out var go) && go != null) go.SetActive(value); }
++    private void ApplyGirl()
++    {
++        bool dress = GetSelection(0) == 4;
++        bool scarf = GetSelection(5) == 1;
++        Set("Body", false);
++        Set("Body_Torso", false);
++        Set("Body_Arms", false);
++        Set("Body_Leg", false);
++        Set("Body_Hands", true);
++        Set("Body_Head", true);
++        Set("Body_Feet", true);
++        Set("Dress", dress);
++        Set("Scarf", !dress && scarf);
++        for (int i = 1; i <= 3; i++)
++        {
++            Set("Top" + i, GetSelection(0) == i);
++            Set("Pants" + i, !dress && GetSelection(1) == i);
++            Set("Hair" + i, !dress && !scarf && GetSelection(3) == i);
++            Set(i == 1 ? "Shose_1" : "Shose" + i, GetSelection(2) == i);
++        }
++    }
++
+     private void Apply()
+     {
++        if (isGirl) { ApplyGirl(); return; }
+         if (preserveAuthoredOutfitUntilChoice && !PlayerPrefs.HasKey(Key)) return;
+         int top = Mathf.Clamp(GetSelection(0), 0, 5), pants = Mathf.Clamp(GetSelection(1), 0, 4);
+         bool dress = top == 5, scarf = GetSelection(5) != 0;
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeChoice.cs b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeChoice.cs
+index 5397fda..081dfcb 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeChoice.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeChoice.cs
+@@ -25,7 +25,7 @@ public sealed class JourneyWardrobeChoice : MonoBehaviour
+     }
+     private void Previous() { if (appearance != null) appearance.Step(category, -1); }
+     private void Next() { if (appearance != null) appearance.Step(category, 1); }
+-    private void Refresh()
++    public void Refresh()
+     {
+         int count = appearance != null ? appearance.OptionCount(category) : 0;
+         if (previous != null) previous.interactable = count > 1;
+@@ -33,6 +33,19 @@ public sealed class JourneyWardrobeChoice : MonoBehaviour
+         string name = JourneyLocalization.Choose(FA[category], EN[category], AR[category]);
+         int index = appearance != null ? appearance.GetSelection(category) : 0;
+         string choice = index == 0 ? JourneyLocalization.Choose("هیچ‌کدام", "None", "بدون") : index.ToString();
++        if (appearance && appearance.isGirl)
++        {
++            bool dress = appearance.GetSelection(0) == 4;
++            if (category == 0 && dress) choice = JourneyLocalization.Choose("پیراهن", "Dress", "فستان");
++            if (dress && (category == 1 || category == 3 || category == 5))
++            {
++                if (previous) previous.interactable = false;
++                if (next) next.interactable = false;
++                choice = "—";
++            }
++            else if (category == 3 && appearance.GetSelection(5) == 1)
++                choice = JourneyLocalization.Choose("زیر روسری", "Covered", "مغطى");
++        }
+         JourneyLocalizedText.Write(label, name + " : " + choice);
+     }
+ }
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeRoom.cs b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeRoom.cs
+index aa137bd..1c794ac 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeRoom.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeRoom.cs
+@@ -45,7 +45,9 @@ public sealed class JourneyWardrobeRoom : MonoBehaviour
+         if (stageRoot != null) stageRoot.SetActive(false);
+         if (previewCamera != null) previewCamera.enabled = false;
+         yield return null; // Game Creator kernel must finish startup before ChangeModel.
+-        if (useHodaartForPlayer) TryChangeGameplayModel(gameplayModelPrefab, true);
++        var selector = GetComponent<JourneyGirlWardrobe>();
++        if (selector && selector.isActiveAndEnabled) selector.Initialize();
++        else if (useHodaartForPlayer) TryChangeGameplayModel(gameplayModelPrefab, true);
+     }
+     // Replace the visual model while retaining gameplay animation and equipment.
+     public bool TryChangeGameplayModel(GameObject prefab, bool editableOutfit)

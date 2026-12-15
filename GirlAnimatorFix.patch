@@ -1,0 +1,66 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs b/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs
+index 5732361..15d436f 100644
+--- a/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs
+@@ -31,7 +31,9 @@ public static class JourneyGirlWardrobeSetup
+         if (!AssetDatabase.IsValidFolder(Output)) AssetDatabase.CreateFolder("Assets/Game/Characters", "JourneyGirl");
+ 
+         var prefab = BuildGirl(source, boy.avatar);
+-        var selector = room.GetComponent<JourneyGirlWardrobe>() ?? Undo.AddComponent<JourneyGirlWardrobe>(room.gameObject);
++        if (!room.TryGetComponent<JourneyGirlWardrobe>(out var selector))
++            selector = Undo.AddComponent<JourneyGirlWardrobe>(room.gameObject);
++        if (!selector) throw new InvalidOperationException("Could not add the wardrobe selector.");
+         Undo.RecordObject(selector, "Connect wardrobe character switch");
+         selector.girlPrefab = prefab;
+         var panel = room.wardrobePanel.transform;
+@@ -69,7 +71,10 @@ public static class JourneyGirlWardrobeSetup
+         try
+         {
+             root.name = "JourneyGirl";
+-            var animator = root.GetComponent<Animator>() ?? root.AddComponent<Animator>();
++            if (!root.TryGetComponent<Animator>(out var animator))
++                animator = root.AddComponent<Animator>();
++            if (!animator) throw new InvalidOperationException("Could not add Animator to JourneyGirl.");
++            animator.enabled = true;
+             animator.runtimeAnimatorController = null;
+             animator.applyRootMotion = false;
+             animator.avatar = BuildAvatar(root, boy);
+@@ -96,7 +101,9 @@ public static class JourneyGirlWardrobeSetup
+             var appearance = root.AddComponent<JourneyWardrobeAppearance>();
+             appearance.isGirl = true;
+             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+-            if (!prefab) throw new InvalidOperationException("Could not save JourneyGirl prefab.");
++            if (!prefab || !prefab.TryGetComponent<Animator>(out var savedAnimator) ||
++                !savedAnimator.avatar || !savedAnimator.avatar.isValid || !savedAnimator.avatar.isHuman)
++                throw new InvalidOperationException("JourneyGirl prefab requires a root Animator with a valid Humanoid avatar.");
+             return prefab;
+         }
+         finally { Object.DestroyImmediate(root); }
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs b/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs
+index db9a5b2..ccff41e 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyGirlWardrobe.cs
+@@ -33,6 +33,14 @@ public sealed class JourneyGirlWardrobe : MonoBehaviour
+         boy = room.preview;
+         if (!room.player || !boy || !girlPrefab || !switchButton || !room.gameplayModelPrefab) return;
+ 
++        if (!boy.TryGetComponent<Animator>(out var boyAnimator) ||
++            !girlPrefab.TryGetComponent<Animator>(out var girlAnimator) ||
++            !girlAnimator.avatar || !girlAnimator.avatar.isValid || !girlAnimator.avatar.isHuman)
++        {
++            Debug.LogError("Check the boy preview Animator and run Tools > Journey of Light > Set Up Girl Wardrobe again.", this);
++            switchButton.interactable = false;
++            return;
++        }
+         var current = room.player.Animim.Animator;
+         if (current && current.TryGetComponent<JourneyWardrobeAppearance>(out var outfit))
+             outfit.ReadInitialBoyOutfit();
+@@ -44,7 +52,7 @@ public sealed class JourneyGirlWardrobe : MonoBehaviour
+             child.gameObject.layer = boy.gameObject.layer;
+         girl = instance.GetComponent<JourneyWardrobeAppearance>();
+         var previewAnimator = instance.GetComponent<Animator>();
+-        previewAnimator.runtimeAnimatorController = boy.GetComponent<Animator>().runtimeAnimatorController;
++        previewAnimator.runtimeAnimatorController = boyAnimator.runtimeAnimatorController;
+         previewAnimator.applyRootMotion = false;
+         previewAnimator.updateMode = AnimatorUpdateMode.UnscaledTime;
+         ready = true;

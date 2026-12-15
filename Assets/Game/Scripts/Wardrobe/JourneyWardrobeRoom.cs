@@ -45,7 +45,9 @@ public sealed class JourneyWardrobeRoom : MonoBehaviour
         if (stageRoot != null) stageRoot.SetActive(false);
         if (previewCamera != null) previewCamera.enabled = false;
         yield return null; // Game Creator kernel must finish startup before ChangeModel.
-        if (useHodaartForPlayer) TryChangeGameplayModel(gameplayModelPrefab, true);
+        var selector = GetComponent<JourneyGirlWardrobe>();
+        if (selector && selector.isActiveAndEnabled) selector.Initialize();
+        else if (useHodaartForPlayer) TryChangeGameplayModel(gameplayModelPrefab, true);
     }
     // Replace the visual model while retaining gameplay animation and equipment.
     public bool TryChangeGameplayModel(GameObject prefab, bool editableOutfit)
