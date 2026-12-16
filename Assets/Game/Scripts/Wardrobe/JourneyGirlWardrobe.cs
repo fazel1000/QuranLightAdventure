@@ -9,21 +9,26 @@ public sealed class JourneyGirlWardrobe : MonoBehaviour
     public GameObject girlPrefab;
     public Button switchButton;
     public TMP_Text switchLabel;
+    [SerializeField] private GameObject boyPortrait, girlPortrait;
     private JourneyWardrobeRoom room;
     private JourneyWardrobeAppearance boy, girl;
     private bool ready;
+    private GameObject headwearRow;
 
     private void OnEnable()
     {
         if (switchButton) switchButton.onClick.AddListener(Toggle);
-        JourneyLocalization.Changed += UpdateLabel;
-        UpdateLabel();
+        JourneyWardrobeAppearance.Changed += RefreshHeadwear;
+        JourneyLocalization.Changed += RefreshSelection;
+        RefreshSelection();
+        RefreshHeadwear();
     }
 
     private void OnDisable()
     {
         if (switchButton) switchButton.onClick.RemoveListener(Toggle);
-        JourneyLocalization.Changed -= UpdateLabel;
+        JourneyWardrobeAppearance.Changed -= RefreshHeadwear;
+        JourneyLocalization.Changed -= RefreshSelection;
     }
 
     public void Initialize()
@@ -58,7 +63,7 @@ public sealed class JourneyGirlWardrobe : MonoBehaviour
         ready = true;
         if (PlayerPrefs.GetInt(GirlSelected, 0) == 1) Select(true);
         else if (room.useHodaartForPlayer) room.TryChangeGameplayModel(room.gameplayModelPrefab, true);
-        UpdateLabel();
+        RefreshSelection();
     }
 
     private void Toggle()
@@ -78,7 +83,12 @@ public sealed class JourneyGirlWardrobe : MonoBehaviour
         foreach (var choice in room.wardrobePanel.GetComponentsInChildren<JourneyWardrobeChoice>(true))
         {
             choice.appearance = room.preview;
-            choice.gameObject.SetActive(!useGirl || girl.OptionCount(choice.category) > 0);
+            if (choice.category == 5)
+            {
+                headwearRow = choice.gameObject;
+                RefreshHeadwear();
+            }
+            else choice.gameObject.SetActive(!useGirl || girl.OptionCount(choice.category) > 0);
             choice.Refresh();
         }
         var drag = room.wardrobePanel.GetComponent<JourneyWardrobeDrag>();
@@ -89,15 +99,25 @@ public sealed class JourneyGirlWardrobe : MonoBehaviour
             if (equipment) equipment.RefreshCharacterEquipment();
             room.FitPreviewCamera();
         }
-        UpdateLabel();
+        RefreshSelection();
         PlayerPrefs.SetInt(GirlSelected, useGirl ? 1 : 0);
         PlayerPrefs.Save();
     }
 
-    private void UpdateLabel()
+    private void RefreshHeadwear()
     {
-        if (!ready || !switchLabel) return;
-        JourneyLocalizedText.Write(switchLabel, room.preview == girl
+        if (headwearRow && room && room.preview)
+            headwearRow.SetActive(!room.preview.WearingManto);
+    }
+
+    private void RefreshSelection()
+    {
+        if (!ready) return;
+        bool useGirl = room.preview == girl;
+        if (boyPortrait) boyPortrait.SetActive(!useGirl);
+        if (girlPortrait) girlPortrait.SetActive(useGirl);
+        if (!switchLabel) return;
+        JourneyLocalizedText.Write(switchLabel, useGirl
             ? JourneyLocalization.Choose("انتخاب پسر", "Switch to boy", "اختيار الولد")
             : JourneyLocalization.Choose("انتخاب دختر", "Switch to girl", "اختيار البنت"));
     }

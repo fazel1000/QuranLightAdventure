@@ -12,6 +12,7 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
     private const string Key = "JourneyOfLight.Outfit.v1";
     [Serializable] private class Outfit { public int[] values = { 1, 1, 1, 1, 0, 0, 0, 0 }; }
     public bool isGirl;
+    public bool WearingManto => isGirl && GetSelection(0) == 4;
     private const string GirlKey = "JourneyOfLight.GirlOutfit.v1";
     private static Outfit boyOutfit, girlOutfit;
     private string SaveKey => isGirl ? GirlKey : Key;
@@ -26,7 +27,13 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
             if (outfit != null) return outfit;
             try { outfit = JsonUtility.FromJson<Outfit>(PlayerPrefs.GetString(SaveKey, "")); } catch { }
             if (outfit == null || outfit.values == null || outfit.values.Length != 8) outfit = new Outfit();
-            if (isGirl) girlOutfit = outfit;
+            if (isGirl)
+            {
+                // Older saves allowed uncovered hair. Keep all other outfit choices.
+                outfit.values[3] = 0;
+                outfit.values[5] = 1;
+                girlOutfit = outfit;
+            }
             else boyOutfit = outfit;
             return outfit;
         }
@@ -68,8 +75,8 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
             switch (slot)
             {
                 case 0: return 4;
-                case 1: case 2: case 3: return 3;
-                case 5: return 2;
+                case 1: case 2: return 3;
+                case 5: return 1;
                 default: return 0;
             }
         }
@@ -78,9 +85,8 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
     public void Step(int slot, int delta)
     {
         int count = OptionCount(slot); if (count < 2) return;
-        int first = isGirl && slot != 5 ? 1 : 0;
+        int first = isGirl ? 1 : 0;
         Current.values[slot] = first + ((GetSelection(slot) - first + delta) % count + count) % count;
-        if (isGirl && slot == 3) Current.values[5] = 0;
         // A head covering and hair/hat occupy the same space.
         if (slot == 5 && Current.values[5] != 0) Current.values[7] = 0;
         if (slot == 7 && Current.values[7] != 0) Current.values[5] = 0;
@@ -89,8 +95,7 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
     private void Set(string name, bool value) { if (parts.TryGetValue(name, out var go) && go != null) go.SetActive(value); }
     private void ApplyGirl()
     {
-        bool dress = GetSelection(0) == 4;
-        bool scarf = GetSelection(5) == 1;
+        bool dress = WearingManto;
         Set("Body", false);
         Set("Body_Torso", false);
         Set("Body_Arms", false);
@@ -99,12 +104,12 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
         Set("Body_Head", true);
         Set("Body_Feet", true);
         Set("Dress", dress);
-        Set("Scarf", !dress && scarf);
+        Set("Scarf", !dress);
         for (int i = 1; i <= 3; i++)
         {
             Set("Top" + i, GetSelection(0) == i);
             Set("Pants" + i, !dress && GetSelection(1) == i);
-            Set("Hair" + i, !dress && !scarf && GetSelection(3) == i);
+            Set("Hair" + i, false);
             Set(i == 1 ? "Shose_1" : "Shose" + i, GetSelection(2) == i);
         }
     }

@@ -56409,6 +56409,8 @@ MonoBehaviour:
   girlPrefab: {fileID: 2923921342246716645, guid: 27a04c752c42bc64fbfe4ae98782a9f3, type: 3}
   switchButton: {fileID: 1808148186}
   switchLabel: {fileID: 1862730718}
+  boyPortrait: {fileID: 1770772751}
+  girlPortrait: {fileID: 1707760772}
 --- !u!4 &197264404 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 265573316049649474, guid: d6de07b6226a44d49af4fcaa7c722418, type: 3}
@@ -88675,7 +88677,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &398140679
 RectTransform:
   m_ObjectHideFlags: 0
@@ -220918,17 +220920,17 @@ MonoBehaviour:
   wakeDistance: 7
   wakeBlendSeconds: 1.8
   greeting:
-    persian: {fileID: 0}
-    english: {fileID: 0}
-    arabic: {fileID: 0}
+    persian: {fileID: 8300000, guid: 951fa031b4147bd468dde5274709b3c1, type: 3}
+    english: {fileID: 8300000, guid: 006e3609d45be64429e0556827ce9a54, type: 3}
+    arabic: {fileID: 8300000, guid: cf126fa2e400b8244903a907f2bf33dd, type: 3}
   bodyHit:
-    persian: {fileID: 0}
-    english: {fileID: 0}
-    arabic: {fileID: 0}
+    persian: {fileID: 8300000, guid: c462b2cfeb92e334ca373d48c219000f, type: 3}
+    english: {fileID: 8300000, guid: 4e2696db99d56514e99d7be7f1322f92, type: 3}
+    arabic: {fileID: 8300000, guid: e31b14505fd6dd24f92a155bb79eac41, type: 3}
   bonusHit:
-    persian: {fileID: 0}
-    english: {fileID: 0}
-    arabic: {fileID: 0}
+    persian: {fileID: 8300000, guid: 7d8704d526d2ba84980907797ffb2edf, type: 3}
+    english: {fileID: 8300000, guid: 07cd003f2dd388b46ae7d6fcb25b7575, type: 3}
+    arabic: {fileID: 8300000, guid: 63a7ad93adc19c640998e8e29fe19fe7, type: 3}
   stopDistance: 5
   walkSpeed: 1.3
   walkSpeedMultiplier: 2
@@ -373847,7 +373849,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1707760773
 RectTransform:
   m_ObjectHideFlags: 0
@@ -373887,7 +373889,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 20a61548c07499f458b0d1b51faf22ee, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 8c7c04363e80f0149871230edee86b2f, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -381544,7 +381546,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 20a61548c07499f458b0d1b51faf22ee, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 8c7c04363e80f0149871230edee86b2f, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1

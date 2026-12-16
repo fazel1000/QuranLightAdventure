@@ -86,12 +86,17 @@ public static class JourneyGirlWardrobeSetup
             foreach (var renderer in renderers)
             {
                 string part = renderer.name;
+                if (part == "Hair1" || part == "Hair2" || part == "Hair3")
+                {
+                    Object.DestroyImmediate(renderer.gameObject);
+                    continue;
+                }
                 string material = part.StartsWith("Body_") ? "Body" : part == "Tongue" ? "Teeth" : part;
                 renderer.sharedMaterial = MaterialFor(material, shader);
                 renderer.enabled = true;
                 renderer.gameObject.SetActive(part == "Body_Head" || part == "Body_Hands" ||
                     part == "Body_Feet" || part == "Eye" || part == "Eyebrow" || part == "Teeth" ||
-                    part == "Tongue" || part == "Hair1" || part == "Top1" || part == "Pants1" || part == "Shose_1");
+                    part == "Tongue" || part == "Scarf" || part == "Top1" || part == "Pants1" || part == "Shose_1");
             }
             animator.Rebind();
             foreach (var bone in new[] { HumanBodyBones.Head, HumanBodyBones.LeftHand, HumanBodyBones.RightHand,

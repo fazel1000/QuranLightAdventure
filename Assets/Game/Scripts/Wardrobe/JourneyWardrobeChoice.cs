@@ -35,16 +35,19 @@ public sealed class JourneyWardrobeChoice : MonoBehaviour
         string choice = index == 0 ? JourneyLocalization.Choose("هیچ‌کدام", "None", "بدون") : index.ToString();
         if (appearance && appearance.isGirl)
         {
-            bool dress = appearance.GetSelection(0) == 4;
-            if (category == 0 && dress) choice = JourneyLocalization.Choose("پیراهن", "Dress", "فستان");
-            if (dress && (category == 1 || category == 3 || category == 5))
+            if (category == 5)
+            {
+                JourneyLocalizedText.Write(label, JourneyLocalization.Choose("روسری", "Headscarf", "وشاح الرأس"));
+                return;
+            }
+            bool dress = appearance.WearingManto;
+            if (category == 0 && dress) choice = JourneyLocalization.Choose("مانتو", "Manto", "معطف طويل");
+            if (dress && category == 1)
             {
                 if (previous) previous.interactable = false;
                 if (next) next.interactable = false;
                 choice = "—";
             }
-            else if (category == 3 && appearance.GetSelection(5) == 1)
-                choice = JourneyLocalization.Choose("زیر روسری", "Covered", "مغطى");
         }
         JourneyLocalizedText.Write(label, name + " : " + choice);
     }
