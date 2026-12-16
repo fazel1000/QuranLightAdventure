@@ -10,8 +10,16 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
     public bool preserveAuthoredOutfitUntilChoice;
     public static event Action Changed;
     private const string Key = "JourneyOfLight.Outfit.v1";
-    [Serializable] private class Outfit { public int[] values = { 1, 1, 1, 1, 0, 0, 0, 0 }; }
+    [Serializable] private class Outfit
+    {
+        public int[] values = { 1, 1, 1, 1, 0, 0, 0, 0 };
+        public int[] girlColors; // Zero means the authored material, one entry per garment.
+    }
     public bool isGirl;
+    public Texture2D[] alternateTops = Array.Empty<Texture2D>();
+    public Texture2D[] alternateMantos = Array.Empty<Texture2D>();
+    private MaterialPropertyBlock colorBlock;
+    public const int GirlColorSlot = 3; // The boy uses this row for hair.
     public bool WearingManto => isGirl && GetSelection(0) == 4;
     private const string GirlKey = "JourneyOfLight.GirlOutfit.v1";
     private static Outfit boyOutfit, girlOutfit;
@@ -32,6 +40,9 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
                 // Older saves allowed uncovered hair. Keep all other outfit choices.
                 outfit.values[3] = 0;
                 outfit.values[5] = 1;
+                outfit.values[0] = Mathf.Clamp(outfit.values[0], 1, 4);
+                if (outfit.girlColors == null || outfit.girlColors.Length != 4)
+                    outfit.girlColors = new int[4];
                 girlOutfit = outfit;
             }
             else boyOutfit = outfit;
@@ -67,7 +78,12 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
 
     private void OnEnable() { Changed += Apply; Apply(); }
     private void OnDisable() { Changed -= Apply; }
-    public int GetSelection(int slot) => slot >= 0 && slot < 8 ? Current.values[slot] : 0;
+    public int GetSelection(int slot)
+    {
+        if (isGirl && slot == GirlColorSlot)
+            return 1 + Mathf.Clamp(Current.girlColors[Current.values[0] - 1], 0, OptionCount(slot) - 1);
+        return slot >= 0 && slot < 8 ? Current.values[slot] : 0;
+    }
     public int OptionCount(int slot)
     {
         if (isGirl)
@@ -76,6 +92,10 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
             {
                 case 0: return 4;
                 case 1: case 2: return 3;
+                case GirlColorSlot:
+                    if (WearingManto) return 1 + alternateMantos.Length;
+                    int top = GetSelection(0) - 1;
+                    return top < alternateTops.Length && alternateTops[top] ? 2 : 1;
                 case 5: return 1;
                 default: return 0;
             }
@@ -86,7 +106,9 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
     {
         int count = OptionCount(slot); if (count < 2) return;
         int first = isGirl ? 1 : 0;
-        Current.values[slot] = first + ((GetSelection(slot) - first + delta) % count + count) % count;
+        int selection = first + ((GetSelection(slot) - first + delta) % count + count) % count;
+        if (isGirl && slot == GirlColorSlot) Current.girlColors[GetSelection(0) - 1] = selection - 1;
+        else Current.values[slot] = selection;
         // A head covering and hair/hat occupy the same space.
         if (slot == 5 && Current.values[5] != 0) Current.values[7] = 0;
         if (slot == 7 && Current.values[7] != 0) Current.values[5] = 0;
@@ -112,6 +134,23 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
             Set("Hair" + i, false);
             Set(i == 1 ? "Shose_1" : "Shose" + i, GetSelection(2) == i);
         }
+        ApplyGarmentColor(dress ? "Dress" : "Top" + GetSelection(0));
+    }
+
+    private void ApplyGarmentColor(string part)
+    {
+        if (!parts.TryGetValue(part, out var item) || !item.TryGetComponent<Renderer>(out var renderer)) return;
+        var material = renderer.sharedMaterial;
+        if (!material || !material.HasProperty("_BaseMap")) return;
+        int selection = GetSelection(GirlColorSlot);
+        Texture texture = material.GetTexture("_BaseMap");
+        if (selection > 1)
+            texture = WearingManto ? alternateMantos[selection - 2] : alternateTops[GetSelection(0) - 1];
+        if (!texture) return;
+        if (colorBlock == null) colorBlock = new MaterialPropertyBlock();
+        renderer.GetPropertyBlock(colorBlock);
+        colorBlock.SetTexture("_BaseMap", texture);
+        renderer.SetPropertyBlock(colorBlock);
     }
 
     private void Apply()

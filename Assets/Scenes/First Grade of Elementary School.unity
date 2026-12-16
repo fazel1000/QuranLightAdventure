@@ -80877,6 +80877,8 @@ MonoBehaviour:
   hatOptions: []
   preserveAuthoredOutfitUntilChoice: 1
   isGirl: 0
+  alternateTops: []
+  alternateMantos: []
 --- !u!1 &349950718
 GameObject:
   m_ObjectHideFlags: 0
@@ -96014,7 +96016,7 @@ Transform:
   m_GameObject: {fileID: 445630432}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.7071068, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 19.67, y: 36.03, z: 160.56}
+  m_LocalPosition: {x: -170.9, y: 36.03, z: 215}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 1
   m_Children:
@@ -300131,6 +300133,333 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4737338572755320, guid: 2524b50540187694f8b9ebb2464ede84, type: 3}
   m_PrefabInstance: {fileID: 1397792966}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1397874938
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1397874943}
+  - component: {fileID: 1397874942}
+  - component: {fileID: 1397874941}
+  - component: {fileID: 1397874940}
+  - component: {fileID: 1397874939}
+  m_Layer: 0
+  m_Name: Quran  (4)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!64 &1397874939
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1397874938}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: -6577285902812097523, guid: dce1181b48126d246bb23ccd38485a85, type: 3}
+--- !u!114 &1397874940
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1397874938}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9126ca5af5074ff1869d2afbd11c408b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  degreesPerSecond: 15
+  panel: {fileID: 700000000000000001}
+  chapterPage: {fileID: 700000000000000005}
+  versePage: {fileID: 700000000000000007}
+  back: {fileID: 700000000000000017}
+  previous: {fileID: 700000000000000026}
+  next: {fileID: 700000000000000035}
+  title: {fileID: 700000000000000012}
+  chapters:
+  - button: {fileID: 700000000000000044}
+    text: {fileID: 700000000000000048}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000053}
+    text: {fileID: 700000000000000057}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000062}
+    text: {fileID: 700000000000000066}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000071}
+    text: {fileID: 700000000000000075}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000080}
+    text: {fileID: 700000000000000084}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000089}
+    text: {fileID: 700000000000000093}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  verses:
+  - button: {fileID: 700000000000000098}
+    text: {fileID: 700000000000000102}
+    percent: {fileID: 700000000000000106}
+    status: {fileID: 700000000000000110}
+    stars: {fileID: 700000000000000114}
+  - button: {fileID: 700000000000000119}
+    text: {fileID: 700000000000000123}
+    percent: {fileID: 700000000000000127}
+    status: {fileID: 700000000000000131}
+    stars: {fileID: 700000000000000135}
+  - button: {fileID: 700000000000000140}
+    text: {fileID: 700000000000000144}
+    percent: {fileID: 700000000000000148}
+    status: {fileID: 700000000000000152}
+    stars: {fileID: 700000000000000156}
+  catalog:
+  - number: 1
+    verses: 7
+    dataOffset: 0
+    title: "\u0627\u0644\u0641\u0627\u062A\u062D\u0629"
+  - number: 49
+    verses: 18
+    dataOffset: 1
+    title: "\u0627\u0644\u062D\u062C\u0631\u0627\u062A"
+  - number: 60
+    verses: 13
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0645\u062A\u062D\u0646\u0629"
+  - number: 61
+    verses: 14
+    dataOffset: 1
+    title: "\u0627\u0644\u0635\u0641"
+  - number: 62
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u062C\u0645\u0639\u0629"
+  - number: 63
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0646\u0627\u0641\u0642\u0648\u0646"
+  - number: 64
+    verses: 18
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u063A\u0627\u0628\u0646"
+  - number: 65
+    verses: 12
+    dataOffset: 1
+    title: "\u0627\u0644\u0637\u0644\u0627\u0642"
+  - number: 66
+    verses: 12
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u062D\u0631\u064A\u0645"
+  - number: 82
+    verses: 19
+    dataOffset: 1
+    title: "\u0627\u0644\u0627\u0646\u0641\u0637\u0627\u0631"
+  - number: 86
+    verses: 17
+    dataOffset: 1
+    title: "\u0627\u0644\u0637\u0627\u0631\u0642"
+  - number: 87
+    verses: 19
+    dataOffset: 1
+    title: "\u0627\u0644\u0623\u0639\u0644\u0649"
+  - number: 91
+    verses: 15
+    dataOffset: 1
+    title: "\u0627\u0644\u0634\u0645\u0633"
+  - number: 93
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0636\u062D\u0649"
+  - number: 94
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u0634\u0631\u062D"
+  - number: 95
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u064A\u0646"
+  - number: 96
+    verses: 19
+    dataOffset: 1
+    title: "\u0627\u0644\u0639\u0644\u0642"
+  - number: 97
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0642\u062F\u0631"
+  - number: 98
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u0628\u064A\u0646\u0629"
+  - number: 99
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u0632\u0644\u0632\u0644\u0629"
+  - number: 100
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0639\u0627\u062F\u064A\u0627\u062A"
+  - number: 101
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0642\u0627\u0631\u0639\u0629"
+  - number: 102
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u0643\u0627\u062B\u0631"
+  - number: 103
+    verses: 3
+    dataOffset: 1
+    title: "\u0627\u0644\u0639\u0635\u0631"
+  - number: 104
+    verses: 9
+    dataOffset: 1
+    title: "\u0627\u0644\u0647\u0645\u0632\u0629"
+  - number: 105
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0641\u064A\u0644"
+  - number: 106
+    verses: 4
+    dataOffset: 1
+    title: "\u0642\u0631\u064A\u0634"
+  - number: 107
+    verses: 7
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0627\u0639\u0648\u0646"
+  - number: 108
+    verses: 3
+    dataOffset: 1
+    title: "\u0627\u0644\u0643\u0648\u062B\u0631"
+  - number: 109
+    verses: 6
+    dataOffset: 1
+    title: "\u0627\u0644\u0643\u0627\u0641\u0631\u0648\u0646"
+  - number: 110
+    verses: 3
+    dataOffset: 1
+    title: "\u0627\u0644\u0646\u0635\u0631"
+  - number: 111
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0633\u062F"
+  - number: 112
+    verses: 4
+    dataOffset: 1
+    title: "\u0627\u0644\u0625\u062E\u0644\u0627\u0635"
+  - number: 113
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0641\u0644\u0642"
+  - number: 114
+    verses: 6
+    dataOffset: 1
+    title: "\u0627\u0644\u0646\u0627\u0633"
+  starsByCount:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  repository: {fileID: 1365321105}
+  voice: {fileID: 1365321100}
+--- !u!23 &1397874941
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1397874938}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: bb01119585dbd734d9b6e62bbfdbefe3, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &1397874942
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1397874938}
+  m_Mesh: {fileID: -6577285902812097523, guid: dce1181b48126d246bb23ccd38485a85, type: 3}
+--- !u!4 &1397874943
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1397874938}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.34756032, y: 0.623579, z: -0.34091675, w: 0.61165917}
+  m_LocalPosition: {x: -268.2, y: 41.7, z: 282.6}
+  m_LocalScale: {x: 2, y: 2, z: 2}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 58.25, y: 92.102, z: 1.787}
 --- !u!1 &1398262939
 GameObject:
   m_ObjectHideFlags: 0
@@ -381564,6 +381893,333 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1770772751}
   m_CullTransparentMesh: 1
+--- !u!1 &1771810901
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1771810906}
+  - component: {fileID: 1771810905}
+  - component: {fileID: 1771810904}
+  - component: {fileID: 1771810903}
+  - component: {fileID: 1771810902}
+  m_Layer: 0
+  m_Name: Quran  (3)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!64 &1771810902
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771810901}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: -6577285902812097523, guid: dce1181b48126d246bb23ccd38485a85, type: 3}
+--- !u!114 &1771810903
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771810901}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9126ca5af5074ff1869d2afbd11c408b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  degreesPerSecond: 15
+  panel: {fileID: 700000000000000001}
+  chapterPage: {fileID: 700000000000000005}
+  versePage: {fileID: 700000000000000007}
+  back: {fileID: 700000000000000017}
+  previous: {fileID: 700000000000000026}
+  next: {fileID: 700000000000000035}
+  title: {fileID: 700000000000000012}
+  chapters:
+  - button: {fileID: 700000000000000044}
+    text: {fileID: 700000000000000048}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000053}
+    text: {fileID: 700000000000000057}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000062}
+    text: {fileID: 700000000000000066}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000071}
+    text: {fileID: 700000000000000075}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000080}
+    text: {fileID: 700000000000000084}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000089}
+    text: {fileID: 700000000000000093}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  verses:
+  - button: {fileID: 700000000000000098}
+    text: {fileID: 700000000000000102}
+    percent: {fileID: 700000000000000106}
+    status: {fileID: 700000000000000110}
+    stars: {fileID: 700000000000000114}
+  - button: {fileID: 700000000000000119}
+    text: {fileID: 700000000000000123}
+    percent: {fileID: 700000000000000127}
+    status: {fileID: 700000000000000131}
+    stars: {fileID: 700000000000000135}
+  - button: {fileID: 700000000000000140}
+    text: {fileID: 700000000000000144}
+    percent: {fileID: 700000000000000148}
+    status: {fileID: 700000000000000152}
+    stars: {fileID: 700000000000000156}
+  catalog:
+  - number: 1
+    verses: 7
+    dataOffset: 0
+    title: "\u0627\u0644\u0641\u0627\u062A\u062D\u0629"
+  - number: 49
+    verses: 18
+    dataOffset: 1
+    title: "\u0627\u0644\u062D\u062C\u0631\u0627\u062A"
+  - number: 60
+    verses: 13
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0645\u062A\u062D\u0646\u0629"
+  - number: 61
+    verses: 14
+    dataOffset: 1
+    title: "\u0627\u0644\u0635\u0641"
+  - number: 62
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u062C\u0645\u0639\u0629"
+  - number: 63
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0646\u0627\u0641\u0642\u0648\u0646"
+  - number: 64
+    verses: 18
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u063A\u0627\u0628\u0646"
+  - number: 65
+    verses: 12
+    dataOffset: 1
+    title: "\u0627\u0644\u0637\u0644\u0627\u0642"
+  - number: 66
+    verses: 12
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u062D\u0631\u064A\u0645"
+  - number: 82
+    verses: 19
+    dataOffset: 1
+    title: "\u0627\u0644\u0627\u0646\u0641\u0637\u0627\u0631"
+  - number: 86
+    verses: 17
+    dataOffset: 1
+    title: "\u0627\u0644\u0637\u0627\u0631\u0642"
+  - number: 87
+    verses: 19
+    dataOffset: 1
+    title: "\u0627\u0644\u0623\u0639\u0644\u0649"
+  - number: 91
+    verses: 15
+    dataOffset: 1
+    title: "\u0627\u0644\u0634\u0645\u0633"
+  - number: 93
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0636\u062D\u0649"
+  - number: 94
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u0634\u0631\u062D"
+  - number: 95
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u064A\u0646"
+  - number: 96
+    verses: 19
+    dataOffset: 1
+    title: "\u0627\u0644\u0639\u0644\u0642"
+  - number: 97
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0642\u062F\u0631"
+  - number: 98
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u0628\u064A\u0646\u0629"
+  - number: 99
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u0632\u0644\u0632\u0644\u0629"
+  - number: 100
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0639\u0627\u062F\u064A\u0627\u062A"
+  - number: 101
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0642\u0627\u0631\u0639\u0629"
+  - number: 102
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u0643\u0627\u062B\u0631"
+  - number: 103
+    verses: 3
+    dataOffset: 1
+    title: "\u0627\u0644\u0639\u0635\u0631"
+  - number: 104
+    verses: 9
+    dataOffset: 1
+    title: "\u0627\u0644\u0647\u0645\u0632\u0629"
+  - number: 105
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0641\u064A\u0644"
+  - number: 106
+    verses: 4
+    dataOffset: 1
+    title: "\u0642\u0631\u064A\u0634"
+  - number: 107
+    verses: 7
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0627\u0639\u0648\u0646"
+  - number: 108
+    verses: 3
+    dataOffset: 1
+    title: "\u0627\u0644\u0643\u0648\u062B\u0631"
+  - number: 109
+    verses: 6
+    dataOffset: 1
+    title: "\u0627\u0644\u0643\u0627\u0641\u0631\u0648\u0646"
+  - number: 110
+    verses: 3
+    dataOffset: 1
+    title: "\u0627\u0644\u0646\u0635\u0631"
+  - number: 111
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0633\u062F"
+  - number: 112
+    verses: 4
+    dataOffset: 1
+    title: "\u0627\u0644\u0625\u062E\u0644\u0627\u0635"
+  - number: 113
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0641\u0644\u0642"
+  - number: 114
+    verses: 6
+    dataOffset: 1
+    title: "\u0627\u0644\u0646\u0627\u0633"
+  starsByCount:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  repository: {fileID: 1365321105}
+  voice: {fileID: 1365321100}
+--- !u!23 &1771810904
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771810901}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: bb01119585dbd734d9b6e62bbfdbefe3, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &1771810905
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771810901}
+  m_Mesh: {fileID: -6577285902812097523, guid: dce1181b48126d246bb23ccd38485a85, type: 3}
+--- !u!4 &1771810906
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771810901}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.34756032, y: 0.623579, z: -0.34091675, w: 0.61165917}
+  m_LocalPosition: {x: -239.3, y: 41.7, z: 231.2}
+  m_LocalScale: {x: 2, y: 2, z: 2}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 58.25, y: 92.102, z: 1.787}
 --- !u!1 &1773234213
 GameObject:
   m_ObjectHideFlags: 0
@@ -450530,6 +451186,333 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4720737043584738, guid: a23ed5d72abe1db4d89d7741f11b6e5c, type: 3}
   m_PrefabInstance: {fileID: 2138623381}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &2139292240
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2139292245}
+  - component: {fileID: 2139292244}
+  - component: {fileID: 2139292243}
+  - component: {fileID: 2139292242}
+  - component: {fileID: 2139292241}
+  m_Layer: 0
+  m_Name: Quran  (2)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!64 &2139292241
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2139292240}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: -6577285902812097523, guid: dce1181b48126d246bb23ccd38485a85, type: 3}
+--- !u!114 &2139292242
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2139292240}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9126ca5af5074ff1869d2afbd11c408b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  degreesPerSecond: 15
+  panel: {fileID: 700000000000000001}
+  chapterPage: {fileID: 700000000000000005}
+  versePage: {fileID: 700000000000000007}
+  back: {fileID: 700000000000000017}
+  previous: {fileID: 700000000000000026}
+  next: {fileID: 700000000000000035}
+  title: {fileID: 700000000000000012}
+  chapters:
+  - button: {fileID: 700000000000000044}
+    text: {fileID: 700000000000000048}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000053}
+    text: {fileID: 700000000000000057}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000062}
+    text: {fileID: 700000000000000066}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000071}
+    text: {fileID: 700000000000000075}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000080}
+    text: {fileID: 700000000000000084}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  - button: {fileID: 700000000000000089}
+    text: {fileID: 700000000000000093}
+    percent: {fileID: 0}
+    status: {fileID: 0}
+    stars: {fileID: 0}
+  verses:
+  - button: {fileID: 700000000000000098}
+    text: {fileID: 700000000000000102}
+    percent: {fileID: 700000000000000106}
+    status: {fileID: 700000000000000110}
+    stars: {fileID: 700000000000000114}
+  - button: {fileID: 700000000000000119}
+    text: {fileID: 700000000000000123}
+    percent: {fileID: 700000000000000127}
+    status: {fileID: 700000000000000131}
+    stars: {fileID: 700000000000000135}
+  - button: {fileID: 700000000000000140}
+    text: {fileID: 700000000000000144}
+    percent: {fileID: 700000000000000148}
+    status: {fileID: 700000000000000152}
+    stars: {fileID: 700000000000000156}
+  catalog:
+  - number: 1
+    verses: 7
+    dataOffset: 0
+    title: "\u0627\u0644\u0641\u0627\u062A\u062D\u0629"
+  - number: 49
+    verses: 18
+    dataOffset: 1
+    title: "\u0627\u0644\u062D\u062C\u0631\u0627\u062A"
+  - number: 60
+    verses: 13
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0645\u062A\u062D\u0646\u0629"
+  - number: 61
+    verses: 14
+    dataOffset: 1
+    title: "\u0627\u0644\u0635\u0641"
+  - number: 62
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u062C\u0645\u0639\u0629"
+  - number: 63
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0646\u0627\u0641\u0642\u0648\u0646"
+  - number: 64
+    verses: 18
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u063A\u0627\u0628\u0646"
+  - number: 65
+    verses: 12
+    dataOffset: 1
+    title: "\u0627\u0644\u0637\u0644\u0627\u0642"
+  - number: 66
+    verses: 12
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u062D\u0631\u064A\u0645"
+  - number: 82
+    verses: 19
+    dataOffset: 1
+    title: "\u0627\u0644\u0627\u0646\u0641\u0637\u0627\u0631"
+  - number: 86
+    verses: 17
+    dataOffset: 1
+    title: "\u0627\u0644\u0637\u0627\u0631\u0642"
+  - number: 87
+    verses: 19
+    dataOffset: 1
+    title: "\u0627\u0644\u0623\u0639\u0644\u0649"
+  - number: 91
+    verses: 15
+    dataOffset: 1
+    title: "\u0627\u0644\u0634\u0645\u0633"
+  - number: 93
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0636\u062D\u0649"
+  - number: 94
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u0634\u0631\u062D"
+  - number: 95
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u064A\u0646"
+  - number: 96
+    verses: 19
+    dataOffset: 1
+    title: "\u0627\u0644\u0639\u0644\u0642"
+  - number: 97
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0642\u062F\u0631"
+  - number: 98
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u0628\u064A\u0646\u0629"
+  - number: 99
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u0632\u0644\u0632\u0644\u0629"
+  - number: 100
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0639\u0627\u062F\u064A\u0627\u062A"
+  - number: 101
+    verses: 11
+    dataOffset: 1
+    title: "\u0627\u0644\u0642\u0627\u0631\u0639\u0629"
+  - number: 102
+    verses: 8
+    dataOffset: 1
+    title: "\u0627\u0644\u062A\u0643\u0627\u062B\u0631"
+  - number: 103
+    verses: 3
+    dataOffset: 1
+    title: "\u0627\u0644\u0639\u0635\u0631"
+  - number: 104
+    verses: 9
+    dataOffset: 1
+    title: "\u0627\u0644\u0647\u0645\u0632\u0629"
+  - number: 105
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0641\u064A\u0644"
+  - number: 106
+    verses: 4
+    dataOffset: 1
+    title: "\u0642\u0631\u064A\u0634"
+  - number: 107
+    verses: 7
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0627\u0639\u0648\u0646"
+  - number: 108
+    verses: 3
+    dataOffset: 1
+    title: "\u0627\u0644\u0643\u0648\u062B\u0631"
+  - number: 109
+    verses: 6
+    dataOffset: 1
+    title: "\u0627\u0644\u0643\u0627\u0641\u0631\u0648\u0646"
+  - number: 110
+    verses: 3
+    dataOffset: 1
+    title: "\u0627\u0644\u0646\u0635\u0631"
+  - number: 111
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0645\u0633\u062F"
+  - number: 112
+    verses: 4
+    dataOffset: 1
+    title: "\u0627\u0644\u0625\u062E\u0644\u0627\u0635"
+  - number: 113
+    verses: 5
+    dataOffset: 1
+    title: "\u0627\u0644\u0641\u0644\u0642"
+  - number: 114
+    verses: 6
+    dataOffset: 1
+    title: "\u0627\u0644\u0646\u0627\u0633"
+  starsByCount:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  repository: {fileID: 1365321105}
+  voice: {fileID: 1365321100}
+--- !u!23 &2139292243
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2139292240}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: bb01119585dbd734d9b6e62bbfdbefe3, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &2139292244
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2139292240}
+  m_Mesh: {fileID: -6577285902812097523, guid: dce1181b48126d246bb23ccd38485a85, type: 3}
+--- !u!4 &2139292245
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2139292240}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.34756032, y: 0.623579, z: -0.34091675, w: 0.61165917}
+  m_LocalPosition: {x: -180.6, y: 41.7, z: 246.5}
+  m_LocalScale: {x: 2, y: 2, z: 2}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 58.25, y: 92.102, z: 1.787}
 --- !u!1001 &2139379974
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -472116,4 +473099,7 @@ SceneRoots:
   - {fileID: 775715202}
   - {fileID: 1658591346}
   - {fileID: 543450652726894053}
+  - {fileID: 2139292245}
+  - {fileID: 1771810906}
+  - {fileID: 1397874943}
   - {fileID: 1057993037}

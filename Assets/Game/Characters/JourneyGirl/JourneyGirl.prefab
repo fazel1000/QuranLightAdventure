@@ -2757,6 +2757,14 @@ MonoBehaviour:
   hatOptions: []
   preserveAuthoredOutfitUntilChoice: 0
   isGirl: 1
+  alternateTops:
+  - {fileID: 2800000, guid: 9596529fa4fcd1946a2cf5f475e74cd8, type: 3}
+  - {fileID: 2800000, guid: 6f192ab2de1aab6458484283aa9f4704, type: 3}
+  - {fileID: 2800000, guid: ebd59e56a19d454419f8c042f5e3c488, type: 3}
+  alternateMantos:
+  - {fileID: 2800000, guid: 249692bb0f6d93544b319eb6fb7a990e, type: 3}
+  - {fileID: 2800000, guid: 44128b7f015c71b4d93249d6c56832b6, type: 3}
+  - {fileID: 2800000, guid: 217f02cf3e1e79942b6ff12e3964dd7d, type: 3}
 --- !u!1 &2928064904316670870
 GameObject:
   m_ObjectHideFlags: 0

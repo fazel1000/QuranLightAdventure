@@ -105,6 +105,8 @@ public static class JourneyGirlWardrobeSetup
                     throw new InvalidOperationException("Girl avatar missing required binding: " + bone);
             var appearance = root.AddComponent<JourneyWardrobeAppearance>();
             appearance.isGirl = true;
+            appearance.alternateTops = new[] { Variant("Top1_Color2"), Variant("Top2_Color2"), Variant("Top3_Color2") };
+            appearance.alternateMantos = new[] { Variant("Dress2"), Variant("Dress3"), Variant("Dress4") };
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             if (!prefab || !prefab.TryGetComponent<Animator>(out var savedAnimator) ||
                 !savedAnimator.avatar || !savedAnimator.avatar.isValid || !savedAnimator.avatar.isHuman)
@@ -146,6 +148,14 @@ public static class JourneyGirlWardrobeSetup
         EditorUtility.SetDirty(existing);
         Object.DestroyImmediate(avatar);
         return existing;
+    }
+
+    private static Texture2D Variant(string name)
+    {
+        string path = Kit + "/Texture2/Girl All _" + name + "_BaseColor.png";
+        var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        if (!texture) throw new InvalidOperationException("Missing wardrobe texture: " + path);
+        return texture;
     }
 
     private static Material MaterialFor(string part, Shader shader)

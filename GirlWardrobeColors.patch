@@ -1,0 +1,183 @@
+diff --git a/Assets/Game/Characters/JourneyGirl/JourneyGirl.prefab b/Assets/Game/Characters/JourneyGirl/JourneyGirl.prefab
+index 6962c07..d842a2b 100644
+--- a/Assets/Game/Characters/JourneyGirl/JourneyGirl.prefab
++++ b/Assets/Game/Characters/JourneyGirl/JourneyGirl.prefab
+@@ -2757,6 +2757,14 @@ MonoBehaviour:
+   hatOptions: []
+   preserveAuthoredOutfitUntilChoice: 0
+   isGirl: 1
++  alternateTops:
++  - {fileID: 2800000, guid: 9596529fa4fcd1946a2cf5f475e74cd8, type: 3}
++  - {fileID: 2800000, guid: 6f192ab2de1aab6458484283aa9f4704, type: 3}
++  - {fileID: 2800000, guid: ebd59e56a19d454419f8c042f5e3c488, type: 3}
++  alternateMantos:
++  - {fileID: 2800000, guid: 249692bb0f6d93544b319eb6fb7a990e, type: 3}
++  - {fileID: 2800000, guid: 44128b7f015c71b4d93249d6c56832b6, type: 3}
++  - {fileID: 2800000, guid: 217f02cf3e1e79942b6ff12e3964dd7d, type: 3}
+ --- !u!1 &2928064904316670870
+ GameObject:
+   m_ObjectHideFlags: 0
+diff --git a/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs b/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs
+index b940184..82c3394 100644
+--- a/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyGirlWardrobeSetup.cs
+@@ -105,6 +105,8 @@ public static class JourneyGirlWardrobeSetup
+                     throw new InvalidOperationException("Girl avatar missing required binding: " + bone);
+             var appearance = root.AddComponent<JourneyWardrobeAppearance>();
+             appearance.isGirl = true;
++            appearance.alternateTops = new[] { Variant("Top1_Color2"), Variant("Top2_Color2"), Variant("Top3_Color2") };
++            appearance.alternateMantos = new[] { Variant("Dress2"), Variant("Dress3"), Variant("Dress4") };
+             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+             if (!prefab || !prefab.TryGetComponent<Animator>(out var savedAnimator) ||
+                 !savedAnimator.avatar || !savedAnimator.avatar.isValid || !savedAnimator.avatar.isHuman)
+@@ -148,6 +150,14 @@ public static class JourneyGirlWardrobeSetup
+         return existing;
+     }
+ 
++    private static Texture2D Variant(string name)
++    {
++        string path = Kit + "/Texture2/Girl All _" + name + "_BaseColor.png";
++        var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
++        if (!texture) throw new InvalidOperationException("Missing wardrobe texture: " + path);
++        return texture;
++    }
++
+     private static Material MaterialFor(string part, Shader shader)
+     {
+         string path = Output + "/" + part + ".mat";
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs
+index edcf861..65ce1ea 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs
+@@ -10,8 +10,16 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+     public bool preserveAuthoredOutfitUntilChoice;
+     public static event Action Changed;
+     private const string Key = "JourneyOfLight.Outfit.v1";
+-    [Serializable] private class Outfit { public int[] values = { 1, 1, 1, 1, 0, 0, 0, 0 }; }
++    [Serializable] private class Outfit
++    {
++        public int[] values = { 1, 1, 1, 1, 0, 0, 0, 0 };
++        public int[] girlColors; // Zero means the authored material, one entry per garment.
++    }
+     public bool isGirl;
++    public Texture2D[] alternateTops = Array.Empty<Texture2D>();
++    public Texture2D[] alternateMantos = Array.Empty<Texture2D>();
++    private MaterialPropertyBlock colorBlock;
++    public const int GirlColorSlot = 3; // The boy uses this row for hair.
+     public bool WearingManto => isGirl && GetSelection(0) == 4;
+     private const string GirlKey = "JourneyOfLight.GirlOutfit.v1";
+     private static Outfit boyOutfit, girlOutfit;
+@@ -32,6 +40,9 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+                 // Older saves allowed uncovered hair. Keep all other outfit choices.
+                 outfit.values[3] = 0;
+                 outfit.values[5] = 1;
++                outfit.values[0] = Mathf.Clamp(outfit.values[0], 1, 4);
++                if (outfit.girlColors == null || outfit.girlColors.Length != 4)
++                    outfit.girlColors = new int[4];
+                 girlOutfit = outfit;
+             }
+             else boyOutfit = outfit;
+@@ -67,7 +78,12 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+ 
+     private void OnEnable() { Changed += Apply; Apply(); }
+     private void OnDisable() { Changed -= Apply; }
+-    public int GetSelection(int slot) => slot >= 0 && slot < 8 ? Current.values[slot] : 0;
++    public int GetSelection(int slot)
++    {
++        if (isGirl && slot == GirlColorSlot)
++            return 1 + Mathf.Clamp(Current.girlColors[Current.values[0] - 1], 0, OptionCount(slot) - 1);
++        return slot >= 0 && slot < 8 ? Current.values[slot] : 0;
++    }
+     public int OptionCount(int slot)
+     {
+         if (isGirl)
+@@ -76,6 +92,10 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+             {
+                 case 0: return 4;
+                 case 1: case 2: return 3;
++                case GirlColorSlot:
++                    if (WearingManto) return 1 + alternateMantos.Length;
++                    int top = GetSelection(0) - 1;
++                    return top < alternateTops.Length && alternateTops[top] ? 2 : 1;
+                 case 5: return 1;
+                 default: return 0;
+             }
+@@ -86,7 +106,9 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+     {
+         int count = OptionCount(slot); if (count < 2) return;
+         int first = isGirl ? 1 : 0;
+-        Current.values[slot] = first + ((GetSelection(slot) - first + delta) % count + count) % count;
++        int selection = first + ((GetSelection(slot) - first + delta) % count + count) % count;
++        if (isGirl && slot == GirlColorSlot) Current.girlColors[GetSelection(0) - 1] = selection - 1;
++        else Current.values[slot] = selection;
+         // A head covering and hair/hat occupy the same space.
+         if (slot == 5 && Current.values[5] != 0) Current.values[7] = 0;
+         if (slot == 7 && Current.values[7] != 0) Current.values[5] = 0;
+@@ -112,6 +134,23 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+             Set("Hair" + i, false);
+             Set(i == 1 ? "Shose_1" : "Shose" + i, GetSelection(2) == i);
+         }
++        ApplyGarmentColor(dress ? "Dress" : "Top" + GetSelection(0));
++    }
++
++    private void ApplyGarmentColor(string part)
++    {
++        if (!parts.TryGetValue(part, out var item) || !item.TryGetComponent<Renderer>(out var renderer)) return;
++        var material = renderer.sharedMaterial;
++        if (!material || !material.HasProperty("_BaseMap")) return;
++        int selection = GetSelection(GirlColorSlot);
++        Texture texture = material.GetTexture("_BaseMap");
++        if (selection > 1)
++            texture = WearingManto ? alternateMantos[selection - 2] : alternateTops[GetSelection(0) - 1];
++        if (!texture) return;
++        if (colorBlock == null) colorBlock = new MaterialPropertyBlock();
++        renderer.GetPropertyBlock(colorBlock);
++        colorBlock.SetTexture("_BaseMap", texture);
++        renderer.SetPropertyBlock(colorBlock);
+     }
+ 
+     private void Apply()
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeChoice.cs b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeChoice.cs
+index 16f4503..dd02731 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeChoice.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeChoice.cs
+@@ -11,6 +11,27 @@ public sealed class JourneyWardrobeChoice : MonoBehaviour
+     private static readonly string[] FA = { "لباس", "شلوار", "کفش", "مو", "عینک", "پوشش سر", "کوله", "کلاه" };
+     private static readonly string[] EN = { "Top", "Pants", "Shoes", "Hair", "Glasses", "Head covering", "Backpack", "Hat" };
+     private static readonly string[] AR = { "الملابس", "السروال", "الحذاء", "الشعر", "النظارات", "غطاء الرأس", "الحقيبة", "القبعة" };
++    private static string GarmentColor(int garment, int index)
++    {
++        switch (garment)
++        {
++            case 1: return index == 1 ? JourneyLocalization.Choose("بنفش", "Purple", "بنفسجي")
++                                     : JourneyLocalization.Choose("خاکستری", "Grey", "رمادي");
++            case 2: return index == 1 ? JourneyLocalization.Choose("زرشکی", "Burgundy", "عنابي")
++                                     : JourneyLocalization.Choose("قهوه‌ای", "Brown", "بني");
++            case 3: return index == 1 ? JourneyLocalization.Choose("آبی", "Blue", "أزرق")
++                                     : JourneyLocalization.Choose("قرمز چهارخانه", "Red plaid", "أحمر كاروهات");
++            default:
++                switch (index)
++                {
++                    case 2: return JourneyLocalization.Choose("سبز", "Green", "أخضر");
++                    case 3: return JourneyLocalization.Choose("صورتی", "Pink", "وردي");
++                    case 4: return JourneyLocalization.Choose("زیتونی", "Olive", "زيتوني");
++                    default: return JourneyLocalization.Choose("سرمه‌ای", "Navy", "كحلي");
++                }
++        }
++    }
++
+     private void OnEnable()
+     {
+         if (previous != null) previous.onClick.AddListener(Previous);
+@@ -35,6 +56,11 @@ public sealed class JourneyWardrobeChoice : MonoBehaviour
+         string choice = index == 0 ? JourneyLocalization.Choose("هیچ‌کدام", "None", "بدون") : index.ToString();
+         if (appearance && appearance.isGirl)
+         {
++            if (category == JourneyWardrobeAppearance.GirlColorSlot)
++            {
++                name = JourneyLocalization.Choose("رنگ لباس", "Color", "لون الملابس");
++                choice = GarmentColor(appearance.GetSelection(0), index);
++            }
+             if (category == 5)
+             {
+                 JourneyLocalizedText.Write(label, JourneyLocalization.Choose("روسری", "Headscarf", "وشاح الرأس"));

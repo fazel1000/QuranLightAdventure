@@ -11,6 +11,27 @@ public sealed class JourneyWardrobeChoice : MonoBehaviour
     private static readonly string[] FA = { "لباس", "شلوار", "کفش", "مو", "عینک", "پوشش سر", "کوله", "کلاه" };
     private static readonly string[] EN = { "Top", "Pants", "Shoes", "Hair", "Glasses", "Head covering", "Backpack", "Hat" };
     private static readonly string[] AR = { "الملابس", "السروال", "الحذاء", "الشعر", "النظارات", "غطاء الرأس", "الحقيبة", "القبعة" };
+    private static string GarmentColor(int garment, int index)
+    {
+        switch (garment)
+        {
+            case 1: return index == 1 ? JourneyLocalization.Choose("بنفش", "Purple", "بنفسجي")
+                                     : JourneyLocalization.Choose("خاکستری", "Grey", "رمادي");
+            case 2: return index == 1 ? JourneyLocalization.Choose("زرشکی", "Burgundy", "عنابي")
+                                     : JourneyLocalization.Choose("قهوه‌ای", "Brown", "بني");
+            case 3: return index == 1 ? JourneyLocalization.Choose("آبی", "Blue", "أزرق")
+                                     : JourneyLocalization.Choose("قرمز چهارخانه", "Red plaid", "أحمر كاروهات");
+            default:
+                switch (index)
+                {
+                    case 2: return JourneyLocalization.Choose("سبز", "Green", "أخضر");
+                    case 3: return JourneyLocalization.Choose("صورتی", "Pink", "وردي");
+                    case 4: return JourneyLocalization.Choose("زیتونی", "Olive", "زيتوني");
+                    default: return JourneyLocalization.Choose("سرمه‌ای", "Navy", "كحلي");
+                }
+        }
+    }
+
     private void OnEnable()
     {
         if (previous != null) previous.onClick.AddListener(Previous);
@@ -35,6 +56,11 @@ public sealed class JourneyWardrobeChoice : MonoBehaviour
         string choice = index == 0 ? JourneyLocalization.Choose("هیچ‌کدام", "None", "بدون") : index.ToString();
         if (appearance && appearance.isGirl)
         {
+            if (category == JourneyWardrobeAppearance.GirlColorSlot)
+            {
+                name = JourneyLocalization.Choose("رنگ لباس", "Color", "لون الملابس");
+                choice = GarmentColor(appearance.GetSelection(0), index);
+            }
             if (category == 5)
             {
                 JourneyLocalizedText.Write(label, JourneyLocalization.Choose("روسری", "Headscarf", "وشاح الرأس"));
