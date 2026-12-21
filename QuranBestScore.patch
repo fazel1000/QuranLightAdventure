@@ -1,0 +1,118 @@
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 2eee885..7eb89dd 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -1,4 +1,5 @@
+ using System;
++using System.Collections;
+ using System.Collections.Generic;
+ using GameCreator.Runtime.Characters;
+ using TMPro;
+@@ -65,6 +66,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     private TMP_Text progressText;
+     private Image progressStar;
+     private readonly List<RaycastResult> hits = new List<RaycastResult>();
++    private Coroutine[] scoreRestores;
+     private int chapter = -1, page, chapterListPage, selected = -1;
+ 
+     // All world copies share one panel. Only the open book owns its callbacks.
+@@ -78,6 +80,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+ 
+     private void BindPanel()
+     {
++        scoreRestores = new Coroutine[verses.Length];
+         voice.ScoreEvaluated += Scored;
+         Bind(back, Back);
+         Bind(previous, () => Move(-1));
+@@ -305,6 +308,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     {
+         if (activeReader != this) return;
+         activeReader = null;
++        CancelScoreRestores();
+         HideRecording();
+         if (brightBackground) Destroy(brightBackground);
+         brightBackground = null;
+@@ -438,6 +442,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+ 
+     private void Render()
+     {
++        CancelScoreRestores();
+         HideRecording();
+         selected = -1;
+         bool list = chapter < 0;
+@@ -482,6 +487,12 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     private void Record(int slot)
+     {
+         if (voice.IsRecordPending || voice.IsAssessing || (voice.IsRecording && selected != slot)) return;
++        if (scoreRestores[slot] != null)
++        {
++            StopCoroutine(scoreRestores[slot]);
++            scoreRestores[slot] = null;
++            ShowBest(slot, PlayerPrefs.GetFloat(ScoreKey(catalog[chapter], VerseNumber(slot))));
++        }
+         selected = slot;
+         Chapter current = catalog[chapter];
+         bool stopping = voice.IsRecording;
+@@ -497,13 +508,41 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         if (!panel.activeSelf || selected < 0) return;
+         HideRecording();
+         string key = ScoreKey(catalog[chapter], VerseNumber(selected));
+-        if (score > PlayerPrefs.GetFloat(key, -1f))
++        float best = PlayerPrefs.GetFloat(key, -1f);
++        if (score > best)
+         {
+             PlayerPrefs.SetFloat(key, score);
+             PlayerPrefs.Save();
+             ShowProgress();
+         }
+-        // Match the live percentage. Reopening the verse restores its personal best.
+         SetStars(verses[selected], score);
++        if (score < best)
++            scoreRestores[selected] = StartCoroutine(RestoreBestAfterAttempt(selected, best));
++    }
++
++    private IEnumerator RestoreBestAfterAttempt(int slot, float best)
++    {
++        yield return new WaitForSecondsRealtime(2f);
++        scoreRestores[slot] = null;
++        ShowBest(slot, best);
++    }
++
++    private void ShowBest(int slot, float best)
++    {
++        Card card = verses[slot];
++        voice.ShowReaderBest(card.percent, best);
++        SetStars(card, best);
++    }
++
++    // Paging reuses the same cards for other verses, even across books.
++    private void CancelScoreRestores()
++    {
++        if (scoreRestores == null) return;
++        for (int i = 0; i < scoreRestores.Length; i++)
++        {
++            if (scoreRestores[i] == null) continue;
++            StopCoroutine(scoreRestores[i]);
++            scoreRestores[i] = null;
++        }
+     }
+ }
+diff --git a/Assets/Game/Scripts/JourneyVerseVoicePanel.cs b/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
+index c79ffe9..96b7c2d 100644
+--- a/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
++++ b/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
+@@ -143,6 +143,14 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
+         ToggleRecording();
+     }
+ 
++    public void ShowReaderBest(TMP_Text target, float best)
++    {
++        if (!readerOpen || !target) return;
++        // A language refresh must not bring back the lower attempt.
++        if (target == percentText) visibleScore = best;
++        JourneyLocalization.WritePercent(target, best);
++    }
++
+     public void ReleaseReaderVerse()
+     {
+         if (!readerOpen) return;

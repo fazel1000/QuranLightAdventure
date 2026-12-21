@@ -21,6 +21,22 @@ public static class JourneyChestSetup
     private static T[] All<T>(Scene scene) where T : Component =>
         scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<T>(true)).ToArray();
 
+    [MenuItem("Quran Kids/Chests/Reset Completed Chests")]
+    private static void ResetCompletedChests()
+    {
+        var scene = SceneManager.GetActiveScene();
+        if (!EditorUtility.DisplayDialog("Reset completed chests",
+            "Close all ten chests in " + scene.name + " for the next Play session? Coins, recitation records and player position will be kept.",
+            "Reset chests", "Cancel")) return;
+        for (int i = 1; i <= 10; i++)
+            PlayerPrefs.DeleteKey(JourneyPlayProgress.Key(scene, "Chest." + i));
+        PlayerPrefs.Save();
+    }
+
+    [MenuItem("Quran Kids/Chests/Reset Completed Chests", true)]
+    private static bool CanResetCompletedChests() =>
+        !EditorApplication.isPlayingOrWillChangePlaymode && All<JourneyChestQuiz>(SceneManager.GetActiveScene()).Length > 0;
+
     [MenuItem("Quran Kids/Chests/Setup Ten Question Chests")]
     public static void SetupTen()
     {

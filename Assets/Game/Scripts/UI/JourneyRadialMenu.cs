@@ -89,7 +89,7 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
         item.onSelected.RemoveAllListeners();
         if (selected != null) item.onSelected.AddListener(selected);
     }
-    private int SlotCount => Mathf.Max(1, slotCount);
+    private int SlotCount => Mathf.Max(items.Count, Mathf.Max(1, slotCount));
     private Vector2 RingRadii
     {
         get
@@ -209,7 +209,16 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
         if (selection < 0 || selection >= items.Count || !Available(items[selection])) return;
         Item chosen = items[selection];
         var catalogItem = CatalogItem(chosen);
-        if (catalogItem != null && !(toggleEquippedItems ? equipmentInventory.ToggleEquip(catalogItem.id) : equipmentInventory.TryEquip(catalogItem.id))) return;
+        if (catalogItem != null)
+        {
+            bool switchingFromBall = equipmentInventory.HoldingBall &&
+                catalogItem.category == JourneyEquipmentInventory.Category.Sword;
+            if (toggleEquippedItems && !switchingFromBall)
+            {
+                if (!equipmentInventory.ToggleEquip(catalogItem.id)) return;
+            }
+            else if (!equipmentInventory.TryEquip(catalogItem.id)) return;
+        }
         SelectedIndex = selection;
         if (catalogItem == null && string.IsNullOrEmpty(chosen.equipmentId) && chosen.equipmentObject != null)
         {

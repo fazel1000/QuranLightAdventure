@@ -18,8 +18,9 @@ public static class JourneySkeletonGuardSetup
         var roots = scene.GetRootGameObjects();
         var combat = roots.SelectMany(go => go.GetComponentsInChildren<JourneyPlayerCombat>(true)).FirstOrDefault();
         var template = Selection.activeGameObject != null ? Selection.activeGameObject.GetComponentInParent<JourneySkeletonEnemy>() : null;
+        if (IsTreestor(template)) template = null;
         if (template == null) template = roots.SelectMany(go => go.GetComponentsInChildren<JourneySkeletonEnemy>(true))
-            .FirstOrDefault(enemy => enemy.modelAnimator != null && enemy.bladeBase != null && enemy.bladeTip != null);
+            .FirstOrDefault(enemy => !IsTreestor(enemy) && enemy.modelAnimator != null && enemy.bladeBase != null && enemy.bladeTip != null);
         GameObject asset = template == null ? AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) : null;
         if (combat == null || template == null && asset == null)
         { Debug.LogError("A configured Player Combat and the Skeleton model/template are required in this scene."); return; }
@@ -69,6 +70,10 @@ public static class JourneySkeletonGuardSetup
         if (onMesh) Debug.Log("Skeleton guard created with three independent patrol points. Move/add/reorder Patrol Points, set Detection Distance, then save scene. Duplicate the entire Skeleton Guard Group for independent routes.", enemy);
         else Debug.LogWarning("Skeleton created, but no baked NavMesh was found near the placement. Bake a NavMeshSurface or move the group onto an existing NavMesh before Play.", enemy);
     }
+    private static bool IsTreestor(JourneySkeletonEnemy enemy) =>
+        enemy && enemy.modelAnimator && enemy.modelAnimator.runtimeAnimatorController &&
+        enemy.modelAnimator.runtimeAnimatorController.name == "Treestor_Guard";
+
     public static void AddPoint(JourneySkeletonEnemy enemy)
     {
         if (enemy == null || EditorApplication.isPlayingOrWillChangePlaymode) return;

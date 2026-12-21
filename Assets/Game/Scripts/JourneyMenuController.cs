@@ -43,6 +43,16 @@ public sealed class JourneyMenuController : MonoBehaviour
     private Vector3 sceneStartPosition;
     private Quaternion sceneStartRotation;
     private bool capturedScenePose;
+    [System.Serializable]
+    private class ResumePose
+    {
+        public Vector3 feet;
+        public float yaw;
+    }
+    private readonly ResumePose lastGrounded = new ResumePose();
+    private string resumeKey;
+    private bool poseDirty;
+    private float nextSave;
     public bool HasStartedGame { get; private set; }
     public bool IsGameplayActive => HasStartedGame && !IsMenuOpen;
 
@@ -121,6 +131,8 @@ public sealed class JourneyMenuController : MonoBehaviour
 
     private void LateUpdate()
     {
+        RememberGroundedPose();
+        if (poseDirty && Time.unscaledTime >= nextSave) SavePose();
         // Gameplay also uses absolute UI positions for the joystick, camera drag
         // and radial button. A locked cursor prevents desktop UI raycasts.
         Cursor.lockState = CursorLockMode.None;
@@ -167,6 +179,55 @@ public sealed class JourneyMenuController : MonoBehaviour
         capturedScenePose = true;
     }
 
+    private void RememberGroundedPose()
+    {
+        if (!IsGameplayActive || !player || !player.isActiveAndEnabled || player.IsDead ||
+            JourneyRideSession.IsOccupied || JourneyPlayerSwimming.IsSwimming ||
+            player.Driver == null || !player.Driver.IsGrounded) return;
+
+        // UnitDriverController.SetPosition expects feet rather than the capsule center.
+        Vector3 feet = player.Feet;
+        float yaw = player.transform.eulerAngles.y;
+        if ((feet - lastGrounded.feet).sqrMagnitude < 0.0001f &&
+            Mathf.Abs(Mathf.DeltaAngle(lastGrounded.yaw, yaw)) < 0.5f) return;
+        lastGrounded.feet = feet;
+        lastGrounded.yaw = yaw;
+        poseDirty = true;
+    }
+
+    private void SavePose()
+    {
+        if (!poseDirty || string.IsNullOrEmpty(resumeKey)) return;
+        PlayerPrefs.SetString(resumeKey, JsonUtility.ToJson(lastGrounded));
+        PlayerPrefs.Save();
+        poseDirty = false;
+        nextSave = Time.unscaledTime + 5f;
+    }
+
+    private void FlushPose()
+    {
+        RememberGroundedPose();
+        SavePose();
+    }
+
+    private void OnApplicationPause(bool paused) { if (paused) FlushPose(); }
+    private void OnApplicationFocus(bool focused) { if (!focused) FlushPose(); }
+    private void OnApplicationQuit() => SavePose();
+
+    private ResumePose LoadPose()
+    {
+        resumeKey = JourneyPlayProgress.Key(gameObject.scene, "Player");
+        if (!PlayerPrefs.HasKey(resumeKey)) return null;
+        try
+        {
+            var pose = JsonUtility.FromJson<ResumePose>(PlayerPrefs.GetString(resumeKey));
+            if (pose != null && float.IsFinite(pose.feet.sqrMagnitude) && float.IsFinite(pose.yaw))
+                return pose;
+        }
+        catch (System.ArgumentException) { }
+        return null;
+    }
+
     public void StartGame()
     {
         if (!isActiveAndEnabled || IsGameplayActive || firstLanguageOpen) return;
@@ -174,13 +235,16 @@ public sealed class JourneyMenuController : MonoBehaviour
         {
             if (player == null || player.Driver == null) return;
             if (!capturedScenePose) CaptureScenePose();
-            player.Driver.SetPosition(sceneStartPosition);
-            player.Driver.SetRotation(sceneStartRotation);
+            var saved = LoadPose();
+            Quaternion facing = saved == null ? sceneStartRotation : Quaternion.Euler(0f, saved.yaw, 0f);
+            player.Driver.SetPosition(saved == null ? sceneStartPosition : saved.feet);
+            player.Driver.SetRotation(facing);
+            player.Driver.ResetVerticalVelocity();
             var presets = FindFirstObjectByType<JourneyCameraPresets>(FindObjectsInactive.Include);
             var shot = presets != null ? presets.thirdPersonShot : null;
             if (shot != null && shot.ShotType.GetSystem(GameCreator.Runtime.Cameras.ShotSystemThirdPerson.ID)
                 is GameCreator.Runtime.Cameras.ShotSystemThirdPerson orbit)
-                orbit.SetRotation(new Vector2(orbit.Pitch, sceneStartRotation.eulerAngles.y));
+                orbit.SetRotation(new Vector2(orbit.Pitch, facing.eulerAngles.y));
             HasStartedGame = true;
         }
         HideMenusForGameplay();
@@ -230,6 +294,7 @@ public sealed class JourneyMenuController : MonoBehaviour
 
     public void QuitGame()
     {
+        FlushPose();
         // Application.Quit alone does nothing in the Unity Editor.
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
@@ -240,6 +305,7 @@ public sealed class JourneyMenuController : MonoBehaviour
 
     private void ShowPanel(GameObject target)
     {
+        if (IsGameplayActive) FlushPose();
         if (target == null) return;
 
         ClearSelection();
@@ -452,6 +518,7 @@ public sealed class JourneyMenuController : MonoBehaviour
 
     private void OnDisable()
     {
+        SavePose();
         BindButtons(false);
         if (IsMenuOpen) RestoreGameplayInput();
     }

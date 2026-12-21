@@ -101,6 +101,7 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
          animator.GetLayerIndex(pickupLayerName) >= 0 &&
          animator.GetLayerWeight(animator.GetLayerIndex(pickupLayerName)) > 0.01f);
     public void CancelForRespawn() { SuspendInteraction(); }
+    public AudioClip ThrowClip => throwSound;
     public Transform HandSocket => handSocket;
     public Transform ThrowOrigin => throwOrigin;
     public void BindCharacterSockets(Animator replacement, Transform hand, Transform origin)

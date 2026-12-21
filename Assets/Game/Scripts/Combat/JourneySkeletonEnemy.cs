@@ -78,9 +78,12 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     private readonly Vector3[] corners = new Vector3[128];
     private Vector3 home, lastSafe;
     private int receivedHits;
+    public const int BallsToDefeat = 10;
+    public int BallHits { get; private set; }
     private bool ready, attacking, attackHitDone, attackObserved, pausedAnimation;
     private float nextThink, waitUntil, nextAttack, attackStarted, savedAnimatorSpeed;
     private string currentAnimation;
+    private bool hasWalk;
     private int routeIndex, routeDirection = 1;
     private bool routeTravelling, sleeping, animatorBeforeSleep;
     private bool HasRoute => patrolPoints != null && System.Array.Exists(patrolPoints, point => point != null);
@@ -123,6 +126,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
         agent.autoRepath = false;
         agent.stoppingDistance = 0.1f;
         modelAnimator.applyRootMotion = false;
+        hasWalk = modelAnimator.HasState(0, Animator.StringToHash("Base Layer.Walk"));
         mode = Mode.Patrol;
         nextThink = Time.time + Random.Range(0f, thinkInterval);
         ready = true;
@@ -169,7 +173,11 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
             nextThink = Time.time + Mathf.Max(0.1f, thinkInterval);
             Think();
         }
-        if (!attacking) PlayAnimation(agent.velocity.sqrMagnitude > 0.02f ? "Run" : "Idle");
+        if (!attacking)
+        {
+            string movement = hasWalk && mode != Mode.Chase ? "Walk" : "Run";
+            PlayAnimation(agent.velocity.sqrMagnitude > 0.02f ? movement : "Idle");
+        }
     }
 
     private void Think()
@@ -454,11 +462,24 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     public void ReceiveSwordHit(JourneyPlayerCombat source)
     {
         if (!ready || IsDead || source != playerCombat || !source.GameplayActive) return;
+        receivedHits++;
+        ResolveHit(receivedHits >= Mathf.Max(1, swordHitsToDie));
+    }
+
+    public bool ReceiveBallHit(JourneyPlayerCombat source)
+    {
+        if (!ready || IsDead || source != playerCombat || !source.WorldGameplayActive) return false;
+        BallHits++;
+        ResolveHit(BallHits >= BallsToDefeat);
+        return true;
+    }
+
+    private void ResolveHit(bool lethal)
+    {
         if (sleeping)
         { sleeping = false; modelAnimator.enabled = animatorBeforeSleep; currentAnimation = null; nextThink = 0f; routeTravelling = false; }
-        receivedHits++;
         if (effectsSource != null && hitSound != null) effectsSource.PlayOneShot(hitSound);
-        if (receivedHits < Mathf.Max(1, swordHitsToDie)) return;
+        if (!lethal) return;
         mode = Mode.Dead;
         EndRebound();
         attacking = false;

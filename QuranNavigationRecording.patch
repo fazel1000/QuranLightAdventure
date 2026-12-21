@@ -1,0 +1,170 @@
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 2e9770a..9709eca 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -30,9 +30,16 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     [SerializeField] private Sprite lockIcon;
+     [Header("Reader Feedback")]
+     [SerializeField] private AudioClip quranOpenSound;
++    [Tooltip("Back, previous, next and opening an unlocked surah.")]
++    [SerializeField] private AudioClip navigationSound;
+     [SerializeField] private bool showRecordingAnimation = true;
+     private RawImage recordingImage;
+     private Image hiddenStars;
++    private Graphic recordingBackground;
++    private Color originalBackground;
++    private RectTransform recordingText;
++    private Vector2 originalTextMin;
++    private int recordingSlot = -1;
+     private float recordingStart;
+     private int lastFrame;
+     [SerializeField, Range(0f, 1f)] private float tapVolume = 0.8f;
+@@ -88,7 +95,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         if (activeReader == this) Close();
+     }
+ 
+-    private void Feedback(AudioClip clip)
++    private void Feedback(AudioClip clip, bool vibrate = true)
+     {
+         if (tapSource) tapSource.Stop();
+         if (clip && tapVolume > 0f)
+@@ -105,7 +112,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+             tapSource.Play();
+         }
+ #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+-        if (lightHaptic)
++        if (vibrate && lightHaptic)
+         {
+             CandyCoded.HapticFeedback.HapticFeedback.LightFeedback();
+         }
+@@ -116,42 +123,67 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     {
+         if (recordingImage) recordingImage.enabled = false;
+         if (hiddenStars) hiddenStars.enabled = hiddenStars.sprite != null;
++        if (recordingBackground) recordingBackground.color = originalBackground;
++        if (recordingText) recordingText.anchorMin = originalTextMin;
++        recordingBackground = null;
++        recordingText = null;
+         hiddenStars = null;
++        recordingImage = null;
++        recordingSlot = -1;
++    }
++
++    private void BeginRecordingVisuals(Card card)
++    {
++        recordingBackground = card.button.targetGraphic;
++        if (recordingBackground)
++        {
++            originalBackground = recordingBackground.color;
++            recordingBackground.color = originalBackground * new Color(.78f, 1f, .83f, 1f);
++        }
++        if (!showRecordingAnimation || !card.stars) return;
++        var sheet = Resources.Load<Texture2D>("JourneyRecordingChick");
++        if (!sheet) return;
++
++        hiddenStars = card.stars;
++        hiddenStars.enabled = false;
++        var root = (RectTransform)card.button.transform;
++        var center = new Vector2(.14f, .5f);
++        recordingImage = SharedGraphic<RawImage>(root, "Recording Chick", center, center);
++        recordingImage.texture = sheet;
++
++        // Scale the previous fit-in-stars size uniformly, keeping the verse clear.
++        const float aspect = 192f / 80f;
++        Vector2 area = hiddenStars.rectTransform.rect.size;
++        float height = 2.5f * Mathf.Min(area.y, area.x / aspect);
++        float width = height * aspect;
++        float halfWidth = width / (2f * Mathf.Max(1f, root.rect.width));
++        center.x = Mathf.Max(center.x, halfWidth + .01f);
++        RectTransform rect = recordingImage.rectTransform;
++        rect.anchorMin = rect.anchorMax = center;
++        rect.anchoredPosition = Vector2.zero;
++        rect.sizeDelta = new Vector2(width, height);
++        recordingText = card.text.rectTransform;
++        originalTextMin = recordingText.anchorMin;
++        recordingText.anchorMin = new Vector2(Mathf.Max(originalTextMin.x, center.x + halfWidth + .01f), originalTextMin.y);
++        recordingImage.enabled = true;
++        recordingStart = Time.unscaledTime;
++        lastFrame = -1;
+     }
+ 
+     private void UpdateRecording()
+     {
+-        if (!showRecordingAnimation || chapter < 0 || selected < 0 || !voice.IsRecording)
++        if (chapter < 0 || selected < 0 || !voice.IsRecording)
+         {
+-            if (hiddenStars) HideRecording();
++            if (recordingSlot >= 0) HideRecording();
+             return;
+         }
+-
+-        Image stars = verses[selected].stars;
+-        if (!stars) return;
+-        if (hiddenStars != stars)
++        if (recordingSlot != selected)
+         {
+             HideRecording();
+-            recordingImage = SharedGraphic<RawImage>(stars.transform, "Recording Chick", Vector2.zero, Vector2.one);
+-            if (!recordingImage.TryGetComponent<AspectRatioFitter>(out var fit))
+-            {
+-                fit = recordingImage.gameObject.AddComponent<AspectRatioFitter>();
+-                fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+-                fit.aspectRatio = 192f / 80f;
+-            }
+-            recordingImage.texture = Resources.Load<Texture2D>("JourneyRecordingChick");
+-            if (!recordingImage.texture)
+-            {
+-                recordingImage.enabled = false;
+-                showRecordingAnimation = false;
+-                return;
+-            }
+-            hiddenStars = stars;
+-            stars.enabled = false;
+-            recordingImage.enabled = true;
+-            recordingStart = Time.unscaledTime;
+-            lastFrame = -1;
++            recordingSlot = selected;
++            BeginRecordingVisuals(verses[selected]);
+         }
++        if (!recordingImage) return;
+         // Four columns, eight rows, top left first. Only update UVs when the frame changes.
+         int frame = Mathf.FloorToInt((Time.unscaledTime - recordingStart) * 11f) % 32;
+         if (frame == lastFrame) return;
+@@ -257,11 +289,16 @@ public sealed class JourneyQuranReader : MonoBehaviour
+ 
+     private void Back()
+     {
+-        if (chapter < 0) { Close(); return; }
+-        voice.ReleaseReaderVerse();
+-        chapter = -1;
+-        page = chapterListPage;
+-        Render();
++        if (chapter < 0) Close();
++        else
++        {
++            voice.ReleaseReaderVerse();
++            chapter = -1;
++            page = chapterListPage;
++            Render();
++        }
++        // Play after Close stops the old clip, or after the microphone is released.
++        Feedback(navigationSound, false);
+     }
+ 
+     private void OpenChapter(int slot)
+@@ -272,6 +309,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         chapter = index;
+         page = 0;
+         Render();
++        Feedback(navigationSound, false);
+     }
+ 
+     private void Move(int delta)
+@@ -279,6 +317,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         if (chapter >= 0) voice.ReleaseReaderVerse();
+         page += delta;
+         Render();
++        Feedback(navigationSound, false);
+     }
+ 
+     private int VerseNumber(int slot) => page * verses.Length + slot + 1;

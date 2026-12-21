@@ -1,0 +1,286 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyChestSetup.cs b/Assets/Game/Scripts/Editor/JourneyChestSetup.cs
+index 01ab1be..920a8a6 100644
+--- a/Assets/Game/Scripts/Editor/JourneyChestSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyChestSetup.cs
+@@ -21,6 +21,22 @@ public static class JourneyChestSetup
+     private static T[] All<T>(Scene scene) where T : Component =>
+         scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<T>(true)).ToArray();
+ 
++    [MenuItem("Quran Kids/Chests/Reset Completed Chests")]
++    private static void ResetCompletedChests()
++    {
++        var scene = SceneManager.GetActiveScene();
++        if (!EditorUtility.DisplayDialog("Reset completed chests",
++            "Close all ten chests in " + scene.name + " for the next Play session? Coins, recitation records and player position will be kept.",
++            "Reset chests", "Cancel")) return;
++        for (int i = 1; i <= 10; i++)
++            PlayerPrefs.DeleteKey(JourneyPlayProgress.Key(scene, "Chest." + i));
++        PlayerPrefs.Save();
++    }
++
++    [MenuItem("Quran Kids/Chests/Reset Completed Chests", true)]
++    private static bool CanResetCompletedChests() =>
++        !EditorApplication.isPlayingOrWillChangePlaymode && All<JourneyChestQuiz>(SceneManager.GetActiveScene()).Length > 0;
++
+     [MenuItem("Quran Kids/Chests/Setup Ten Question Chests")]
+     public static void SetupTen()
+     {
+diff --git a/Assets/Game/Scripts/JourneyChestPanel.cs b/Assets/Game/Scripts/JourneyChestPanel.cs
+index c24bcda..7d97795 100644
+--- a/Assets/Game/Scripts/JourneyChestPanel.cs
++++ b/Assets/Game/Scripts/JourneyChestPanel.cs
+@@ -93,6 +93,7 @@ public sealed class JourneyChestPanel : MonoBehaviour
+         question++;
+         if (question == 10)
+         {
++            owner.MarkCompleted();
+             finishing = true;
+             foreach (var button in answerButtons) button.gameObject.SetActive(false);
+             Refresh(); StartCoroutine(FadeOut());
+diff --git a/Assets/Game/Scripts/JourneyChestQuiz.cs b/Assets/Game/Scripts/JourneyChestQuiz.cs
+index 3e48121..eb6a7af 100644
+--- a/Assets/Game/Scripts/JourneyChestQuiz.cs
++++ b/Assets/Game/Scripts/JourneyChestQuiz.cs
+@@ -38,13 +38,25 @@ public sealed class JourneyChestQuiz : MonoBehaviour
+         if (!quizPanel) quizPanel = FindFirstObjectByType<JourneyChestPanel>(FindObjectsInactive.Include);
+         SetEffects(false);
+     }
+-    private void OnEnable() { if (!Completed) SetClosedPose(); }
+-    private void SetClosedPose()
++    private string CompletionKey => JourneyPlayProgress.Key(gameObject.scene, "Chest." + chestNumber);
++
++    private void OnEnable()
++    {
++        Completed = PlayerPrefs.GetInt(CompletionKey, 0) == 1;
++        ApplyPose();
++    }
++
++    private void ApplyPose()
+     {
+         if (!chestAnimator) return;
+         chestAnimator.enabled = true;
+-        if (chestAnimator.HasState(0, Animator.StringToHash("Base Layer.Closed")))
+-        { chestAnimator.Play("Base Layer.Closed", 0, 0f); chestAnimator.Update(0f); }
++        chestAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
++        int state = Animator.StringToHash(Completed ? "Base Layer.Opening" : "Base Layer.Closed");
++        if (chestAnimator.HasState(0, state))
++        {
++            chestAnimator.Play(state, 0, Completed ? 1f : 0f);
++            chestAnimator.Update(0f);
++        }
+         chestAnimator.enabled = false;
+     }
+     private bool CanOpen => !Completed && !IsBusy && !JourneyRadialMenu.IsOpen &&
+@@ -125,7 +137,20 @@ public sealed class JourneyChestQuiz : MonoBehaviour
+             if (value) ps.Play(false);
+             else ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+     }
+-    public void FinishQuiz() { Completed = true; Release(); }
++    // Commit at answer ten, before the result delay or panel fade can be interrupted.
++    internal void MarkCompleted()
++    {
++        if (!running || Completed) return;
++        Completed = true;
++        PlayerPrefs.SetInt(CompletionKey, 1);
++        PlayerPrefs.Save();
++    }
++
++    public void FinishQuiz()
++    {
++        Release();
++        if (isActiveAndEnabled) ApplyPose();
++    }
+     private void Release()
+     {
+         if (!running) return;
+diff --git a/Assets/Game/Scripts/JourneyMenuController.cs b/Assets/Game/Scripts/JourneyMenuController.cs
+index 4e54046..f623bf9 100644
+--- a/Assets/Game/Scripts/JourneyMenuController.cs
++++ b/Assets/Game/Scripts/JourneyMenuController.cs
+@@ -43,6 +43,16 @@ public sealed class JourneyMenuController : MonoBehaviour
+     private Vector3 sceneStartPosition;
+     private Quaternion sceneStartRotation;
+     private bool capturedScenePose;
++    [System.Serializable]
++    private class ResumePose
++    {
++        public Vector3 feet;
++        public float yaw;
++    }
++    private readonly ResumePose lastGrounded = new ResumePose();
++    private string resumeKey;
++    private bool poseDirty;
++    private float nextSave;
+     public bool HasStartedGame { get; private set; }
+     public bool IsGameplayActive => HasStartedGame && !IsMenuOpen;
+ 
+@@ -121,6 +131,8 @@ public sealed class JourneyMenuController : MonoBehaviour
+ 
+     private void LateUpdate()
+     {
++        RememberGroundedPose();
++        if (poseDirty && Time.unscaledTime >= nextSave) SavePose();
+         // Gameplay also uses absolute UI positions for the joystick, camera drag
+         // and radial button. A locked cursor prevents desktop UI raycasts.
+         Cursor.lockState = CursorLockMode.None;
+@@ -167,6 +179,55 @@ public sealed class JourneyMenuController : MonoBehaviour
+         capturedScenePose = true;
+     }
+ 
++    private void RememberGroundedPose()
++    {
++        if (!IsGameplayActive || !player || !player.isActiveAndEnabled || player.IsDead ||
++            JourneyRideSession.IsOccupied || JourneyPlayerSwimming.IsSwimming ||
++            player.Driver == null || !player.Driver.IsGrounded) return;
++
++        // UnitDriverController.SetPosition expects feet rather than the capsule center.
++        Vector3 feet = player.Feet;
++        float yaw = player.transform.eulerAngles.y;
++        if ((feet - lastGrounded.feet).sqrMagnitude < 0.0001f &&
++            Mathf.Abs(Mathf.DeltaAngle(lastGrounded.yaw, yaw)) < 0.5f) return;
++        lastGrounded.feet = feet;
++        lastGrounded.yaw = yaw;
++        poseDirty = true;
++    }
++
++    private void SavePose()
++    {
++        if (!poseDirty || string.IsNullOrEmpty(resumeKey)) return;
++        PlayerPrefs.SetString(resumeKey, JsonUtility.ToJson(lastGrounded));
++        PlayerPrefs.Save();
++        poseDirty = false;
++        nextSave = Time.unscaledTime + 5f;
++    }
++
++    private void FlushPose()
++    {
++        RememberGroundedPose();
++        SavePose();
++    }
++
++    private void OnApplicationPause(bool paused) { if (paused) FlushPose(); }
++    private void OnApplicationFocus(bool focused) { if (!focused) FlushPose(); }
++    private void OnApplicationQuit() => SavePose();
++
++    private ResumePose LoadPose()
++    {
++        resumeKey = JourneyPlayProgress.Key(gameObject.scene, "Player");
++        if (!PlayerPrefs.HasKey(resumeKey)) return null;
++        try
++        {
++            var pose = JsonUtility.FromJson<ResumePose>(PlayerPrefs.GetString(resumeKey));
++            if (pose != null && float.IsFinite(pose.feet.sqrMagnitude) && float.IsFinite(pose.yaw))
++                return pose;
++        }
++        catch (System.ArgumentException) { }
++        return null;
++    }
++
+     public void StartGame()
+     {
+         if (!isActiveAndEnabled || IsGameplayActive || firstLanguageOpen) return;
+@@ -174,13 +235,16 @@ public sealed class JourneyMenuController : MonoBehaviour
+         {
+             if (player == null || player.Driver == null) return;
+             if (!capturedScenePose) CaptureScenePose();
+-            player.Driver.SetPosition(sceneStartPosition);
+-            player.Driver.SetRotation(sceneStartRotation);
++            var saved = LoadPose();
++            Quaternion facing = saved == null ? sceneStartRotation : Quaternion.Euler(0f, saved.yaw, 0f);
++            player.Driver.SetPosition(saved == null ? sceneStartPosition : saved.feet);
++            player.Driver.SetRotation(facing);
++            player.Driver.ResetVerticalVelocity();
+             var presets = FindFirstObjectByType<JourneyCameraPresets>(FindObjectsInactive.Include);
+             var shot = presets != null ? presets.thirdPersonShot : null;
+             if (shot != null && shot.ShotType.GetSystem(GameCreator.Runtime.Cameras.ShotSystemThirdPerson.ID)
+                 is GameCreator.Runtime.Cameras.ShotSystemThirdPerson orbit)
+-                orbit.SetRotation(new Vector2(orbit.Pitch, sceneStartRotation.eulerAngles.y));
++                orbit.SetRotation(new Vector2(orbit.Pitch, facing.eulerAngles.y));
+             HasStartedGame = true;
+         }
+         HideMenusForGameplay();
+@@ -230,6 +294,7 @@ public sealed class JourneyMenuController : MonoBehaviour
+ 
+     public void QuitGame()
+     {
++        FlushPose();
+         // Application.Quit alone does nothing in the Unity Editor.
+ #if UNITY_EDITOR
+         UnityEditor.EditorApplication.isPlaying = false;
+@@ -240,6 +305,7 @@ public sealed class JourneyMenuController : MonoBehaviour
+ 
+     private void ShowPanel(GameObject target)
+     {
++        if (IsGameplayActive) FlushPose();
+         if (target == null) return;
+ 
+         ClearSelection();
+@@ -452,6 +518,7 @@ public sealed class JourneyMenuController : MonoBehaviour
+ 
+     private void OnDisable()
+     {
++        SavePose();
+         BindButtons(false);
+         if (IsMenuOpen) RestoreGameplayInput();
+     }
+diff --git a/Assets/Game/Scripts/JourneyPlayProgress.cs b/Assets/Game/Scripts/JourneyPlayProgress.cs
+new file mode 100644
+index 0000000..e85a384
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyPlayProgress.cs
+@@ -0,0 +1,29 @@
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++public static class JourneyPlayProgress
++{
++    // Android may restore PlayerPrefs after reinstall. Updates keep the same first install time.
++    private static string installation;
++    public static string Key(Scene scene, string item)
++    {
++        if (installation == null) installation = InstallId();
++        return "JourneyOfLight.Play.v1." + installation + "." + scene.name + "." + item;
++    }
++
++    private static string InstallId()
++    {
++#if UNITY_ANDROID && !UNITY_EDITOR
++        try
++        {
++            using var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
++            using var activity = unity.GetStatic<AndroidJavaObject>("currentActivity");
++            using var manager = activity.Call<AndroidJavaObject>("getPackageManager");
++            using var info = manager.Call<AndroidJavaObject>("getPackageInfo", Application.identifier, 0);
++            return info.Get<long>("firstInstallTime").ToString(System.Globalization.CultureInfo.InvariantCulture);
++        }
++        catch (System.Exception ex) { Debug.LogWarning("Cannot read installation date: " + ex.Message); }
++#endif
++        return "local";
++    }
++}
+diff --git a/Assets/Game/Scripts/JourneyPlayProgress.cs.meta b/Assets/Game/Scripts/JourneyPlayProgress.cs.meta
+new file mode 100644
+index 0000000..950df73
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyPlayProgress.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 96ae428fc9c349eb831892d845dee72e
+diff --git a/Assets/Scenes/First Grade of Elementary School.unity b/Assets/Scenes/First Grade of Elementary School.unity
+index 13e0991..8339bfa 100644
+--- a/Assets/Scenes/First Grade of Elementary School.unity	
++++ b/Assets/Scenes/First Grade of Elementary School.unity	
+@@ -405463,10 +405463,10 @@ MonoBehaviour:
+   resultSeconds: 1.5
+   fadeSeconds: 0.4
+   scoreTarget: {fileID: 289486552}
+-  chestClickSound: {fileID: 0}
++  chestClickSound: {fileID: 8300000, guid: 8eef4cc43e8c54246b05291ddf2f44fa, type: 3}
+   panelOpenSound: {fileID: 0}
+-  correctAnswerSound: {fileID: 0}
+-  wrongAnswerSound: {fileID: 0}
++  correctAnswerSound: {fileID: 8300000, guid: d277e116012604f73833af4d67a01fa0, type: 3}
++  wrongAnswerSound: {fileID: 8300000, guid: dbde9f7b19c4944b298da7a0bdf1b292, type: 3}
+   panelCloseSound: {fileID: 0}
+   soundVolume: 1
+   soundMixer: {fileID: 0}

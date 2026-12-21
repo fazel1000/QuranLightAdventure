@@ -143,6 +143,14 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
         ToggleRecording();
     }
 
+    public void ShowReaderBest(TMP_Text target, float best)
+    {
+        if (!readerOpen || !target) return;
+        // A language refresh must not bring back the lower attempt.
+        if (target == percentText) visibleScore = best;
+        JourneyLocalization.WritePercent(target, best);
+    }
+
     public void ReleaseReaderVerse()
     {
         if (!readerOpen) return;

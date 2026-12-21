@@ -1,0 +1,167 @@
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 9a515bd..82935fd 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -25,7 +25,13 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     [SerializeField] private Sprite[] starsByCount = new Sprite[6];
+     [SerializeField] private QuranJsonRepository repository;
+     [SerializeField] private JourneyVerseVoicePanel voice;
+-    private readonly Dictionary<int, float> scores = new Dictionary<int, float>();
++    [Header("Surah Progress")]
++    [SerializeField] private Sprite starIcon;
++    [SerializeField] private Sprite lockIcon;
++    private const int MaxStars = 5;
++    private const string ScorePrefix = "JourneyOfLight.QuranReader.Best.v1.";
++    private TMP_Text progressText;
++    private Image progressStar;
+     private readonly List<RaycastResult> hits = new List<RaycastResult>();
+     private int chapter = -1, page, chapterListPage, selected = -1;
+ 
+@@ -119,8 +125,10 @@ public sealed class JourneyQuranReader : MonoBehaviour
+ 
+     private void OpenChapter(int slot)
+     {
++        int index = page * chapters.Length + slot;
++        if (chapter >= 0 || index < 0 || index >= catalog.Length || index > LastUnlocked()) return;
+         chapterListPage = page;
+-        chapter = page * chapters.Length + slot;
++        chapter = index;
+         page = 0;
+         Render();
+     }
+@@ -133,7 +141,85 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     }
+ 
+     private int VerseNumber(int slot) => page * verses.Length + slot + 1;
+-    private int ScoreKey(int slot) => catalog[chapter].number * 1000 + VerseNumber(slot);
++    private static string ScoreKey(Chapter surah, int verse) => ScorePrefix + surah.number + "." + verse;
++    private static int Stars(float score) => Mathf.Clamp(Mathf.RoundToInt(score / 20f), 0, MaxStars);
++    private static int Required(Chapter surah) => (MaxStars - 1) * surah.verses;
++
++    private static int Earned(Chapter surah)
++    {
++        int total = 0;
++        for (int verse = 1; verse <= surah.verses; verse++)
++            total += Stars(PlayerPrefs.GetFloat(ScoreKey(surah, verse), 0f));
++        return total;
++    }
++
++    private int LastUnlocked()
++    {
++        int index = 0;
++        while (index + 1 < catalog.Length && Earned(catalog[index]) >= Required(catalog[index]))
++            index++;
++        return index;
++    }
++
++    // The four readers reuse the same scene cards and header.
++    private static T SharedGraphic<T>(Transform parent, string name, Vector2 min, Vector2 max) where T : Graphic
++    {
++        Transform existing = parent.Find(name);
++        if (existing) return existing.GetComponent<T>();
++        var child = new GameObject(name, typeof(RectTransform));
++        child.layer = parent.gameObject.layer;
++        var rect = (RectTransform)child.transform;
++        rect.SetParent(parent, false);
++        rect.anchorMin = min;
++        rect.anchorMax = max;
++        rect.offsetMin = rect.offsetMax = Vector2.zero;
++        var graphic = child.AddComponent<T>();
++        graphic.raycastTarget = false;
++        return graphic;
++    }
++
++    private void ShowChapter(Card card, int index, bool locked)
++    {
++        card.button.interactable = !locked;
++        var icon = SharedGraphic<Image>(card.button.transform, "Surah Lock",
++            new Vector2(.025f, .29f), new Vector2(.165f, .71f));
++        icon.sprite = lockIcon;
++        icon.preserveAspect = true;
++        icon.enabled = locked && lockIcon != null;
++        var rect = card.text.rectTransform;
++        rect.anchorMin = new Vector2(icon.enabled ? .18f : .02f, rect.anchorMin.y);
++        JourneyLocalizedText.Write(card.text, catalog[index].title, true);
++    }
++
++    private void ShowProgress()
++    {
++        if (!progressText)
++        {
++            progressText = SharedGraphic<TextMeshProUGUI>(versePage.transform, "Surah Star Count",
++                new Vector2(.77f, .905f), new Vector2(.93f, .985f));
++            progressText.alignment = TextAlignmentOptions.Center;
++            progressText.enableAutoSizing = true;
++            progressText.fontSizeMin = 14;
++            progressText.fontSizeMax = 40;
++            progressStar = SharedGraphic<Image>(versePage.transform, "Surah Star",
++                new Vector2(.93f, .91f), new Vector2(.98f, .98f));
++            progressStar.preserveAspect = true;
++        }
++        progressStar.sprite = starIcon;
++        progressStar.enabled = starIcon != null;
++        progressText.font = verses[0].percent.font;
++        progressText.isRightToLeftText = false;
++        Chapter current = catalog[chapter];
++        // The last surah in each book has no successor. Show its full star capacity.
++        int target = chapter + 1 < catalog.Length ? Required(current) : MaxStars * current.verses;
++        string numbers = Earned(current) + "\u00A0/\u00A0" + target;
++        if (JourneyLocalization.Language != 1)
++        {
++            char zero = JourneyLocalization.Language == 2 ? '٠' : '۰';
++            for (int i = 0; i < 10; i++) numbers = numbers.Replace((char)('0' + i), (char)(zero + i));
++        }
++        progressText.text = numbers;
++    }
+ 
+     private void Render()
+     {
+@@ -150,18 +236,21 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         previous.interactable = page > 0;
+         next.interactable = start + cards.Length < count;
+         JourneyLocalizedText.Write(title, list ? "سوره‌ها" : catalog[chapter].title, !list);
++        int lastUnlocked = list ? LastUnlocked() : -1;
++        if (!list) ShowProgress();
+         for (int i = 0; i < cards.Length; i++)
+         {
+             Card card = cards[i];
+             card.button.gameObject.SetActive(start + i < count);
+             if (start + i >= count) continue;
+-            if (list) { JourneyLocalizedText.Write(card.text, catalog[start + i].title, true); continue; }
++            if (list) { ShowChapter(card, start + i, start + i > lastUnlocked); continue; }
+             Chapter current = catalog[chapter];
+             int number = VerseNumber(i);
+             JourneyLocalizedText.Write(card.text, number + "  " + repository.GetVerseDisplayText(current.number, number + current.dataOffset), true);
+             JourneyLocalizedText.Write(card.status, "برای تلاوت بزن");
+             card.percent.text = "—";
+-            bool graded = scores.TryGetValue(ScoreKey(i), out float score);
++            float score = PlayerPrefs.GetFloat(ScoreKey(current, number), -1f);
++            bool graded = score >= 0f;
+             if (graded) JourneyLocalization.WritePercent(card.percent, score);
+             SetStars(card, graded ? score : 0f);
+         }
+@@ -169,7 +258,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+ 
+     private void SetStars(Card card, float score)
+     {
+-        int count = Mathf.Clamp(Mathf.RoundToInt(score / 20f), 0, 5);
++        int count = Stars(score);
+         card.stars.sprite = count < starsByCount.Length ? starsByCount[count] : null;
+         card.stars.enabled = card.stars.sprite != null;
+     }
+@@ -185,7 +274,14 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     private void Scored(float score)
+     {
+         if (!panel.activeSelf || selected < 0) return;
+-        scores[ScoreKey(selected)] = score;
++        string key = ScoreKey(catalog[chapter], VerseNumber(selected));
++        if (score > PlayerPrefs.GetFloat(key, -1f))
++        {
++            PlayerPrefs.SetFloat(key, score);
++            PlayerPrefs.Save();
++            ShowProgress();
++        }
++        // Match the live percentage. Reopening the verse restores its personal best.
+         SetStars(verses[selected], score);
+     }
+ }

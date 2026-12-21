@@ -1,0 +1,193 @@
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 82935fd..cbca266 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -28,6 +28,24 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     [Header("Surah Progress")]
+     [SerializeField] private Sprite starIcon;
+     [SerializeField] private Sprite lockIcon;
++    [Header("Reader Feedback")]
++    [SerializeField] private AudioClip quranOpenSound;
++    [Tooltip("Short tap sound shared by start and stop. Recording waits for the start sound.")]
++    [SerializeField] private AudioClip verseTapSound;
++    [SerializeField, Range(0f, 1f)] private float tapVolume = 0.8f;
++    [SerializeField] private bool lightHaptic = true;
++    [Header("Reader Performance")]
++    [SerializeField] private bool reduceBackgroundLoad = true;
++    private static JourneyQuranReader activeReader;
++    public static bool IsOpen => activeReader != null;
++    public static bool WorldSuspended => IsOpen && activeReader.suspended;
++    private AudioSource tapSource;
++    private Camera worldCamera;
++    private CameraClearFlags savedClearFlags;
++    private int savedMask, savedFrameRate;
++    private float savedTimeScale;
++    private bool suspended, cappedFrameRate;
++
+     private const int MaxStars = 5;
+     private const string ScorePrefix = "JourneyOfLight.QuranReader.Best.v1.";
+     private TMP_Text progressText;
+@@ -64,11 +82,79 @@ public sealed class JourneyQuranReader : MonoBehaviour
+ 
+     private void OnDisable()
+     {
+-        if (bindings.Count > 0) Close();
++        if (activeReader == this) Close();
++    }
++
++    private float Feedback(AudioClip clip)
++    {
++        if (tapSource) tapSource.Stop();
++        float delay = 0f;
++        if (clip && tapVolume > 0f)
++        {
++            if (!tapSource)
++            {
++                tapSource = gameObject.AddComponent<AudioSource>();
++                tapSource.playOnAwake = false;
++                tapSource.spatialBlend = 0f;
++                tapSource.ignoreListenerPause = true;
++            }
++            tapSource.clip = clip;
++            tapSource.volume = tapVolume;
++            tapSource.Play();
++            delay = clip.length;
++        }
++#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
++        if (lightHaptic)
++        {
++            CandyCoded.HapticFeedback.HapticFeedback.LightFeedback();
++            delay = Mathf.Max(delay, 0.05f);
++        }
++#endif
++        return delay > 0f ? delay + 0.06f : 0f;
++    }
++
++    private void SuspendWorld(Camera cam)
++    {
++        if (!reduceBackgroundLoad || suspended) return;
++        suspended = true;
++        savedTimeScale = Time.timeScale;
++        Time.timeScale = 0f;
++        savedFrameRate = Application.targetFrameRate;
++        cappedFrameRate = Application.isMobilePlatform && (savedFrameRate <= 0 || savedFrameRate > 30);
++        if (cappedFrameRate) Application.targetFrameRate = 30;
++
++        // Keep Camera.main and its AudioListener available to gameplay services.
++        var canvas = panel.GetComponentInParent<Canvas>(true);
++        if (!canvas || canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay) return;
++        worldCamera = cam;
++        savedMask = cam.cullingMask;
++        savedClearFlags = cam.clearFlags;
++        cam.cullingMask = 0;
++        cam.clearFlags = CameraClearFlags.SolidColor;
++    }
++
++    private void ResumeWorld()
++    {
++        if (!suspended) return;
++        if (worldCamera)
++        {
++            worldCamera.cullingMask = savedMask;
++            worldCamera.clearFlags = savedClearFlags;
++        }
++        worldCamera = null;
++        if (cappedFrameRate) Application.targetFrameRate = savedFrameRate;
++        Time.timeScale = savedTimeScale;
++        suspended = false;
+     }
+ 
+     private void Update()
+     {
++        if (IsOpen)
++        {
++            if (activeReader == this && (!panel || !panel.activeInHierarchy || !voice || !voice.isActiveAndEnabled))
++                Close();
++            return;
++        }
+         transform.Rotate(Vector3.up, degreesPerSecond * Time.deltaTime, Space.World);
+         if (panel.activeSelf || JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen) return;
+         Vector2 point;
+@@ -93,15 +179,22 @@ public sealed class JourneyQuranReader : MonoBehaviour
+                 if (ui.module is GraphicRaycaster && ui.gameObject.GetComponentInParent<Selectable>()) return;
+         }
+         if (!voice.OpenReader()) return;
++        activeReader = this;
+         BindPanel();
+         chapter = -1;
+         page = 0;
+         panel.SetActive(true);
+         Render();
++        SuspendWorld(cam);
++        Feedback(quranOpenSound);
+     }
+ 
+     private void Close()
+     {
++        if (activeReader != this) return;
++        activeReader = null;
++        ResumeWorld();
++        if (tapSource) tapSource.Stop();
+         foreach (var binding in bindings)
+             if (binding.button) binding.button.onClick.RemoveListener(binding.action);
+         bindings.Clear();
+@@ -268,7 +361,12 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         if (voice.IsRecordPending || voice.IsAssessing || (voice.IsRecording && selected != slot)) return;
+         selected = slot;
+         Chapter current = catalog[chapter];
+-        voice.RecordReaderVerse(current.number, VerseNumber(slot) + current.dataOffset, verses[slot].percent, verses[slot].status);
++        bool stopping = voice.IsRecording;
++        // Start after the tap has faded. Finish the microphone capture before stop feedback.
++        float delay = stopping ? 0f : Feedback(verseTapSound);
++        voice.RecordReaderVerse(current.number, VerseNumber(slot) + current.dataOffset,
++            verses[slot].percent, verses[slot].status, delay);
++        if (stopping) Feedback(verseTapSound);
+     }
+ 
+     private void Scored(float score)
+diff --git a/Assets/Game/Scripts/JourneyVerseVoicePanel.cs b/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
+index c79ffe9..d53a058 100644
+--- a/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
++++ b/Assets/Game/Scripts/JourneyVerseVoicePanel.cs
+@@ -122,7 +122,7 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
+         return true;
+     }
+ 
+-    public void RecordReaderVerse(int surah, int dataVerse, TMP_Text score, TMP_Text status)
++    public void RecordReaderVerse(int surah, int dataVerse, TMP_Text score, TMP_Text status, float tapDelay = 0f)
+     {
+         if (!readerOpen || IsAssessing || IsRecordPending) return;
+         if (!IsRecording)
+@@ -130,7 +130,7 @@ public sealed class JourneyVerseVoicePanel : MonoBehaviour
+             surahNumber = surah;
+             verseNumber = dataVerse;
+             verseAudio = null;
+-            recordingPressDelay = 0f;
++            recordingPressDelay = Mathf.Max(0f, tapDelay);
+             percentText = score;
+             statusText = status;
+             if (!IsReady)
+diff --git a/Assets/Game/Scripts/UI/JourneyMinimap.cs b/Assets/Game/Scripts/UI/JourneyMinimap.cs
+index 17b3b64..c2ce397 100644
+--- a/Assets/Game/Scripts/UI/JourneyMinimap.cs
++++ b/Assets/Game/Scripts/UI/JourneyMinimap.cs
+@@ -24,6 +24,7 @@ public sealed class JourneyMinimap : MonoBehaviour
+     private float nextRefresh;
+     private void LateUpdate()
+     {
++        if (JourneyQuranReader.WorldSuspended) return;
+         bool visible = offlineMap != null && followTarget != null && mapImage != null && iconRoot != null && (menu == null || menu.IsGameplayActive);
+         if (rootUI != null && rootUI.activeSelf != visible) rootUI.SetActive(visible);
+         if (!visible || Time.unscaledTime < nextRefresh) return;
+diff --git a/Assets/Game/Scripts/UI/JourneyMinimapQuestGuide.cs b/Assets/Game/Scripts/UI/JourneyMinimapQuestGuide.cs
+index 9fc88b8..b28dc02 100644
+--- a/Assets/Game/Scripts/UI/JourneyMinimapQuestGuide.cs
++++ b/Assets/Game/Scripts/UI/JourneyMinimapQuestGuide.cs
+@@ -135,6 +135,7 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
+     }
+     private void LateUpdate()
+     {
++        if (JourneyQuranReader.WorldSuspended) return;
+         // Activities already finished earlier in this scene are not requested again.
+         while (!IsComplete && StepComplete()) { currentStep++; blinkStarted = Time.time; }
+         Transform target = Location();

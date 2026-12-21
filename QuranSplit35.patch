@@ -1,0 +1,550 @@
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 333e390..9fe011c 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -2,6 +2,7 @@ using System;
+ using System.Collections.Generic;
+ using TMPro;
+ using UnityEngine;
++using UnityEngine.Events;
+ using UnityEngine.EventSystems;
+ using UnityEngine.UI;
+ 
+@@ -28,28 +29,36 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     private readonly List<RaycastResult> hits = new List<RaycastResult>();
+     private int chapter = -1, page, chapterListPage, selected = -1;
+ 
+-    private void Awake()
++    // All world copies share one panel. Only the open book owns its callbacks.
++    private readonly List<(Button button, UnityAction action)> bindings = new List<(Button, UnityAction)>();
++
++    private void Bind(Button button, UnityAction action)
++    {
++        bindings.Add((button, action));
++        button.onClick.AddListener(action);
++    }
++
++    private void BindPanel()
+     {
+-        back.onClick.AddListener(Back);
+-        previous.onClick.AddListener(() => Move(-1));
+-        next.onClick.AddListener(() => Move(1));
++        voice.ScoreEvaluated += Scored;
++        Bind(back, Back);
++        Bind(previous, () => Move(-1));
++        Bind(next, () => Move(1));
+         for (int i = 0; i < chapters.Length; i++)
+         {
+             int slot = i;
+-            chapters[i].button.onClick.AddListener(() => OpenChapter(slot));
++            Bind(chapters[i].button, () => OpenChapter(slot));
+         }
+         for (int i = 0; i < verses.Length; i++)
+         {
+             int slot = i;
+-            verses[i].button.onClick.AddListener(() => Record(slot));
++            Bind(verses[i].button, () => Record(slot));
+         }
+     }
+ 
+-    private void OnEnable() => voice.ScoreEvaluated += Scored;
+     private void OnDisable()
+     {
+-        voice.ScoreEvaluated -= Scored;
+-        if (panel.activeSelf) Close();
++        if (bindings.Count > 0) Close();
+     }
+ 
+     private void Update()
+@@ -78,6 +87,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+                 if (ui.module is GraphicRaycaster && ui.gameObject.GetComponentInParent<Selectable>()) return;
+         }
+         if (!voice.OpenReader()) return;
++        BindPanel();
+         chapter = -1;
+         page = 0;
+         panel.SetActive(true);
+@@ -86,8 +96,15 @@ public sealed class JourneyQuranReader : MonoBehaviour
+ 
+     private void Close()
+     {
+-        voice.CloseReader();
+-        panel.SetActive(false);
++        foreach (var binding in bindings)
++            if (binding.button) binding.button.onClick.RemoveListener(binding.action);
++        bindings.Clear();
++        if (voice)
++        {
++            voice.ScoreEvaluated -= Scored;
++            voice.CloseReader();
++        }
++        if (panel) panel.SetActive(false);
+         selected = -1;
+     }
+ 
+diff --git a/Assets/Scenes/First Grade of Elementary School.unity b/Assets/Scenes/First Grade of Elementary School.unity
+index bee5cc3..6d270ce 100644
+--- a/Assets/Scenes/First Grade of Elementary School.unity	
++++ b/Assets/Scenes/First Grade of Elementary School.unity	
+@@ -300243,114 +300243,6 @@ MonoBehaviour:
+     status: {fileID: 700000000000000152}
+     stars: {fileID: 700000000000000156}
+   catalog:
+-  - number: 1
+-    verses: 7
+-    dataOffset: 0
+-    title: "\u0627\u0644\u0641\u0627\u062A\u062D\u0629"
+-  - number: 49
+-    verses: 18
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062D\u062C\u0631\u0627\u062A"
+-  - number: 60
+-    verses: 13
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0645\u062A\u062D\u0646\u0629"
+-  - number: 61
+-    verses: 14
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0635\u0641"
+-  - number: 62
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062C\u0645\u0639\u0629"
+-  - number: 63
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0646\u0627\u0641\u0642\u0648\u0646"
+-  - number: 64
+-    verses: 18
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u063A\u0627\u0628\u0646"
+-  - number: 65
+-    verses: 12
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0637\u0644\u0627\u0642"
+-  - number: 66
+-    verses: 12
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u062D\u0631\u064A\u0645"
+-  - number: 82
+-    verses: 19
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0627\u0646\u0641\u0637\u0627\u0631"
+-  - number: 86
+-    verses: 17
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0637\u0627\u0631\u0642"
+-  - number: 87
+-    verses: 19
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0623\u0639\u0644\u0649"
+-  - number: 91
+-    verses: 15
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0634\u0645\u0633"
+-  - number: 93
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0636\u062D\u0649"
+-  - number: 94
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0634\u0631\u062D"
+-  - number: 95
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u064A\u0646"
+-  - number: 96
+-    verses: 19
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0639\u0644\u0642"
+-  - number: 97
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0642\u062F\u0631"
+-  - number: 98
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0628\u064A\u0646\u0629"
+-  - number: 99
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0632\u0644\u0632\u0644\u0629"
+-  - number: 100
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0639\u0627\u062F\u064A\u0627\u062A"
+-  - number: 101
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0642\u0627\u0631\u0639\u0629"
+-  - number: 102
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u0643\u0627\u062B\u0631"
+-  - number: 103
+-    verses: 3
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0639\u0635\u0631"
+-  - number: 104
+-    verses: 9
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0647\u0645\u0632\u0629"
+-  - number: 105
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0641\u064A\u0644"
+-  - number: 106
+-    verses: 4
+-    dataOffset: 1
+-    title: "\u0642\u0631\u064A\u0634"
+   - number: 107
+     verses: 7
+     dataOffset: 1
+@@ -382003,78 +381895,6 @@ MonoBehaviour:
+     status: {fileID: 700000000000000152}
+     stars: {fileID: 700000000000000156}
+   catalog:
+-  - number: 1
+-    verses: 7
+-    dataOffset: 0
+-    title: "\u0627\u0644\u0641\u0627\u062A\u062D\u0629"
+-  - number: 49
+-    verses: 18
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062D\u062C\u0631\u0627\u062A"
+-  - number: 60
+-    verses: 13
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0645\u062A\u062D\u0646\u0629"
+-  - number: 61
+-    verses: 14
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0635\u0641"
+-  - number: 62
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062C\u0645\u0639\u0629"
+-  - number: 63
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0646\u0627\u0641\u0642\u0648\u0646"
+-  - number: 64
+-    verses: 18
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u063A\u0627\u0628\u0646"
+-  - number: 65
+-    verses: 12
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0637\u0644\u0627\u0642"
+-  - number: 66
+-    verses: 12
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u062D\u0631\u064A\u0645"
+-  - number: 82
+-    verses: 19
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0627\u0646\u0641\u0637\u0627\u0631"
+-  - number: 86
+-    verses: 17
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0637\u0627\u0631\u0642"
+-  - number: 87
+-    verses: 19
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0623\u0639\u0644\u0649"
+-  - number: 91
+-    verses: 15
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0634\u0645\u0633"
+-  - number: 93
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0636\u062D\u0649"
+-  - number: 94
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0634\u0631\u062D"
+-  - number: 95
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u064A\u0646"
+-  - number: 96
+-    verses: 19
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0639\u0644\u0642"
+-  - number: 97
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0642\u062F\u0631"
+   - number: 98
+     verses: 8
+     dataOffset: 1
+@@ -382111,38 +381931,6 @@ MonoBehaviour:
+     verses: 4
+     dataOffset: 1
+     title: "\u0642\u0631\u064A\u0634"
+-  - number: 107
+-    verses: 7
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0627\u0639\u0648\u0646"
+-  - number: 108
+-    verses: 3
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0643\u0648\u062B\u0631"
+-  - number: 109
+-    verses: 6
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0643\u0627\u0641\u0631\u0648\u0646"
+-  - number: 110
+-    verses: 3
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0646\u0635\u0631"
+-  - number: 111
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0633\u062F"
+-  - number: 112
+-    verses: 4
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0625\u062E\u0644\u0627\u0635"
+-  - number: 113
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0641\u0644\u0642"
+-  - number: 114
+-    verses: 6
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0646\u0627\u0633"
+   starsByCount:
+   - {fileID: 0}
+   - {fileID: 0}
+@@ -451296,42 +451084,6 @@ MonoBehaviour:
+     status: {fileID: 700000000000000152}
+     stars: {fileID: 700000000000000156}
+   catalog:
+-  - number: 1
+-    verses: 7
+-    dataOffset: 0
+-    title: "\u0627\u0644\u0641\u0627\u062A\u062D\u0629"
+-  - number: 49
+-    verses: 18
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062D\u062C\u0631\u0627\u062A"
+-  - number: 60
+-    verses: 13
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0645\u062A\u062D\u0646\u0629"
+-  - number: 61
+-    verses: 14
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0635\u0641"
+-  - number: 62
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062C\u0645\u0639\u0629"
+-  - number: 63
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0646\u0627\u0641\u0642\u0648\u0646"
+-  - number: 64
+-    verses: 18
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u063A\u0627\u0628\u0646"
+-  - number: 65
+-    verses: 12
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0637\u0644\u0627\u0642"
+-  - number: 66
+-    verses: 12
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u062D\u0631\u064A\u0645"
+   - number: 82
+     verses: 19
+     dataOffset: 1
+@@ -451368,74 +451120,6 @@ MonoBehaviour:
+     verses: 5
+     dataOffset: 1
+     title: "\u0627\u0644\u0642\u062F\u0631"
+-  - number: 98
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0628\u064A\u0646\u0629"
+-  - number: 99
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0632\u0644\u0632\u0644\u0629"
+-  - number: 100
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0639\u0627\u062F\u064A\u0627\u062A"
+-  - number: 101
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0642\u0627\u0631\u0639\u0629"
+-  - number: 102
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u0643\u0627\u062B\u0631"
+-  - number: 103
+-    verses: 3
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0639\u0635\u0631"
+-  - number: 104
+-    verses: 9
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0647\u0645\u0632\u0629"
+-  - number: 105
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0641\u064A\u0644"
+-  - number: 106
+-    verses: 4
+-    dataOffset: 1
+-    title: "\u0642\u0631\u064A\u0634"
+-  - number: 107
+-    verses: 7
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0627\u0639\u0648\u0646"
+-  - number: 108
+-    verses: 3
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0643\u0648\u062B\u0631"
+-  - number: 109
+-    verses: 6
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0643\u0627\u0641\u0631\u0648\u0646"
+-  - number: 110
+-    verses: 3
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0646\u0635\u0631"
+-  - number: 111
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0633\u062F"
+-  - number: 112
+-    verses: 4
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0625\u062E\u0644\u0627\u0635"
+-  - number: 113
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0641\u0644\u0642"
+-  - number: 114
+-    verses: 6
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0646\u0627\u0633"
+   starsByCount:
+   - {fileID: 0}
+   - {fileID: 0}
+@@ -460439,110 +460123,6 @@ MonoBehaviour:
+     verses: 12
+     dataOffset: 1
+     title: "\u0627\u0644\u062A\u062D\u0631\u064A\u0645"
+-  - number: 82
+-    verses: 19
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0627\u0646\u0641\u0637\u0627\u0631"
+-  - number: 86
+-    verses: 17
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0637\u0627\u0631\u0642"
+-  - number: 87
+-    verses: 19
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0623\u0639\u0644\u0649"
+-  - number: 91
+-    verses: 15
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0634\u0645\u0633"
+-  - number: 93
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0636\u062D\u0649"
+-  - number: 94
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0634\u0631\u062D"
+-  - number: 95
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u064A\u0646"
+-  - number: 96
+-    verses: 19
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0639\u0644\u0642"
+-  - number: 97
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0642\u062F\u0631"
+-  - number: 98
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0628\u064A\u0646\u0629"
+-  - number: 99
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0632\u0644\u0632\u0644\u0629"
+-  - number: 100
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0639\u0627\u062F\u064A\u0627\u062A"
+-  - number: 101
+-    verses: 11
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0642\u0627\u0631\u0639\u0629"
+-  - number: 102
+-    verses: 8
+-    dataOffset: 1
+-    title: "\u0627\u0644\u062A\u0643\u0627\u062B\u0631"
+-  - number: 103
+-    verses: 3
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0639\u0635\u0631"
+-  - number: 104
+-    verses: 9
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0647\u0645\u0632\u0629"
+-  - number: 105
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0641\u064A\u0644"
+-  - number: 106
+-    verses: 4
+-    dataOffset: 1
+-    title: "\u0642\u0631\u064A\u0634"
+-  - number: 107
+-    verses: 7
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0627\u0639\u0648\u0646"
+-  - number: 108
+-    verses: 3
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0643\u0648\u062B\u0631"
+-  - number: 109
+-    verses: 6
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0643\u0627\u0641\u0631\u0648\u0646"
+-  - number: 110
+-    verses: 3
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0646\u0635\u0631"
+-  - number: 111
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0645\u0633\u062F"
+-  - number: 112
+-    verses: 4
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0625\u062E\u0644\u0627\u0635"
+-  - number: 113
+-    verses: 5
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0641\u0644\u0642"
+-  - number: 114
+-    verses: 6
+-    dataOffset: 1
+-    title: "\u0627\u0644\u0646\u0627\u0633"
+   starsByCount:
+   - {fileID: 0}
+   - {fileID: 0}

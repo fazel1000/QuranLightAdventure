@@ -1,0 +1,18 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyTreestorSetup.cs b/Assets/Game/Scripts/Editor/JourneyTreestorSetup.cs
+index 0072a69..63f87d2 100644
+--- a/Assets/Game/Scripts/Editor/JourneyTreestorSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyTreestorSetup.cs
+@@ -51,7 +51,12 @@ public static class JourneyTreestorSetup
+             var guard = Child(group.transform, "Treestor Guard").gameObject;
+             var model = Object.Instantiate(asset, guard.transform, false);
+             model.name = "Treestor";
+-            var animator = model.GetComponent<Animator>() ?? model.AddComponent<Animator>();
++            // Unity's missing-component placeholder can pass a C# null-coalescing check.
++            if (!model.TryGetComponent<Animator>(out var animator) || !animator)
++                animator = model.AddComponent<Animator>();
++            if (!animator)
++                throw new InvalidOperationException("Could not attach Animator to the Treestor model root.");
++            animator.enabled = true;
+             animator.applyRootMotion = false;
+             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+             var bones = model.GetComponentsInChildren<Transform>(true);

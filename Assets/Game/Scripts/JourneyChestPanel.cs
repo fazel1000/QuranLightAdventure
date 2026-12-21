@@ -93,6 +93,7 @@ public sealed class JourneyChestPanel : MonoBehaviour
         question++;
         if (question == 10)
         {
+            owner.MarkCompleted();
             finishing = true;
             foreach (var button in answerButtons) button.gameObject.SetActive(false);
             Refresh(); StartCoroutine(FadeOut());

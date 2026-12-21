@@ -135,6 +135,7 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
     }
     private void LateUpdate()
     {
+        if (JourneyQuranReader.WorldSuspended) return;
         // Activities already finished earlier in this scene are not requested again.
         while (!IsComplete && StepComplete()) { currentStep++; blinkStarted = Time.time; }
         Transform target = Location();

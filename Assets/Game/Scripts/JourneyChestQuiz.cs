@@ -38,13 +38,25 @@ public sealed class JourneyChestQuiz : MonoBehaviour
         if (!quizPanel) quizPanel = FindFirstObjectByType<JourneyChestPanel>(FindObjectsInactive.Include);
         SetEffects(false);
     }
-    private void OnEnable() { if (!Completed) SetClosedPose(); }
-    private void SetClosedPose()
+    private string CompletionKey => JourneyPlayProgress.Key(gameObject.scene, "Chest." + chestNumber);
+
+    private void OnEnable()
+    {
+        Completed = PlayerPrefs.GetInt(CompletionKey, 0) == 1;
+        ApplyPose();
+    }
+
+    private void ApplyPose()
     {
         if (!chestAnimator) return;
         chestAnimator.enabled = true;
-        if (chestAnimator.HasState(0, Animator.StringToHash("Base Layer.Closed")))
-        { chestAnimator.Play("Base Layer.Closed", 0, 0f); chestAnimator.Update(0f); }
+        chestAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        int state = Animator.StringToHash(Completed ? "Base Layer.Opening" : "Base Layer.Closed");
+        if (chestAnimator.HasState(0, state))
+        {
+            chestAnimator.Play(state, 0, Completed ? 1f : 0f);
+            chestAnimator.Update(0f);
+        }
         chestAnimator.enabled = false;
     }
     private bool CanOpen => !Completed && !IsBusy && !JourneyRadialMenu.IsOpen &&
@@ -125,7 +137,20 @@ public sealed class JourneyChestQuiz : MonoBehaviour
             if (value) ps.Play(false);
             else ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
-    public void FinishQuiz() { Completed = true; Release(); }
+    // Commit at answer ten, before the result delay or panel fade can be interrupted.
+    internal void MarkCompleted()
+    {
+        if (!running || Completed) return;
+        Completed = true;
+        PlayerPrefs.SetInt(CompletionKey, 1);
+        PlayerPrefs.Save();
+    }
+
+    public void FinishQuiz()
+    {
+        Release();
+        if (isActiveAndEnabled) ApplyPose();
+    }
     private void Release()
     {
         if (!running) return;

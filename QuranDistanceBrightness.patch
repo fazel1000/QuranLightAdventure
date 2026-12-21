@@ -1,0 +1,102 @@
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 9709eca..2eee885 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -1,5 +1,6 @@
+ using System;
+ using System.Collections.Generic;
++using GameCreator.Runtime.Characters;
+ using TMPro;
+ using UnityEngine;
+ using UnityEngine.Events;
+@@ -16,6 +17,8 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         public Image stars;
+     }
+ 
++    [SerializeField, Min(0f)] private float interactionDistance = 10f;
++    private Character player;
+     [SerializeField] private float degreesPerSecond = 15f;
+     [SerializeField] private GameObject panel, chapterPage, versePage;
+     [SerializeField] private Button back, previous, next;
+@@ -36,7 +39,8 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     private RawImage recordingImage;
+     private Image hiddenStars;
+     private Graphic recordingBackground;
+-    private Color originalBackground;
++    [SerializeField, Range(1f, 1.8f)] private float recordingBrightness = 1.45f;
++    private Material originalBackground, brightBackground;
+     private RectTransform recordingText;
+     private Vector2 originalTextMin;
+     private int recordingSlot = -1;
+@@ -123,7 +127,8 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     {
+         if (recordingImage) recordingImage.enabled = false;
+         if (hiddenStars) hiddenStars.enabled = hiddenStars.sprite != null;
+-        if (recordingBackground) recordingBackground.color = originalBackground;
++        if (recordingBackground) recordingBackground.material = originalBackground;
++        originalBackground = null;
+         if (recordingText) recordingText.anchorMin = originalTextMin;
+         recordingBackground = null;
+         recordingText = null;
+@@ -137,8 +142,18 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         recordingBackground = card.button.targetGraphic;
+         if (recordingBackground)
+         {
+-            originalBackground = recordingBackground.color;
+-            recordingBackground.color = originalBackground * new Color(.78f, 1f, .83f, 1f);
++            // UI vertex colors clamp at white. Tint a private material instead, keeping
++            // the sliced image, its alpha and the shared UI material unchanged.
++            Material source = recordingBackground.material;
++            originalBackground = source == recordingBackground.defaultMaterial ? null : source;
++            if (source && source.HasProperty("_Color"))
++            {
++                if (!brightBackground) brightBackground = new Material(source);
++                float gain = recordingBrightness;
++                brightBackground.SetColor("_Color", source.GetColor("_Color") *
++                    new Color(gain, gain * 1.14f, gain * 1.03f, 1f));
++                recordingBackground.material = brightBackground;
++            }
+         }
+         if (!showRecordingAnimation || !card.stars) return;
+         var sheet = Resources.Load<Texture2D>("JourneyRecordingChick");
+@@ -225,6 +240,23 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         suspended = false;
+     }
+ 
++    private bool PlayerInRange()
++    {
++        // Resolve only on a hit, and reacquire if Game Creator switches players.
++        if (!player || !player.isActiveAndEnabled || !player.IsPlayer)
++        {
++            player = null;
++            foreach (var candidate in FindObjectsByType<Character>(FindObjectsSortMode.None))
++            {
++                if (!candidate.isActiveAndEnabled || !candidate.IsPlayer) continue;
++                player = candidate;
++                break;
++            }
++        }
++        return player && (player.transform.position - transform.position).sqrMagnitude
++            < interactionDistance * interactionDistance;
++    }
++
+     private void Update()
+     {
+         if (IsOpen)
+@@ -250,6 +282,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         }
+         Camera cam = Camera.main;
+         if (!cam || !Physics.Raycast(cam.ScreenPointToRay(point), out var hit) || hit.transform != transform) return;
++        if (!PlayerInRange()) return;
+         if (EventSystem.current)
+         {
+             hits.Clear();
+@@ -273,6 +306,8 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         if (activeReader != this) return;
+         activeReader = null;
+         HideRecording();
++        if (brightBackground) Destroy(brightBackground);
++        brightBackground = null;
+         ResumeWorld();
+         if (tapSource) tapSource.Stop();
+         foreach (var binding in bindings)

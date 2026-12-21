@@ -1,0 +1,8 @@
+Quran Reader recording indicator
+Hatching Chick (U+1F423) and Sparkles (U+2728) from Animated Noto Emoji by Google.
+https://googlefonts.github.io/noto-emoji-animation/
+https://fonts.gstatic.com/s/e/notoemoji/latest/1f423/512.gif
+https://fonts.gstatic.com/s/e/notoemoji/latest/2728/512.gif
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Adapted: resized, retimed, composited and packed into a 32-frame sprite sheet.

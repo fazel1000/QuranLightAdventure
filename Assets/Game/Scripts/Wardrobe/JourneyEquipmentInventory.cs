@@ -214,6 +214,13 @@ public sealed class JourneyEquipmentInventory : MonoBehaviour
         var binder = player != null ? player.GetComponent<JourneyPlayerModelBindings>() : null;
         if (binder != null) binder.shieldHitbox = combat != null ? combat.shieldHitbox : null;
     }
+    private bool holdingBall;
+    public bool HoldingBall => holdingBall;
+    public void SetHoldingBall(bool value)
+    {
+        holdingBall = value;
+        if (initialized) ApplyVisibility();
+    }
     private void ApplyVisibility()
     {
         swordHiddenForStone = Application.isPlaying && hideSwordWhileUsingStone && stoneController != null &&
@@ -223,7 +230,7 @@ public sealed class JourneyEquipmentInventory : MonoBehaviour
         foreach (var item in items) if (item != null)
         {
             bool active = Owns(item) && equipped.TryGetValue(item.category, out string id) && id == item.id &&
-                !(swordHiddenForStone && item.category == Category.Sword) &&
+                !((holdingBall || swordHiddenForStone) && item.category == Category.Sword) &&
                 !(hiddenUnderwater && (item.category == Category.Sword || item.category == Category.Shield || item.category == Category.Armor));
             foreach (var attachment in item.attachments)
                 if (attachment != null && attachment.root != null) attachment.root.gameObject.SetActive(active);

@@ -24,6 +24,7 @@ public sealed class JourneyMinimap : MonoBehaviour
     private float nextRefresh;
     private void LateUpdate()
     {
+        if (JourneyQuranReader.WorldSuspended) return;
         bool visible = offlineMap != null && followTarget != null && mapImage != null && iconRoot != null && (menu == null || menu.IsGameplayActive);
         if (rootUI != null && rootUI.activeSelf != visible) rootUI.SetActive(visible);
         if (!visible || Time.unscaledTime < nextRefresh) return;

@@ -17,6 +17,8 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     public Transform startPoint;
     public JourneyStoneThrowController stoneController;
     public Button attackButton;
+    [Min(0)] public int startingStarBalls = 100;
+    private JourneyStarBall starBall;
     [Tooltip("Hide attack and defense while picking up, holding or throwing a stone.")]
     public bool hideCombatButtonsWhileUsingStone = true;
     private sealed class HiddenButton
@@ -130,6 +132,11 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
             Debug.LogWarning("Shield: assign body/shield colliders and run Setup Journey Shield.", this);
         CurrentHealth = Mathf.Max(1, maximumHealth);
         ready = true;
+        if (startingStarBalls > 0)
+        {
+            starBall = gameObject.AddComponent<JourneyStarBall>();
+            starBall.Initialize(this, startingStarBalls);
+        }
         RefreshHealth();
     }
 
@@ -224,6 +231,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
 
     private bool CanAttack()
     {
+        if (starBall && starBall.Equipped) return false;
         return GameplayActive && !JourneyPlayerSwimming.IsSwimming && !IsAttacking && !IsDefending && Time.time >= nextAttackAt &&
             (equipment == null || !equipment.HasSwordItems || equipment.HasVisibleSword) &&
             !LightBrushPuzzle.IsMovementBlocked && !JourneyVoiceBoard.IsPointerCaptured &&
@@ -254,6 +262,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
 
     private bool CanDefend()
     {
+        if (starBall && starBall.Throwing) return false;
         return defenseReady && GameplayActive && !JourneyPlayerSwimming.IsSwimming && !IsAttacking && !IsDefending && Time.time >= nextDefenseAt &&
             !LightBrushPuzzle.IsMovementBlocked && !JourneyVoiceBoard.IsPointerCaptured &&
             (stoneController == null || !stoneController.IsUsingStone) && playerAnimator != null &&
