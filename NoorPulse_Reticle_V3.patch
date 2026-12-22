@@ -1,0 +1,485 @@
+diff --git a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+index 3b730bf..1bf835a 100644
+--- a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
++++ b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+@@ -33,7 +33,8 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+     private Transform upper, elbow, hand;
+     private Camera view;
+     private GameObject reticleCanvas;
+-    private JourneyCombatGlyph reticle;
++    private Image reticle;
++    private Sprite fallbackReticle;
+     private IUnitFacing facing;
+     private int facingLayer = -1;
+     private JourneySkeletonEnemy preview;
+@@ -123,30 +124,51 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+         scaler.referenceResolution = new Vector2(1600f, 900f);
+         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+         scaler.matchWidthOrHeight = 1f;
+-        var glyph = new GameObject("Noor Pulse Center Reticle", typeof(RectTransform), typeof(JourneyCombatGlyph));
++        overlay.targetDisplay = original.targetDisplay;
++        Sprite sprite = Resources.Load<Sprite>("JourneyNoorReticle");
++        if (!sprite)
++        {
++            var texture = Resources.Load<Texture2D>("JourneyNoorReticle");
++            if (texture)
++            {
++                fallbackReticle = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(.5f, .5f));
++                sprite = fallbackReticle;
++            }
++        }
++        var glyph = new GameObject("Noor Pulse Center Reticle", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+         glyph.layer = reticleCanvas.layer;
+         glyph.transform.SetParent(reticleCanvas.transform, false);
+-        reticle = glyph.GetComponent<JourneyCombatGlyph>();
+-        reticle.shape = JourneyCombatGlyph.Shape.Reticle;
++        reticle = glyph.GetComponent<Image>();
++        reticle.sprite = sprite;
+         reticle.raycastTarget = false;
+-        reticle.color = new Color32(115, 249, 255, 255);
++        reticle.preserveAspect = true;
++        reticle.color = Color.white;
++        reticle.enabled = sprite != null;
++        if (!sprite) Debug.LogError("Noor Pulse V3: JourneyNoorReticle sprite failed to load.", this);
+         var rect = reticle.rectTransform;
+         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
+-        rect.sizeDelta = new Vector2(80f, 80f);
++        rect.sizeDelta = new Vector2(76f, 76f);
+         rect.anchoredPosition = Vector2.zero;
+         reticleCanvas.SetActive(false);
+     }
+ 
++    // Visibility alone follows equipment and the real game/menu lifecycle, not
++    // temporary action restrictions, camera availability or enemy feedback.
++    private bool ReticleVisible => Equipped && FootGameplay && combat.GameplayActive && focused && !paused;
+     private void ShowReticle(bool show, Vector2 point)
+     {
+         if (!reticleCanvas || !reticle) return;
+-        if (reticleCanvas.activeSelf != show) reticleCanvas.SetActive(show);
++        if (reticleCanvas.activeSelf != show)
++        {
++            reticleCanvas.SetActive(show);
++            if (show) Canvas.ForceUpdateCanvases();
++        }
+         if (!show) return;
+         var anchor = new Vector2(Mathf.Clamp01(point.x / Mathf.Max(1f, Screen.width)),
+             Mathf.Clamp01(point.y / Mathf.Max(1f, Screen.height)));
+         reticle.rectTransform.anchorMin = reticle.rectTransform.anchorMax = anchor;
+         reticle.rectTransform.anchoredPosition = Vector2.zero;
+-        reticle.color = input && input.Cancelled ? Color.red : preview ? new Color(1f, .835f, .255f, 1f) : new Color(.451f, .976f, 1f, 1f);
++        reticle.color = Color.white;
+     }
+ 
+     private void FaceCamera(Vector3 direction)
+@@ -194,6 +216,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+         if (inventory) inventory.SetHoldingBall(true);
+         Equipped = true; actionAt = -10f; preview = null; nextPreview = 0f;
+         visual.SetHeld(true); fire.gameObject.SetActive(true);
++        ShowReticle(ReticleVisible, new Vector2(Screen.width * .5f, Screen.height * .5f));
+         UpdateEnergyUI(); Play(equipClip, .8f);
+     }
+ 
+@@ -254,6 +277,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+ 
+         if (!Equipped) return;
+         if (!FootGameplay || !focused || paused || !BindHand()) { Holster(); return; }
++        ShowReticle(ReticleVisible, input ? input.Point : new Vector2(Screen.width * .5f, Screen.height * .5f));
+         fire.interactable = CanFire;
+         if (!CanFire && input.Held) input.Cancel();
+ #if UNITY_EDITOR || UNITY_STANDALONE
+@@ -271,13 +295,13 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+         // Reticle visibility is independent of the action button hierarchy and energy.
+         bool showAim = FootGameplay && combat.GameplayActive && !combat.IsAttacking && !combat.IsDefending &&
+             !LightBrushPuzzle.IsMovementBlocked && !JourneyChestQuiz.IsBusy && focused && !paused;
++        ShowReticle(ReticleVisible, cursor);
+         if (showAim && CanAim && view && Time.unscaledTime >= nextPreview)
+         {
+             nextPreview = Time.unscaledTime + .07f;
+             preview = GetGameTarget(cursor, out _, out _);
+         }
+         if (!showAim || !CanAim || !view) preview = null;
+-        ShowReticle(showAim, cursor);
+         // Keep shared enemy feedback, but don't draw a second reticle there.
+         if (combat.Hud) combat.Hud.Aim(showAim ? preview : null, false, cursor, false);
+         if (showAim)
+@@ -410,6 +434,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+         if (combat) combat.onRespawn.RemoveListener(OnRespawn);
+         if (fire) Destroy(fire.gameObject);
+         if (reticleCanvas) Destroy(reticleCanvas);
++        if (fallbackReticle) Destroy(fallbackReticle);
+         if (sound) Destroy(sound);
+         visual?.Dispose();
+     }
+diff --git a/Assets/Game/Scripts/Combat/Resources/JourneyNoorReticle.png b/Assets/Game/Scripts/Combat/Resources/JourneyNoorReticle.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5a3078a3f8737764f547a2981d15c785d585577
+GIT binary patch
+literal 12217
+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
+ZN4EE*ey+5zku3SZEsfjgGBr%({{jr9=5_!8
+
+literal 0
+HcmV?d00001
+
+diff --git a/Assets/Game/Scripts/Combat/Resources/JourneyNoorReticle.png.meta b/Assets/Game/Scripts/Combat/Resources/JourneyNoorReticle.png.meta
+new file mode 100644
+index 0000000..07643ae
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/Resources/JourneyNoorReticle.png.meta
+@@ -0,0 +1,130 @@
++fileFormatVersion: 2
++guid: 7b541b299ebc406dbffc5fed46dae20c
++TextureImporter:
++  internalIDToNameTable: []
++  externalObjects: {}
++  serializedVersion: 13
++  mipmaps:
++    mipMapMode: 0
++    enableMipMap: 0
++    sRGBTexture: 1
++    linearTexture: 0
++    fadeOut: 0
++    borderMipMap: 0
++    mipMapsPreserveCoverage: 0
++    alphaTestReferenceValue: 0.5
++    mipMapFadeDistanceStart: 1
++    mipMapFadeDistanceEnd: 3
++  bumpmap:
++    convertToNormalMap: 0
++    externalNormalMap: 0
++    heightScale: 0.25
++    normalMapFilter: 0
++    flipGreenChannel: 0
++  isReadable: 0
++  streamingMipmaps: 0
++  streamingMipmapsPriority: 0
++  vTOnly: 0
++  ignoreMipmapLimit: 0
++  grayScaleToAlpha: 0
++  generateCubemap: 6
++  cubemapConvolution: 0
++  seamlessCubemap: 0
++  textureFormat: 1
++  maxTextureSize: 256
++  textureSettings:
++    serializedVersion: 2
++    filterMode: 1
++    aniso: 1
++    mipBias: 0
++    wrapU: 1
++    wrapV: 1
++    wrapW: 0
++  nPOTScale: 0
++  lightmap: 0
++  compressionQuality: 50
++  spriteMode: 1
++  spriteExtrude: 1
++  spriteMeshType: 1
++  alignment: 0
++  spritePivot: {x: 0.5, y: 0.5}
++  spritePixelsToUnits: 100
++  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
++  spriteGenerateFallbackPhysicsShape: 0
++  alphaUsage: 1
++  alphaIsTransparency: 1
++  spriteTessellationDetail: -1
++  textureType: 8
++  textureShape: 1
++  singleChannelComponent: 0
++  flipbookRows: 1
++  flipbookColumns: 1
++  maxTextureSizeSet: 0
++  compressionQualitySet: 0
++  textureFormatSet: 0
++  ignorePngGamma: 0
++  applyGammaDecoding: 0
++  swizzle: 50462976
++  cookieLightType: 0
++  platformSettings:
++  - serializedVersion: 4
++    buildTarget: DefaultTexturePlatform
++    maxTextureSize: 256
++    resizeAlgorithm: 0
++    textureFormat: -1
++    textureCompression: 0
++    compressionQuality: 50
++    crunchedCompression: 0
++    allowsAlphaSplitting: 0
++    overridden: 0
++    ignorePlatformSupport: 0
++    androidETC2FallbackOverride: 0
++    forceMaximumCompressionQuality_BC6H_BC7: 0
++  - serializedVersion: 4
++    buildTarget: Standalone
++    maxTextureSize: 256
++    resizeAlgorithm: 0
++    textureFormat: -1
++    textureCompression: 0
++    compressionQuality: 50
++    crunchedCompression: 0
++    allowsAlphaSplitting: 0
++    overridden: 0
++    ignorePlatformSupport: 0
++    androidETC2FallbackOverride: 0
++    forceMaximumCompressionQuality_BC6H_BC7: 0
++  - serializedVersion: 4
++    buildTarget: Android
++    maxTextureSize: 256
++    resizeAlgorithm: 0
++    textureFormat: -1
++    textureCompression: 0
++    compressionQuality: 50
++    crunchedCompression: 0
++    allowsAlphaSplitting: 0
++    overridden: 0
++    ignorePlatformSupport: 0
++    androidETC2FallbackOverride: 0
++    forceMaximumCompressionQuality_BC6H_BC7: 0
++  spriteSheet:
++    serializedVersion: 2
++    sprites: []
++    outline: []
++    customData:
++    physicsShape: []
++    bones: []
++    spriteID: fc995784b8ab4b23b4f5a2f2ed09a981
++    internalID: 0
++    vertices: []
++    indices:
++    edges: []
++    weights: []
++    secondaryTextures: []
++    spriteCustomMetadata:
++      entries: []
++    nameFileIdTable: {}
++  mipmapLimitGroupName:
++  pSDRemoveMatte: 0
++  userData:
++  assetBundleName:
++  assetBundleVariant:
