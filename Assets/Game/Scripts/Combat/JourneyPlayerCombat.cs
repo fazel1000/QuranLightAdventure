@@ -28,6 +28,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     float raisedAt;
     internal bool PerfectGuard => ShieldActive && Time.time-raisedAt <= perfectBlockSeconds;
     private JourneyStarBall starBall;
+    private JourneyNoorPulse noorPulse;
     internal void CombatHit(JourneySkeletonEnemy enemy, bool bonus)
     {
         int stars=0, balls=0;
@@ -163,6 +164,11 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
             starBall = gameObject.AddComponent<JourneyStarBall>();
             starBall.Initialize(this, startingStarBalls);
         }
+        if (gameObject.scene.name == JourneyNoorPulse.SceneName)
+        {
+            noorPulse = gameObject.AddComponent<JourneyNoorPulse>();
+            noorPulse.Initialize(this, starBall);
+        }
         RefreshHealth();
     }
 
@@ -258,6 +264,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     private bool CanAttack()
     {
         if (starBall && starBall.Equipped) return false;
+        if (noorPulse && noorPulse.Equipped) return false;
         return GameplayActive && !JourneyPlayerSwimming.IsSwimming && !IsAttacking && !IsDefending && Time.time >= nextAttackAt &&
             (equipment == null || !equipment.HasSwordItems || equipment.HasVisibleSword) &&
             !LightBrushPuzzle.IsMovementBlocked && !JourneyVoiceBoard.IsPointerCaptured &&

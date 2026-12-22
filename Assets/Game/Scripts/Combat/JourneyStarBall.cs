@@ -153,7 +153,7 @@ public sealed class JourneyStarBall : MonoBehaviour
         fire.gameObject.SetActive(true);
     }
 
-    private void Holster()
+    internal void Holster()
     {
         if (!Equipped) return;
         Equipped = Throwing = false;
