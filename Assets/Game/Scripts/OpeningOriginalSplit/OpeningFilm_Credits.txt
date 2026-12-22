@@ -1,0 +1,10 @@
+Quran Light Adventure — First Grade opening film (62 seconds)
+
+Visuals and original game audio: creator-provided footage and screenshots.
+New title sequence montage, original instrumental score and three original localized scripts: created for this project. One silent shared MP4 preserves the original H.264 image stream without re-encoding. Three Ogg Vorbis files contain complete language-specific mixes. English and Arabic are extracted from their original MP4s; the Persian test mix uses the original background soundtrack and new narration.
+
+Synthetic narration generated locally using Piper (https://github.com/OHF-Voice/piper1-gpl). No inference model or engine is distributed here.
+Persian TEST narration: full original script generated in eight separate timed sections with ElevenLabs (Athena - Cute, Eleven v4, Persian); https://elevenlabs.io. Free-plan non-commercial test only. Regenerate under a suitable commercial license before commercial distribution. Original Persian reference narration used fa_IR-reza_ibrahim-medium, CC0 dataset, https://huggingface.co/datasets/mah92/Hedayatfar-Persian-Quran-Audio-Dataset.
+English voice: en_US-joe-medium, OHF Voice CC0 dataset, https://github.com/OHF-Voice/voice-datasets
+Arabic voice: ar_JO-clartts-medium, synthesized from ClArTTS: An Open-Source Classical Arabic Text-to-Speech Corpus, Ajinkya Kulkarni, Atharva Kulkarni, Sara Abedalmonem Mohammad Shatnawi, Hanan Aldarmaki (2023), https://arxiv.org/abs/2303.00069 ; https://huggingface.co/datasets/MBZUAI/ClArTTS ; CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. New narration was synthesized, edited and timed; no endorsement implied.
+Voice model cards: https://huggingface.co/rhasspy/piper-voices

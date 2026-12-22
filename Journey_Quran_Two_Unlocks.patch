@@ -1,0 +1,36 @@
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 9bffc8a..ef36c21 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -372,24 +372,13 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         return total;
+     }
+ 
+-    // The map stops pointing at this book only after every configured verse has
+-    // been assessed and every surah reaches the existing four-star-average
+-    // unlock threshold. The last surah follows the same rule as the earlier ones.
+-    public bool QuestBookComplete
+-    {
+-        get
+-        {
+-            if (catalog == null || catalog.Length == 0) return false;
+-            foreach (var surah in catalog)
+-            {
+-                if (surah.number < 1 || surah.verses < 1) return false;
+-                for (int verse = 1; verse <= surah.verses; verse++)
+-                    if (PlayerPrefs.GetFloat(ScoreKey(surah, verse), -1f) < 0f) return false;
+-                if (Earned(surah) < Required(surah)) return false;
+-            }
+-            return true;
+-        }
+-    }
++    // The first surah is already unlocked. Completing surahs 1 and 2
++    // using the existing score threshold unlocks surahs 2 and 3.
++    // Once two previously locked surahs are available, the map can move on.
++    private const int QuestRequiredNewUnlocks = 2;
++    public bool QuestBookComplete => catalog != null &&
++        catalog.Length > QuestRequiredNewUnlocks &&
++        LastUnlocked() >= QuestRequiredNewUnlocks;
+ 
+     private int LastUnlocked()
+     {

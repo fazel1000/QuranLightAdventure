@@ -25,6 +25,7 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
     private readonly List<Mesh> previewMeshes = new List<Mesh>();
     private JourneyEquipmentInventory.Category category;
     private JourneyEquipmentInventory.Item selected;
+    private JourneyRadialMenu iconMenu;
     private bool equipmentMode, wasOpen;
     private void OnEnable()
     {
@@ -72,6 +73,11 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
         foreach (var card in cards) if (card.root != null) { card.root.SetActive(false); Destroy(card.root); }
         cards.Clear(); selected = null;
         if (inventory == null || itemList == null || cardTemplate == null) { Refresh(); return; }
+        // Reuse the authored radial-menu artwork when an older scene has an empty catalog icon.
+        iconMenu = null;
+        foreach (var radial in FindObjectsByType<JourneyRadialMenu>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (radial.equipmentInventory == inventory && radial.gameObject.scene == gameObject.scene)
+            { iconMenu = radial; break; }
         foreach (var item in inventory.items)
         {
             if (item == null || item.category != category) continue;
@@ -100,6 +106,13 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
         Refresh();
     }
     private void EquipmentChanged() { Refresh(); if (room != null && room.IsOpen) RefreshCharacterEquipment(); }
+    private Sprite ResolveIcon(JourneyEquipmentInventory.Item item)
+    {
+        if (item == null || item.icon != null) return item != null ? item.icon : null;
+        if (iconMenu == null || iconMenu.items == null || string.IsNullOrEmpty(item.id)) return null;
+        var matchingSlot = iconMenu.items.Find(slot => slot != null && slot.equipmentId == item.id && slot.icon != null);
+        return matchingSlot != null ? matchingSlot.icon : null;
+    }
     private void Refresh()
     {
         Write(balanceText, Text("سکه: ", "Coins: ", "العملات: ") + JourneyCoinWallet.Format(JourneyCoinWallet.Balance));
@@ -115,7 +128,12 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
             bool owned = inventory.Owns(card.item);
             if (card.background != null) card.background.color = card.item == selected ? selectedColor : normalColor;
             if (card.icon != null)
-            { card.icon.sprite = card.item.icon; card.icon.color = owned ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.65f); card.icon.gameObject.SetActive(card.item.icon != null); }
+            {
+                Sprite icon = ResolveIcon(card.item);
+                card.icon.sprite = icon;
+                card.icon.color = owned ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.65f);
+                card.icon.gameObject.SetActive(icon != null);
+            }
             Write(card.name, card.item.Name);
             Write(card.price, owned ? inventory.IsEquipped(card.item) ? Text("انتخاب‌شده", "Equipped", "مُجهّز") : Text("خریداری‌شده", "Owned", "مملوك") :
                 Text("قفل • ", "Locked • ", "مقفل • ") + Price(card.item.price));

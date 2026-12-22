@@ -1,0 +1,197 @@
+{
+  "duration": 62.0,
+  "segments": [
+    {
+      "language": "en",
+      "chapter": 1,
+      "start": 0.2,
+      "slot": 7.5,
+      "actual": 6.505,
+      "text": "Welcome to the land of light! You are invited to this magical island to discover the Quran and begin a wonderful journey."
+    },
+    {
+      "language": "en",
+      "chapter": 2,
+      "start": 7.7,
+      "slot": 7.5,
+      "actual": 5.558,
+      "text": "The gate to the heavens is closed. Follow the markers on your map to find the Quran learning boards."
+    },
+    {
+      "language": "en",
+      "chapter": 3,
+      "start": 15.2,
+      "slot": 8,
+      "actual": 5.643,
+      "text": "Listen to the verses, then read them aloud. Check your score and try again to improve your reading."
+    },
+    {
+      "language": "en",
+      "chapter": 4,
+      "start": 23.2,
+      "slot": 7.5,
+      "actual": 4.805,
+      "text": "Connect letters and words, match the right cards, and solve the puzzles along your path."
+    },
+    {
+      "language": "en",
+      "chapter": 5,
+      "start": 30.7,
+      "slot": 7.5,
+      "actual": 5.437,
+      "text": "Ten Quran treasure chests are waiting for you. Answer each question correctly and collect your reward!"
+    },
+    {
+      "language": "en",
+      "chapter": 6,
+      "start": 38.2,
+      "slot": 8,
+      "actual": 5.236,
+      "text": "Fly a helicopter, explore faraway places, and discover the amazing world beneath the water."
+    },
+    {
+      "language": "en",
+      "chapter": 7,
+      "start": 46.2,
+      "slot": 7,
+      "actual": 6.516,
+      "text": "Watch out for the guards and creatures along the way. Use your game tools and your clever thinking to overcome challenges."
+    },
+    {
+      "language": "en",
+      "chapter": 8,
+      "start": 53.2,
+      "slot": 9,
+      "actual": 7.923,
+      "text": "Complete sixteen missions and all ten treasure chests, and the gate to the heavens will open. Are you ready? Your journey of light begins!"
+    },
+    {
+      "language": "ar",
+      "chapter": 1,
+      "start": 0.2,
+      "slot": 7.5,
+      "actual": 6.305,
+      "text": "مَرْحَبًا بِكَ فِي أَرْضِ النُّور! جِئْتَ إِلَى هَذِهِ الْجَزِيرَةِ لِتَتَعَلَّمَ الْقُرْآنَ وَتَبْدَأَ رِحْلَةً رَائِعَةً."
+    },
+    {
+      "language": "ar",
+      "chapter": 2,
+      "start": 7.7,
+      "slot": 7.5,
+      "actual": 5.618,
+      "text": "بَوَّابَةُ السَّمَاوَاتِ مُغْلَقَة. اتَّبِعِ الْعَلَامَاتِ عَلَى خَرِيطَتِكَ لِتَجِدَ لَوْحَاتِ الْقُرْآن."
+    },
+    {
+      "language": "ar",
+      "chapter": 3,
+      "start": 15.2,
+      "slot": 8,
+      "actual": 6.075,
+      "text": "اسْتَمِعْ إِلَى الْآيَاتِ ثُمَّ اقْرَأْهَا بِصَوْتٍ مُرْتَفِع. شَاهِدْ نَتِيجَتَكَ وَحَاوِلْ مَرَّةً أُخْرَى."
+    },
+    {
+      "language": "ar",
+      "chapter": 4,
+      "start": 23.2,
+      "slot": 7.5,
+      "actual": 5.154,
+      "text": "صِلِ الْحُرُوفَ وَالْكَلِمَاتِ وَطَابِقِ الْبِطَاقَاتِ الصَّحِيحَةَ وَحُلَّ الْأَلْغَازَ فِي طَرِيقِكَ."
+    },
+    {
+      "language": "ar",
+      "chapter": 5,
+      "start": 30.7,
+      "slot": 7.5,
+      "actual": 6.965,
+      "text": "عَشَرَةُ صَنَادِيقَ قُرْآنِيَّةٍ تَنْتَظِرُكَ. أَجِبْ عَنِ الْأَسْئِلَةِ بِشَكْلٍ صَحِيحٍ وَاحْصُلْ عَلَى مُكَافَأَتِكَ."
+    },
+    {
+      "language": "ar",
+      "chapter": 6,
+      "start": 38.2,
+      "slot": 8,
+      "actual": 4.714,
+      "text": "حَلِّقْ بِالطَّائِرَةِ الْمِرْوَحِيَّةِ وَاسْتَكْشِفِ الْأَمَاكِنَ الْبَعِيدَةَ وَعَالَمَ مَا تَحْتَ الْمَاءِ."
+    },
+    {
+      "language": "ar",
+      "chapter": 7,
+      "start": 46.2,
+      "slot": 7,
+      "actual": 6.268,
+      "text": "انْتَبِهْ لِلْحُرَّاسِ وَالْمَخْلُوقَاتِ فِي طَرِيقِكَ. اسْتَخْدِمْ أَدَوَاتِ اللُّعْبَةِ وَذَكَاءَكَ لِتَتَخَطَّى التَّحَدِّيَات."
+    },
+    {
+      "language": "ar",
+      "chapter": 8,
+      "start": 53.2,
+      "slot": 9,
+      "actual": 7.966,
+      "text": "أَكْمِلْ سِتَّ عَشْرَةَ مُهِمَّةً وَالصَّنَادِيقَ الْعَشَرَةَ لِتُفْتَحَ بَوَّابَةُ السَّمَاوَات. هَلْ أَنْتَ مُسْتَعِدّ؟ لِتَبْدَأْ رِحْلَةُ النُّور!"
+    },
+    {
+      "language": "fa",
+      "chapter": 1,
+      "start": 0.2,
+      "slot": 7.5,
+      "actual": 7.307,
+      "text": "به سرزمین نور خوش آمدی! در این جزیره، قرآن را یاد می‌گیری و یک سفر تازه را آغاز می‌کنی."
+    },
+    {
+      "language": "fa",
+      "chapter": 2,
+      "start": 7.7,
+      "slot": 7.5,
+      "actual": 7.158,
+      "text": "دروازه ی آسمان ها بسته است. علامت های نقشه را دنبال کن و به تابلوهای قرآن برس."
+    },
+    {
+      "language": "fa",
+      "chapter": 3,
+      "start": 15.2,
+      "slot": 8,
+      "actual": 7.549,
+      "text": "آیه ها را گوش کن. سپس با صدای بلند بخوان. امتیازت را ببین و دوباره تمرین کن."
+    },
+    {
+      "language": "fa",
+      "chapter": 4,
+      "start": 23.2,
+      "slot": 7.5,
+      "actual": 6.191,
+      "text": "حروف و کلمه ها را به هم وصل کن. کارت های درست را کنار هم بگذار و معماها را حل کن."
+    },
+    {
+      "language": "fa",
+      "chapter": 5,
+      "start": 30.7,
+      "slot": 7.5,
+      "actual": 6.687,
+      "text": "ده صندوق قرآنی در جزیره وجود دارد. به سؤال هر صندوق جواب بده و پاداش بگیر."
+    },
+    {
+      "language": "fa",
+      "chapter": 6,
+      "start": 38.2,
+      "slot": 8,
+      "actual": 5.878,
+      "text": "با هلیکوپتر پرواز کن. به جاهای دور برو و دنیای زیر آب را کشف کن."
+    },
+    {
+      "language": "fa",
+      "chapter": 7,
+      "start": 46.2,
+      "slot": 7,
+      "actual": 6.812,
+      "text": "مراقب نگهبان ها و موجودات جنگل باش. با ابزارهای بازی و هوش خودت، راهت را پیدا کن."
+    },
+    {
+      "language": "fa",
+      "chapter": 8,
+      "start": 53.2,
+      "slot": 9,
+      "actual": 8.584,
+      "text": "شانزده مأموریت و ده صندوق را کامل کن. دروازه ی آسمان ها باز می‌شود. آماده‌ای؟ سفر نور شروع می‌شود!"
+    }
+  ]
+}

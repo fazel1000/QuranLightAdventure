@@ -125,6 +125,7 @@ public sealed class JourneyMenuController : MonoBehaviour
         {
             if (showFirst) Debug.LogWarning("First Panel requires all three first-launch language buttons.", this);
             ShowMainMenu();
+            JourneyOpeningFilmSplit.PlayIfNeeded(this, (int)SelectedLanguage);
         }
         onLanguageChanged?.Invoke((int)SelectedLanguage);
     }
@@ -230,7 +231,7 @@ public sealed class JourneyMenuController : MonoBehaviour
 
     public void StartGame()
     {
-        if (!isActiveAndEnabled || IsGameplayActive || firstLanguageOpen) return;
+        if (!isActiveAndEnabled || IsGameplayActive || firstLanguageOpen || JourneyOpeningFilmSplit.IsPlaying) return;
         if (!HasStartedGame)
         {
             if (player == null || player.Driver == null) return;
@@ -266,6 +267,7 @@ public sealed class JourneyMenuController : MonoBehaviour
             PlayerPrefs.SetInt(FirstLanguageKey, 1); PlayerPrefs.Save();
             firstLanguageOpen = false;
             ShowMainMenu();
+            JourneyOpeningFilmSplit.PlayIfNeeded(this, (int)SelectedLanguage);
         }
     }
 

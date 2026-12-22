@@ -86,6 +86,14 @@ public static class JourneyEquipmentWardrobeSetup
         SetupCamera(scene, room);
         var radial = All<JourneyRadialMenu>(scene).FirstOrDefault();
         if (radial != null) { Undo.RecordObject(radial, "Connect radial equipment ownership"); radial.equipmentInventory = inventory; Dirty(radial); }
+        // Preserve manually assigned sprites; repair only blank catalog entries.
+        foreach (var item in inventory.items)
+        {
+            if (item == null || item.icon != null) continue;
+            var slot = radial != null && radial.items != null && !string.IsNullOrEmpty(item.id)
+                ? radial.items.Find(candidate => candidate != null && candidate.equipmentId == item.id && candidate.icon != null) : null;
+            item.icon = slot != null ? slot.icon : FindIcon(item.previewModel != null ? item.previewModel.name : item.englishName);
+        }
         Dirty(inventory); Undo.CollapseUndoOperations(group); EditorSceneManager.MarkSceneDirty(scene); AssetDatabase.SaveAssets();
         Selection.activeGameObject = inventory.gameObject;
         Debug.Log("Equipment setup COMPLETE: " + swords.Length + " swords, Shield 1, Scuba Gear, held defense, equipment shop and camera presets. Save scene. Set each item's Price/Icon/attachment pose on Player > JourneyEquipmentInventory.", inventory);
@@ -105,7 +113,13 @@ public static class JourneyEquipmentWardrobeSetup
     }
     private static Sprite FindIcon(string name)
     {
-        string[] folders = { "Assets/Swords Pack Cute Series", "Assets/3d Objects/Scuba Gear" };
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        // The game already ships the matching equipment artwork in the radial-menu icon folder.
+        string iconName = name.Trim();
+        if (iconName.Equals("Shield 1", StringComparison.OrdinalIgnoreCase)) iconName = "Shield 01";
+        var authored = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Picture/RadialMenuItems Icon/" + iconName + ".png");
+        if (authored != null) return authored;
+        string[] folders = { "Assets/Picture/RadialMenuItems Icon", "Assets/Swords Pack Cute Series", "Assets/3d Objects/Scuba Gear" };
         foreach (string folder in folders.Where(AssetDatabase.IsValidFolder))
             foreach (string guid in AssetDatabase.FindAssets("t:Sprite", new[] { folder }))
             {

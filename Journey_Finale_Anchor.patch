@@ -1,0 +1,166 @@
+diff --git a/Assets/Game/Scripts/Finale/JourneyFinaleAnchor.cs b/Assets/Game/Scripts/Finale/JourneyFinaleAnchor.cs
+new file mode 100644
+index 0000000..14187ff
+--- /dev/null
++++ b/Assets/Game/Scripts/Finale/JourneyFinaleAnchor.cs
+@@ -0,0 +1,83 @@
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++// The Transform is the exact world-space base of the 8.7m courtyard.
++// Move freely; Y rotation is the gate's facing. Scale and X/Z tilt are ignored.
++[DisallowMultipleComponent, AddComponentMenu("Quran Kids/Finale Anchor")]
++public sealed class JourneyFinaleAnchor : MonoBehaviour
++{
++    private const float Radius = 4.35f;
++    private void OnDrawGizmos()
++    {
++        var previous=Gizmos.matrix;
++        Gizmos.matrix=Matrix4x4.TRS(transform.position,Quaternion.Euler(0,transform.eulerAngles.y,0),Vector3.one);
++        Gizmos.color=new Color(1f,.77f,.25f,1f);
++        const int steps=64;
++        for(int i=0;i<steps;i++)
++        {
++            float a=i*2*Mathf.PI/steps,b=(i+1)*2*Mathf.PI/steps;
++            Gizmos.DrawLine(new Vector3(Mathf.Cos(a)*Radius,.10f,Mathf.Sin(a)*Radius),new Vector3(Mathf.Cos(b)*Radius,.10f,Mathf.Sin(b)*Radius));
++            // Front outline of the actual portal in Scene view.
++            Gizmos.DrawLine(new Vector3(Mathf.Cos(a)*3.3f,3.45f+Mathf.Sin(a)*3.3f,0),new Vector3(Mathf.Cos(b)*3.3f,3.45f+Mathf.Sin(b)*3.3f,0));
++        }
++        Gizmos.color=new Color(.2f,.9f,1f,1f);
++        Gizmos.DrawLine(Vector3.zero,Vector3.forward*3f);
++        Gizmos.DrawLine(Vector3.forward*3f,new Vector3(.35f,0,2.4f));
++        Gizmos.DrawLine(Vector3.forward*3f,new Vector3(-.35f,0,2.4f));
++        Gizmos.matrix=previous;
++    }
++#if UNITY_EDITOR
++    [UnityEditor.MenuItem("Quran Kids/Finale/Create or Select Portal Anchor")]
++    private static void CreateOrSelect()
++    {
++        if(UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode){Debug.LogWarning("Stop Play Mode before creating the portal anchor.");return;}
++        var scene=SceneManager.GetActiveScene();
++        if(scene.name!=JourneyFirstGradeFinale.SceneName){Debug.LogWarning("Open First Grade of Elementary School first.");return;}
++        foreach(var root in scene.GetRootGameObjects())
++        {
++            var existing=root.GetComponentInChildren<JourneyFinaleAnchor>(true);
++            if(existing){UnityEditor.Selection.activeGameObject=existing.gameObject;return;}
++            if(root.name=="Journey Finale Anchor")
++            {
++                UnityEditor.Undo.AddComponent<JourneyFinaleAnchor>(root);UnityEditor.Selection.activeGameObject=root;
++                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);return;
++            }
++        }
++        var go=new GameObject("Journey Finale Anchor");UnityEditor.Undo.RegisterCreatedObjectUndo(go,"Create Finale Anchor");
++        Vector3 destination=Vector3.zero;
++        var view=UnityEditor.SceneView.lastActiveSceneView;
++        if(view) destination=view.pivot;
++        else foreach(var root in scene.GetRootGameObjects())
++        {
++            var guide=root.GetComponentInChildren<JourneyMinimapQuestGuide>(true);
++            if(guide&&guide.naas!=null&&guide.naas.board){destination=guide.naas.board.transform.position+Vector3.right*12f;break;}
++        }
++        go.transform.position=destination;
++        UnityEditor.Undo.AddComponent<JourneyFinaleAnchor>(go);
++        Snap(go.transform);
++        UnityEditor.Selection.activeGameObject=go;UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
++        Debug.Log("Finale anchor created. Move/rotate or enter Transform Position values, then save the scene.",go);
++    }
++    [UnityEditor.MenuItem("Quran Kids/Finale/Snap Selected Anchor to Ground")]
++    private static void SnapSelection()
++    {
++        if(UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)return;
++        var selected=UnityEditor.Selection.activeGameObject;
++        if(!selected||!selected.TryGetComponent<JourneyFinaleAnchor>(out _)){Debug.LogWarning("Select Journey Finale Anchor first.");return;}
++        UnityEditor.Undo.RecordObject(selected.transform,"Snap Finale Anchor");Snap(selected.transform);
++        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(selected.scene);
++    }
++    private static void Snap(Transform target)
++    {
++        Vector3 p=target.position;float closest=float.MaxValue;bool found=false;Vector3 ground=p;
++        foreach(var hit in Physics.RaycastAll(p+Vector3.up*100f,Vector3.down,300f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
++        {
++            if(!hit.collider||hit.collider.gameObject.scene!=target.gameObject.scene||hit.normal.y<.65f)continue;
++            float distance=Mathf.Abs(hit.point.y-p.y);if(distance>=closest)continue;
++            closest=distance;ground=hit.point;found=true;
++        }
++        if(found)target.position=new Vector3(p.x,ground.y,p.z);
++        else Debug.LogWarning("Finale anchor: no ground found at this X/Z. Set Y manually.",target);
++    }
++#endif
++}
+diff --git a/Assets/Game/Scripts/Finale/JourneyFinaleAnchor.cs.meta b/Assets/Game/Scripts/Finale/JourneyFinaleAnchor.cs.meta
+new file mode 100644
+index 0000000..bb29ae8
+--- /dev/null
++++ b/Assets/Game/Scripts/Finale/JourneyFinaleAnchor.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 84125f177e6343b68939c9bbe31e117c
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData:
++  assetBundleName:
++  assetBundleVariant:
+diff --git a/Assets/Game/Scripts/Finale/JourneyFirstGradeFinale.cs b/Assets/Game/Scripts/Finale/JourneyFirstGradeFinale.cs
+index 0d74ec8..c1f38db 100644
+--- a/Assets/Game/Scripts/Finale/JourneyFirstGradeFinale.cs
++++ b/Assets/Game/Scripts/Finale/JourneyFirstGradeFinale.cs
+@@ -22,6 +22,7 @@ public sealed class JourneyFirstGradeFinale : MonoBehaviour
+     private Character player;
+     private readonly JourneyChestQuiz[] chests=new JourneyChestQuiz[10];
+     private Transform anchor, gate;
++    private bool manualAnchor;
+     private JourneySkyPortalArt art;
+     private JourneyMinimapMarker marker;
+     private VideoClip film;
+@@ -69,9 +70,12 @@ public sealed class JourneyFirstGradeFinale : MonoBehaviour
+         if(!film)Debug.LogError("Finale: MP4 VideoClip did not import. A completion card will be shown instead.",this);
+         anchor=guide.naas!=null&&guide.naas.board?guide.naas.board.transform:guide.naas?.location;
+         if(!anchor)anchor=player.transform;
+-        foreach(var root in gameObject.scene.GetRootGameObjects())
++        // An authored anchor always takes precedence, regardless of hierarchy.
++        var authoredAnchor=InScene<JourneyFinaleAnchor>();
++        if(authoredAnchor){anchor=authoredAnchor.transform;manualAnchor=true;}
++        else foreach(var root in gameObject.scene.GetRootGameObjects())
+         {
+-            if(root.name=="Journey Finale Anchor"){anchor=root.transform;break;}
++            if(root.name=="Journey Finale Anchor"){anchor=root.transform;manualAnchor=true;break;}
+         }
+         foreach(var style in FindObjectsByType<JourneyLanguageTextStyle>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+             if(style.gameObject.scene==gameObject.scene&&style.persian!=null&&style.persian.font){fontStyle=style;break;}
+@@ -103,7 +107,14 @@ public sealed class JourneyFirstGradeFinale : MonoBehaviour
+     private void CreateGate(Vector3 origin)
+     {
+         if(gate)return;Physics.SyncTransforms();Vector3 pos=default;bool found=false;
+-        if(anchor.name=="Journey Finale Anchor")found=FlatClearing(origin,out pos);
++        if(manualAnchor && anchor)
++        {
++            // Exact authored position: validation may warn, but must never choose
++            // another spot or silently alter the user's placement.
++            pos=anchor.position;found=true;
++            if(!FlatClearing(pos,out var actualGround)||Mathf.Abs(actualGround.y-pos.y)>.25f)
++                Debug.LogWarning("Finale: manual portal anchor may overlap scenery or be above/below the ground. Its exact position is preserved.",this);
++        }
+         foreach(float radius in new[]{11f,17f,24f,33f,45f,60f,80f})
+         {
+             if(found)break;
+@@ -113,12 +124,15 @@ public sealed class JourneyFirstGradeFinale : MonoBehaviour
+         Shader solid=Resources.Load<Shader>("JourneySkyPortalArt"), veil=Resources.Load<Shader>("JourneySkyPortalSurface");
+         if(!solid||!veil){Debug.LogError("Finale: portal shaders missing.",this);return;}
+         var go=new GameObject("Gate of the Other Heavens");SceneManager.MoveGameObjectToScene(go,gameObject.scene);gate=go.transform;gate.position=pos;
+-        Vector3 flat=Vector3.ProjectOnPlane(origin-pos,Vector3.up);if(flat.sqrMagnitude>.01f)gate.rotation=Quaternion.LookRotation(flat);
++        if(manualAnchor&&anchor)gate.rotation=Quaternion.Euler(0,anchor.eulerAngles.y,0);
++        else {Vector3 flat=Vector3.ProjectOnPlane(origin-pos,Vector3.up);if(flat.sqrMagnitude>.01f)gate.rotation=Quaternion.LookRotation(flat);}
+         art=new JourneySkyPortalArt(gate,solid,veil);Debug.Log("Finale: Gate placed on verified terrain at "+pos,this);
+     }
+     private void Update()
+     {
+         if(!guide||!menu||!player||entering)return;
++        // Play Mode preview: Move/Rotate the authored marker to preview the real gate.
++        if(manualAnchor&&anchor&&gate)gate.SetPositionAndRotation(anchor.position,Quaternion.Euler(0,anchor.eulerAngles.y,0));
+         if(!objectivesFinished&&guide.IsComplete){objectivesFinished=true;PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene,ObjectivesKey),1);PlayerPrefs.Save();}
+         chestCount=0;JourneyChestQuiz next=null;foreach(var chest in chests){if(chest&&chest.Completed)chestCount++;else if(!next)next=chest;}
+         bool open=objectivesFinished&&chestCount==10;

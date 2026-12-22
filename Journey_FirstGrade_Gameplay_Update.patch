@@ -1,0 +1,1527 @@
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyEquipmentPreview.cs b/Assets/Game/Scripts/Wardrobe/JourneyEquipmentPreview.cs
+index 3c776ab..ab37ca1 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyEquipmentPreview.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyEquipmentPreview.cs
+@@ -1,5 +1,6 @@
+ using System.Collections.Generic;
+ using UnityEngine;
++using UnityEngine.SceneManagement;
+ using UnityEngine.UI;
+ 
+ [DisallowMultipleComponent]
+@@ -14,8 +15,67 @@ public sealed class JourneyEquipmentPreview : MonoBehaviour
+     private RenderTexture texture;
+     private GameObject model;
+     private readonly List<Mesh> meshes = new List<Mesh>();
++    private bool lightingPrepared;
++
++    private void Awake()
++    {
++        PrepareLighting();
++        // The serialized stage was active even though its camera was disabled.
++        // Never allow an unused preview to contribute to the gameplay render.
++        Hide();
++    }
++
++    private void PrepareLighting()
++    {
++        if (lightingPrepared || stage == null) return;
++        lightingPrepared = true;
++        foreach (var light in stage.GetComponentsInChildren<Light>(true))
++        {
++            if (light.type != LightType.Directional) continue;
++            // URP can consider a directional preview light when choosing its main
++            // light, even with a preview-only GameObject culling mask. In the
++            // shipped first-grade scene the actual sun is disabled, while this
++            // 1.5-intensity preview light starts active. Preserve that existing
++            // outdoor look with an independent, permanent gameplay light BEFORE
++            // the wardrobe ever closes/hides the stage.
++            if (gameObject.scene.name == "First Grade of Elementary School" &&
++                light.enabled && light.gameObject.activeInHierarchy &&
++                !HasActiveWorldDirectionalLight())
++            {
++                var worldLightObject = Instantiate(light.gameObject, light.transform.position, light.transform.rotation);
++                worldLightObject.name = "Journey Gameplay Sun";
++                if (worldLightObject.scene != gameObject.scene)
++                    SceneManager.MoveGameObjectToScene(worldLightObject, gameObject.scene);
++                var worldLight = worldLightObject.GetComponent<Light>();
++                worldLight.cullingMask = ~(1 << previewLayer);
++                // Do not change the scene's RenderSettings / authored skybox or
++                // inactive sun reference. URP chooses this active directional
++                // light just as it chose the original preview directional light.
++            }
++
++            // A nearby finite-range preview lamp cannot become the world sun.
++            // Keep the original colour, aim and layer; only localize its reach.
++            light.type = LightType.Point;
++            light.transform.position = stage.position - light.transform.forward * 2.5f;
++            light.range = 8f;
++            light.intensity = 3f;
++            light.shadows = LightShadows.None;
++            light.cullingMask = 1 << previewLayer;
++        }
++    }
++
++    private bool HasActiveWorldDirectionalLight()
++    {
++        foreach (var light in FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
++            if (light.gameObject.scene == gameObject.scene && light.isActiveAndEnabled &&
++                light.type == LightType.Directional && !light.transform.IsChildOf(stage))
++                return true;
++        return false;
++    }
++
+     public void Show(JourneyEquipmentInventory.Item item)
+     {
++        PrepareLighting();
+         ClearModel();
+         if (item == null || stage == null || previewCamera == null || image == null) return;
+         GameObject source = item.previewModel;
+@@ -36,6 +96,7 @@ public sealed class JourneyEquipmentPreview : MonoBehaviour
+         }
+         previewCamera.transform.SetPositionAndRotation(stage.position + Vector3.back * cameraDistance, Quaternion.identity);
+         previewCamera.transform.LookAt(stage.position);
++        previewCamera.gameObject.SetActive(true);
+         previewCamera.enabled = true; image.texture = texture;
+         if (drag != null) { drag.target = model.transform; drag.previewCamera = previewCamera; drag.previewArea = image.rectTransform; }
+     }
+diff --git a/Assets/Game/Scripts/Editor/JourneyEquipmentWardrobeSetup.cs b/Assets/Game/Scripts/Editor/JourneyEquipmentWardrobeSetup.cs
+index 8e8d56b..a0f2dba 100644
+--- a/Assets/Game/Scripts/Editor/JourneyEquipmentWardrobeSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyEquipmentWardrobeSetup.cs
+@@ -86,6 +86,14 @@ public static class JourneyEquipmentWardrobeSetup
+         SetupCamera(scene, room);
+         var radial = All<JourneyRadialMenu>(scene).FirstOrDefault();
+         if (radial != null) { Undo.RecordObject(radial, "Connect radial equipment ownership"); radial.equipmentInventory = inventory; Dirty(radial); }
++        // Preserve manually assigned sprites; repair only blank catalog entries.
++        foreach (var item in inventory.items)
++        {
++            if (item == null || item.icon != null) continue;
++            var slot = radial != null && radial.items != null && !string.IsNullOrEmpty(item.id)
++                ? radial.items.Find(candidate => candidate != null && candidate.equipmentId == item.id && candidate.icon != null) : null;
++            item.icon = slot != null ? slot.icon : FindIcon(item.previewModel != null ? item.previewModel.name : item.englishName);
++        }
+         Dirty(inventory); Undo.CollapseUndoOperations(group); EditorSceneManager.MarkSceneDirty(scene); AssetDatabase.SaveAssets();
+         Selection.activeGameObject = inventory.gameObject;
+         Debug.Log("Equipment setup COMPLETE: " + swords.Length + " swords, Shield 1, Scuba Gear, held defense, equipment shop and camera presets. Save scene. Set each item's Price/Icon/attachment pose on Player > JourneyEquipmentInventory.", inventory);
+@@ -105,7 +113,13 @@ public static class JourneyEquipmentWardrobeSetup
+     }
+     private static Sprite FindIcon(string name)
+     {
+-        string[] folders = { "Assets/Swords Pack Cute Series", "Assets/3d Objects/Scuba Gear" };
++        if (string.IsNullOrWhiteSpace(name)) return null;
++        // The game already ships the matching equipment artwork in the radial-menu icon folder.
++        string iconName = name.Trim();
++        if (iconName.Equals("Shield 1", StringComparison.OrdinalIgnoreCase)) iconName = "Shield 01";
++        var authored = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Picture/RadialMenuItems Icon/" + iconName + ".png");
++        if (authored != null) return authored;
++        string[] folders = { "Assets/Picture/RadialMenuItems Icon", "Assets/Swords Pack Cute Series", "Assets/3d Objects/Scuba Gear" };
+         foreach (string folder in folders.Where(AssetDatabase.IsValidFolder))
+             foreach (string guid in AssetDatabase.FindAssets("t:Sprite", new[] { folder }))
+             {
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyEquipmentWardrobe.cs b/Assets/Game/Scripts/Wardrobe/JourneyEquipmentWardrobe.cs
+index 9e27b61..e4f9178 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyEquipmentWardrobe.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyEquipmentWardrobe.cs
+@@ -25,6 +25,7 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
+     private readonly List<Mesh> previewMeshes = new List<Mesh>();
+     private JourneyEquipmentInventory.Category category;
+     private JourneyEquipmentInventory.Item selected;
++    private JourneyRadialMenu iconMenu;
+     private bool equipmentMode, wasOpen;
+     private void OnEnable()
+     {
+@@ -72,6 +73,11 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
+         foreach (var card in cards) if (card.root != null) { card.root.SetActive(false); Destroy(card.root); }
+         cards.Clear(); selected = null;
+         if (inventory == null || itemList == null || cardTemplate == null) { Refresh(); return; }
++        // Reuse the authored radial-menu artwork when an older scene has an empty catalog icon.
++        iconMenu = null;
++        foreach (var radial in FindObjectsByType<JourneyRadialMenu>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            if (radial.equipmentInventory == inventory && radial.gameObject.scene == gameObject.scene)
++            { iconMenu = radial; break; }
+         foreach (var item in inventory.items)
+         {
+             if (item == null || item.category != category) continue;
+@@ -100,6 +106,13 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
+         Refresh();
+     }
+     private void EquipmentChanged() { Refresh(); if (room != null && room.IsOpen) RefreshCharacterEquipment(); }
++    private Sprite ResolveIcon(JourneyEquipmentInventory.Item item)
++    {
++        if (item == null || item.icon != null) return item != null ? item.icon : null;
++        if (iconMenu == null || iconMenu.items == null || string.IsNullOrEmpty(item.id)) return null;
++        var matchingSlot = iconMenu.items.Find(slot => slot != null && slot.equipmentId == item.id && slot.icon != null);
++        return matchingSlot != null ? matchingSlot.icon : null;
++    }
+     private void Refresh()
+     {
+         Write(balanceText, Text("سکه: ", "Coins: ", "العملات: ") + JourneyCoinWallet.Format(JourneyCoinWallet.Balance));
+@@ -115,7 +128,12 @@ public sealed class JourneyEquipmentWardrobe : MonoBehaviour
+             bool owned = inventory.Owns(card.item);
+             if (card.background != null) card.background.color = card.item == selected ? selectedColor : normalColor;
+             if (card.icon != null)
+-            { card.icon.sprite = card.item.icon; card.icon.color = owned ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.65f); card.icon.gameObject.SetActive(card.item.icon != null); }
++            {
++                Sprite icon = ResolveIcon(card.item);
++                card.icon.sprite = icon;
++                card.icon.color = owned ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.65f);
++                card.icon.gameObject.SetActive(icon != null);
++            }
+             Write(card.name, card.item.Name);
+             Write(card.price, owned ? inventory.IsEquipped(card.item) ? Text("انتخاب‌شده", "Equipped", "مُجهّز") : Text("خریداری‌شده", "Owned", "مملوك") :
+                 Text("قفل • ", "Locked • ", "مقفل • ") + Price(card.item.price));
+diff --git a/Assets/Scenes/First Grade of Elementary School.unity b/Assets/Scenes/First Grade of Elementary School.unity
+index ae430bb..6945cb6 100644
+--- a/Assets/Scenes/First Grade of Elementary School.unity	
++++ b/Assets/Scenes/First Grade of Elementary School.unity	
+@@ -96689,7 +96689,7 @@ MonoBehaviour:
+     arabicName: Sword 01 Green
+     category: 0
+     price: 100
+-    icon: {fileID: 0}
++    icon: {fileID: 21300000, guid: 21b11b5016d2fd84f8d79136f6bf052c, type: 3}
+     previewModel: {fileID: 1259990029}
+     previewEulerAngles: {x: 0, y: 0, z: 0}
+     equippedByDefault: 0
+@@ -96706,7 +96706,7 @@ MonoBehaviour:
+     arabicName: Sword 03 Green
+     category: 0
+     price: 0
+-    icon: {fileID: 0}
++    icon: {fileID: 21300000, guid: daa69387e16b2c14084dc5d9631ee5a5, type: 3}
+     previewModel: {fileID: 1533493134}
+     previewEulerAngles: {x: 0, y: 0, z: 0}
+     equippedByDefault: 1
+@@ -96723,7 +96723,7 @@ MonoBehaviour:
+     arabicName: Sword 03 Purple
+     category: 0
+     price: 200
+-    icon: {fileID: 0}
++    icon: {fileID: 21300000, guid: 1c54cb01c17ba4d4aa65e171a9e787c4, type: 3}
+     previewModel: {fileID: 1603983860}
+     previewEulerAngles: {x: 0, y: 0, z: 0}
+     equippedByDefault: 0
+@@ -96740,7 +96740,7 @@ MonoBehaviour:
+     arabicName: Sword 07 Purple
+     category: 0
+     price: 300
+-    icon: {fileID: 0}
++    icon: {fileID: 21300000, guid: 49e5d5a89f5059f40acc589953a641c2, type: 3}
+     previewModel: {fileID: 840013204}
+     previewEulerAngles: {x: 0, y: 0, z: 0}
+     equippedByDefault: 0
+@@ -96757,7 +96757,7 @@ MonoBehaviour:
+     arabicName: Sword 09 Green
+     category: 0
+     price: 400
+-    icon: {fileID: 0}
++    icon: {fileID: 21300000, guid: 222ec382598c8a747870b784a160d662, type: 3}
+     previewModel: {fileID: 1683784121}
+     previewEulerAngles: {x: 0, y: 0, z: 0}
+     equippedByDefault: 0
+@@ -96774,7 +96774,7 @@ MonoBehaviour:
+     arabicName: Shield 1
+     category: 1
+     price: 0
+-    icon: {fileID: 0}
++    icon: {fileID: 21300000, guid: 3d81f6061f07b494d87f7dca398f1151, type: 3}
+     previewModel: {fileID: 1602640910}
+     previewEulerAngles: {x: 0, y: 0, z: 0}
+     equippedByDefault: 1
+@@ -96791,7 +96791,7 @@ MonoBehaviour:
+     arabicName: "\u0645\u0639\u062F\u0627\u062A \u0627\u0644\u063A\u0648\u0635"
+     category: 3
+     price: 500
+-    icon: {fileID: 0}
++    icon: {fileID: 21300000, guid: a14a36c8359bfaf46a24b2709e3b277d, type: 3}
+     previewModel: {fileID: 919132149155446097, guid: b7da6653f81372b4585928374d705620, type: 3}
+     previewEulerAngles: {x: 0, y: 0, z: 0}
+     equippedByDefault: 0
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 7eb89dd..9bffc8a 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -372,6 +372,25 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         return total;
+     }
+ 
++    // The map stops pointing at this book only after every configured verse has
++    // been assessed and every surah reaches the existing four-star-average
++    // unlock threshold. The last surah follows the same rule as the earlier ones.
++    public bool QuestBookComplete
++    {
++        get
++        {
++            if (catalog == null || catalog.Length == 0) return false;
++            foreach (var surah in catalog)
++            {
++                if (surah.number < 1 || surah.verses < 1) return false;
++                for (int verse = 1; verse <= surah.verses; verse++)
++                    if (PlayerPrefs.GetFloat(ScoreKey(surah, verse), -1f) < 0f) return false;
++                if (Earned(surah) < Required(surah)) return false;
++            }
++            return true;
++        }
++    }
++
+     private int LastUnlocked()
+     {
+         int index = 0;
+diff --git a/Assets/Game/Scripts/UI/JourneyMinimapQuestGuide.cs b/Assets/Game/Scripts/UI/JourneyMinimapQuestGuide.cs
+index b28dc02..296b40b 100644
+--- a/Assets/Game/Scripts/UI/JourneyMinimapQuestGuide.cs
++++ b/Assets/Game/Scripts/UI/JourneyMinimapQuestGuide.cs
+@@ -1,4 +1,6 @@
+ using System;
++using System.Collections.Generic;
++using System.Text.RegularExpressions;
+ using UnityEngine;
+ using UnityEngine.UI;
+ 
+@@ -33,33 +35,50 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
+     public VoiceGoal buttonsBoard2 = new VoiceGoal();
+     public VoiceGoal buttonsBoard3 = new VoiceGoal();
+     public VoiceGoal buttonsBoard4 = new VoiceGoal();
+-    [Header("06: successful stone hits")]
++    [Header("09: two successful stone hits")]
+     public Transform stoneLocation;
+     public JourneyStoneTower stoneTarget;
+-    [Min(1)] public int requiredStoneHits = 3;
+-    [Header("07: successful drone hits")]
++    [HideInInspector] public int requiredStoneHits = 2; // legacy serialized field; ordered route uses exactly two
++    [Header("11: two completed launch activity hits")]
+     public Transform droneLocation;
+     [Tooltip("Only hits on these targets count. Setup fills this from the active scene.")]
+     public JourneyDroneTarget[] droneTargets = Array.Empty<JourneyDroneTarget>();
+-    [Min(1)] public int requiredDroneHits = 2;
+-    [Header("08: Hamd crystal installed and ALL verses assessed")]
++    [HideInInspector] public int requiredDroneHits = 2; // legacy serialized field
++    [Header("13: Hamd crystal installed")]
+     public VoiceGoal hamd = new VoiceGoal();
+-    [Header("09–12: matching cards completed and rewarded")]
++    [Header("14–17: matching cards completed and rewarded")]
+     public CardGoal matchingCardPack1 = new CardGoal();
+     public CardGoal matchingCardPack2 = new CardGoal();
+     public CardGoal matchingCardPack3 = new CardGoal();
+     public CardGoal matchingCardPack4 = new CardGoal();
+-    [Header("13–14: connect the letters")]
++    [Header("Legacy references (retained for scene and portal compatibility)")]
+     public LightBrushPuzzle letterPuzzles;
+     public Transform alHamdolellahLocation;
+     public Transform salamAlaykomLocation;
+-    [Header("15–16: crystal installed and ALL verses assessed")]
++
+     public VoiceGoal falagh = new VoiceGoal();
+     public VoiceGoal naas = new VoiceGoal();
+-    [SerializeField, Tooltip("Runtime only: 0–15, or 16 when finished.")]
++    [Header("Ordered first-grade route (auto-connected from the scene)")]
++    [Tooltip("Chests indexed by their number, 01 through 10; auto-filled if empty.")]
++    public JourneyChestQuiz[] orderedChests = new JourneyChestQuiz[10];
++    [Tooltip("Quran, Quran (2), Quran (3), Quran (4), in that order; auto-filled if empty.")]
++    public JourneyQuranReader[] orderedQuranBooks = new JourneyQuranReader[4];
++    [Tooltip("Interactive game objects to show on the minimap during the launch activity.")]
++    public JourneyDroneLauncher[] orderedDroneLocations = Array.Empty<JourneyDroneLauncher>();
++    [SerializeField, Tooltip("Runtime only: 0–25, or 26 when finished.")]
+     private int currentStep;
+     public int CurrentStep => currentStep;
+-    public bool IsComplete => currentStep >= 16;
++    public const int TotalSteps = 26;
++    public const string CompletionKey = "Finale.Objectives26";
++    private const string ProgressKey = "OrderedQuest.Progress26.v1";
++    private const string LegacyKey = "Finale.Objectives16";
++    private const int CompleteMask = (1 << TotalSteps) - 1;
++    public bool IsComplete => currentStep >= TotalSteps;
++    private int completedMask;
++    private bool ready;
++    private float nextCheck;
++    private Image secondGraphic;
++    private Transform firstDroneHint, secondDroneHint;
+     private Image graphic;
+     private float blinkStarted;
+ 
+@@ -69,8 +88,128 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
+         blinkStarted = Time.time;
+         if (minimap == null) minimap = GetComponent<JourneyMinimap>();
+     }
+-    private static bool Recorded(VoiceGoal goal, bool all = false) => goal != null && goal.board != null &&
+-        (all ? goal.board.HasAssessedAllVerses : goal.board.HasAssessedVerse(goal.board.VerseNumber));
++    private void Start()
++    {
++        if (gameObject.scene.name != "First Grade of Elementary School") return;
++        BindRoute();
++        string key = JourneyPlayProgress.Key(gameObject.scene, ProgressKey);
++        string old = JourneyPlayProgress.Key(gameObject.scene, LegacyKey);
++        string done = JourneyPlayProgress.Key(gameObject.scene, CompletionKey);
++        // Preserve the completed activities of a player who finished the old
++        // sixteen-activity guide. Chests and book progress are independently
++        // persisted by their own components, so only credit activities the
++        // legacy milestone actually guaranteed.
++        if (!PlayerPrefs.HasKey(key))
++        {
++            completedMask = 0;
++            if (PlayerPrefs.GetInt(old, 0) == 1)
++            {
++                for (int i = 0; i < 5; i++) completedMask |= 1 << i;
++                foreach (int i in new[] { 8, 10, 12, 13, 14, 15, 16 }) completedMask |= 1 << i;
++            }
++            PlayerPrefs.SetInt(key, completedMask);
++            // The older portal reads this flag. Invalidate the outdated unlock
++            // until the new ordered requirements are actually fulfilled.
++            PlayerPrefs.DeleteKey(old);
++            PlayerPrefs.DeleteKey(done);
++            PlayerPrefs.Save();
++        }
++        else completedMask = PlayerPrefs.GetInt(key, 0) & CompleteMask;
++        currentStep = 0;
++        AdvancePastCompleted();
++        // Keep both portal versions synchronized even when loading a partial
++        // new route from disk, or if an older game build set the legacy flag.
++        int unlock = IsComplete ? 1 : 0;
++        if (PlayerPrefs.GetInt(old, 0) != unlock || PlayerPrefs.GetInt(done, 0) != unlock)
++        {
++            PlayerPrefs.SetInt(old, unlock);
++            PlayerPrefs.SetInt(done, unlock);
++            PlayerPrefs.Save();
++        }
++        blinkStarted = Time.time;
++        ready = true;
++    }
++
++    private T[] SceneComponents<T>() where T : Component
++    {
++        var result = new List<T>();
++        foreach (var root in gameObject.scene.GetRootGameObjects())
++            result.AddRange(root.GetComponentsInChildren<T>(true));
++        return result.ToArray();
++    }
++    private void BindRoute()
++    {
++        if (orderedChests == null || orderedChests.Length != 10)
++            Array.Resize(ref orderedChests, 10);
++        var chests = SceneComponents<JourneyChestQuiz>();
++        for (int number = 1; number <= 10; number++)
++        {
++            int index = number - 1;
++            var assigned = orderedChests[index];
++            if (assigned != null && assigned.gameObject.scene == gameObject.scene && assigned.chestNumber == number) continue;
++            orderedChests[index] = Array.Find(chests, c => c != null && c.chestNumber == number);
++            int found = Array.FindAll(chests, c => c != null && c.chestNumber == number).Length;
++            if (found != 1)
++            {
++                orderedChests[index] = null;
++                Debug.LogError($"Ordered quest: chest {number:00} has {found} matches. Assign its reference on the guide.", this);
++            }
++        }
++        if (orderedQuranBooks == null || orderedQuranBooks.Length != 4)
++            Array.Resize(ref orderedQuranBooks, 4);
++        var books = SceneComponents<JourneyQuranReader>();
++        for (int i = 0; i < 4; i++)
++        {
++            if (orderedQuranBooks[i] != null && orderedQuranBooks[i].gameObject.scene == gameObject.scene) continue;
++            string expected = i == 0 ? "Quran" : "Quran(" + (i + 1) + ")";
++            var matches = Array.FindAll(books, b => b != null && string.Equals(
++                Regex.Replace(b.name, @"\s+", ""), expected, StringComparison.OrdinalIgnoreCase));
++            if (matches.Length == 1) orderedQuranBooks[i] = matches[0];
++            else Debug.LogError($"Ordered quest: {expected} has {matches.Length} matches. Assign its reader reference.", this);
++        }
++        for (int i = 0; i < orderedQuranBooks.Length; i++)
++            for (int j = 0; j < i; j++)
++                if (orderedQuranBooks[i] != null && orderedQuranBooks[i] == orderedQuranBooks[j])
++                { orderedQuranBooks[i] = null; Debug.LogError("Ordered quest: duplicate Quran reader reference.", this); }
++        if (orderedDroneLocations == null || orderedDroneLocations.Length == 0)
++            orderedDroneLocations = SceneComponents<JourneyDroneLauncher>();
++        if (droneTargets == null || droneTargets.Length == 0) droneTargets = SceneComponents<JourneyDroneTarget>();
++    }
++
++    private void AdvancePastCompleted()
++    {
++        while (!IsComplete && (completedMask & (1 << currentStep)) != 0) currentStep++;
++    }
++    private void SaveCompletedStep()
++    {
++        completedMask |= 1 << currentStep;
++        AdvancePastCompleted();
++        PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene, ProgressKey), completedMask);
++        if (IsComplete)
++        {
++            PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene, CompletionKey), 1);
++            // Compatibility for the previously delivered portal patch.
++            PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene, LegacyKey), 1);
++        }
++        PlayerPrefs.Save();
++        blinkStarted = Time.time;
++        firstDroneHint = secondDroneHint = null;
++    }
++    private static bool Recorded(VoiceGoal goal) => goal != null && goal.board != null &&
++        goal.board.HasAssessedVerse(goal.board.VerseNumber);
++    private JourneyChestQuiz Chest(int number) => orderedChests[number - 1];
++    private bool ChestComplete(int number) => Chest(number) != null && Chest(number).Completed;
++    private Transform ChestLocation(int number) => Chest(number) != null ? Chest(number).transform : null;
++    private JourneyQuranReader Book(int index) => orderedQuranBooks[index];
++    private bool BookComplete(int index) => Book(index) != null && Book(index).QuestBookComplete;
++    private Transform BookLocation(int index) => Book(index) != null ? Book(index).transform : null;
++    private bool HamdInstalled()
++    {
++        if (hamd == null || hamd.board == null) return false;
++        var crystalBoard = hamd.board.GetComponent<JourneyHamdBoard>();
++        if (crystalBoard == null) crystalBoard = hamd.board.GetComponentInParent<JourneyHamdBoard>();
++        return crystalBoard != null && crystalBoard.IsActivated;
++    }
+     private static bool Matched(CardGoal goal) => goal != null && goal.puzzle != null && goal.puzzle.IsComplete;
+     private bool DroneGoalComplete()
+     {
+@@ -85,7 +224,7 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
+             for (int j = 0; j < i; j++) if (droneTargets[j] == target) { duplicate = true; break; }
+             if (!duplicate) total += target.SuccessfulHits;
+         }
+-        return total >= Mathf.Max(1, requiredDroneHits);
++        return total >= 2;
+     }
+     private bool StepComplete()
+     {
+@@ -96,20 +235,60 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
+             case 2: return Recorded(buttonsBoard2);
+             case 3: return Recorded(buttonsBoard3);
+             case 4: return Recorded(buttonsBoard4);
+-            case 5: return stoneTarget != null && stoneTarget.SuccessfulHits >= Mathf.Max(1, requiredStoneHits);
+-            case 6: return DroneGoalComplete();
+-            case 7: return Recorded(hamd, true);
+-            case 8: return Matched(matchingCardPack1);
+-            case 9: return Matched(matchingCardPack2);
+-            case 10: return Matched(matchingCardPack3);
+-            case 11: return Matched(matchingCardPack4);
+-            case 12: return letterPuzzles != null && letterPuzzles.IsPuzzleSolved(7);
+-            case 13: return letterPuzzles != null && letterPuzzles.IsPuzzleSolved(6);
+-            case 14: return Recorded(falagh, true);
+-            case 15: return Recorded(naas, true);
++            case 5: return ChestComplete(1);
++            case 6: return ChestComplete(2);
++            case 7: return ChestComplete(3);
++            case 8: return stoneTarget != null && stoneTarget.SuccessfulHits >= 2;
++            case 9: return ChestComplete(4);
++            case 10: return DroneGoalComplete();
++            case 11: return ChestComplete(5);
++            case 12: return HamdInstalled();
++            case 13: return Matched(matchingCardPack1);
++            case 14: return Matched(matchingCardPack2);
++            case 15: return Matched(matchingCardPack3);
++            case 16: return Matched(matchingCardPack4);
++            case 17: return BookComplete(0);
++            case 18: return BookComplete(1);
++            case 19: return BookComplete(2);
++            case 20: return BookComplete(3);
++            case 21: return ChestComplete(7);
++            case 22: return ChestComplete(6);
++            case 23: return ChestComplete(8);
++            case 24: return ChestComplete(9);
++            case 25: return ChestComplete(10);
+             default: return false;
+         }
+     }
++
++    private void SelectDroneHints()
++    {
++        // Only minimap positions: these are existing game objects, not changes
++        // to the launch or impact implementations.
++        firstDroneHint = secondDroneHint = null;
++        Vector3 reference = droneLocation != null ? droneLocation.position :
++            minimap != null && minimap.followTarget != null ? minimap.followTarget.position : transform.position;
++        float firstDistance = float.PositiveInfinity, secondDistance = float.PositiveInfinity;
++        foreach (var item in orderedDroneLocations)
++        {
++            if (item == null || !item.isActiveAndEnabled || item.gameObject.scene != gameObject.scene) continue;
++            Transform target = item.transform;
++            if (target == firstDroneHint || target == secondDroneHint) continue;
++            float distance = (target.position - reference).sqrMagnitude;
++            if (distance < firstDistance)
++            {
++                secondDroneHint = firstDroneHint;
++                secondDistance = firstDistance;
++                firstDroneHint = target;
++                firstDistance = distance;
++            }
++            else if (distance < secondDistance)
++            {
++                secondDroneHint = target;
++                secondDistance = distance;
++            }
++        }
++    }
++
+     private Transform Location()
+     {
+         switch (currentStep)
+@@ -119,38 +298,79 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
+             case 2: return buttonsBoard2?.location;
+             case 3: return buttonsBoard3?.location;
+             case 4: return buttonsBoard4?.location;
+-            case 5: return stoneLocation;
+-            case 6: return droneLocation;
+-            case 7: return hamd?.location;
+-            case 8: return matchingCardPack1?.location;
+-            case 9: return matchingCardPack2?.location;
+-            case 10: return matchingCardPack3?.location;
+-            case 11: return matchingCardPack4?.location;
+-            case 12: return alHamdolellahLocation;
+-            case 13: return salamAlaykomLocation;
+-            case 14: return falagh?.location;
+-            case 15: return naas?.location;
++            case 5: return ChestLocation(1);
++            case 6: return ChestLocation(2);
++            case 7: return ChestLocation(3);
++            case 8: return stoneLocation;
++            case 9: return ChestLocation(4);
++            case 10: return firstDroneHint != null ? firstDroneHint : droneLocation;
++            case 11: return ChestLocation(5);
++            case 12: return hamd?.location;
++            case 13: return matchingCardPack1?.location;
++            case 14: return matchingCardPack2?.location;
++            case 15: return matchingCardPack3?.location;
++            case 16: return matchingCardPack4?.location;
++            case 17: return BookLocation(0);
++            case 18: return BookLocation(1);
++            case 19: return BookLocation(2);
++            case 20: return BookLocation(3);
++            case 21: return ChestLocation(7);
++            case 22: return ChestLocation(6);
++            case 23: return ChestLocation(8);
++            case 24: return ChestLocation(9);
++            case 25: return ChestLocation(10);
+             default: return null;
+         }
+     }
+     private void LateUpdate()
+     {
+-        if (JourneyQuranReader.WorldSuspended) return;
+-        // Activities already finished earlier in this scene are not requested again.
+-        while (!IsComplete && StepComplete()) { currentStep++; blinkStarted = Time.time; }
+-        Transform target = Location();
++        if (!ready || JourneyQuranReader.WorldSuspended)
++        {
++            HideHints(); return;
++        }
++        if (Time.unscaledTime >= nextCheck)
++        {
++            nextCheck = Time.unscaledTime + 0.25f;
++            // Do not request existing saved completions again; progression and
++            // hints remain in the specified order.
++            while (!IsComplete && StepComplete()) SaveCompletedStep();
++            if (currentStep == 10) SelectDroneHints();
++        }
++        RenderHint(ref graphic, Location(), "Current Quest Hint");
++        RenderHint(ref secondGraphic, currentStep == 10 ? secondDroneHint : null, "Second Quest Hint");
++        if (currentStep == 10 && graphic != null && secondGraphic != null &&
++            graphic.gameObject.activeSelf && secondGraphic.gameObject.activeSelf)
++        {
++            // Different objects can clamp to almost the same map-edge position.
++            // Separate their two blinking icons without changing the map targets.
++            Vector2 a = graphic.rectTransform.anchoredPosition;
++            Vector2 b = secondGraphic.rectTransform.anchoredPosition;
++            float size = Mathf.Max(2f, iconSize);
++            if ((b - a).sqrMagnitude < size * size)
++            {
++                float radius = Mathf.Max(1f, Mathf.Min(minimap.iconRoot.rect.width, minimap.iconRoot.rect.height) * 0.5f - size * 0.6f);
++                Vector2 tangent = a.sqrMagnitude > 1f ? new Vector2(-a.y, a.x).normalized : Vector2.right;
++                Vector2 offset = tangent * (size * .72f);
++                graphic.rectTransform.anchoredPosition = Vector2.ClampMagnitude(a - offset, radius);
++                secondGraphic.rectTransform.anchoredPosition = Vector2.ClampMagnitude(b + offset, radius);
++            }
++        }
++    }
++
++    private void RenderHint(ref Image hint, Transform target, string label)
++    {
+         bool visible = target != null && objectiveSprite != null && minimap != null && minimap.isActiveAndEnabled &&
+             minimap.offlineMap != null && minimap.mapImage != null && minimap.iconRoot != null &&
+             minimap.iconRoot.gameObject.activeInHierarchy && minimap.followTarget != null &&
+             (minimap.menu == null || minimap.menu.IsGameplayActive);
+-        if (!visible) { if (graphic != null) graphic.gameObject.SetActive(false); return; }
+-        if (graphic == null)
++        if (!visible) { if (hint != null) hint.gameObject.SetActive(false); return; }
++        if (hint == null)
+         {
+-            var go = new GameObject("Current Quest Hint", typeof(RectTransform), typeof(Image));
+-            graphic = go.GetComponent<Image>(); graphic.raycastTarget = false; graphic.preserveAspect = true;
+-            graphic.rectTransform.anchorMin = graphic.rectTransform.anchorMax = graphic.rectTransform.pivot = Vector2.one * 0.5f;
++            var go = new GameObject(label, typeof(RectTransform), typeof(Image));
++            hint = go.GetComponent<Image>(); hint.raycastTarget = false; hint.preserveAspect = true;
++            hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = hint.rectTransform.pivot = Vector2.one * 0.5f;
+         }
+-        var rect = graphic.rectTransform;
++        var rect = hint.rectTransform;
+         if (rect.parent != minimap.iconRoot) rect.SetParent(minimap.iconRoot, false);
+         rect.SetAsLastSibling();
+         float diameter = Mathf.Max(10f, minimap.viewDiameter);
+@@ -159,11 +379,20 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
+         float size = Mathf.Max(2f, iconSize);
+         float radius = Mathf.Max(1f, Mathf.Min(minimap.iconRoot.rect.width, minimap.iconRoot.rect.height) * 0.5f - size * 0.6f);
+         bool on = Mathf.Repeat(Time.time - blinkStarted, Mathf.Max(0.05f, blinkSeconds) * 2f) < Mathf.Max(0.05f, blinkSeconds);
+-        graphic.gameObject.SetActive(on && (keepOnEdge || point.sqrMagnitude <= radius * radius));
++        hint.gameObject.SetActive(on && (keepOnEdge || point.sqrMagnitude <= radius * radius));
+         rect.anchoredPosition = keepOnEdge ? Vector2.ClampMagnitude(point, radius) : point;
+         rect.sizeDelta = Vector2.one * size;
+-        graphic.sprite = objectiveSprite; graphic.color = objectiveColor;
++        hint.sprite = objectiveSprite; hint.color = objectiveColor;
++    }
++    private void HideHints()
++    {
++        if (graphic != null) graphic.gameObject.SetActive(false);
++        if (secondGraphic != null) secondGraphic.gameObject.SetActive(false);
++    }
++    private void OnDisable() => HideHints();
++    private void OnDestroy()
++    {
++        if (graphic != null) Destroy(graphic.gameObject);
++        if (secondGraphic != null) Destroy(secondGraphic.gameObject);
+     }
+-    private void OnDisable() { if (graphic != null) graphic.gameObject.SetActive(false); }
+-    private void OnDestroy() { if (graphic != null) Destroy(graphic.gameObject); }
+ }
+diff --git a/Assets/Game/Scripts/Finale/JourneyFirstGradeFinale.cs b/Assets/Game/Scripts/Finale/JourneyFirstGradeFinale.cs
+index c1f38db..6b6a5bb 100644
+--- a/Assets/Game/Scripts/Finale/JourneyFirstGradeFinale.cs
++++ b/Assets/Game/Scripts/Finale/JourneyFirstGradeFinale.cs
+@@ -9,13 +9,13 @@ using UnityEngine.SceneManagement;
+ using UnityEngine.UI;
+ using UnityEngine.Video;
+ 
+-// Uses the existing 16-objective guide and the ten persistent book quizzes.
++// Uses the ordered 26-step guide and the ten persistent book quizzes.
+ // Does not grant scores, mark quests done, or modify any of the player's rewards.
+ [DisallowMultipleComponent, DefaultExecutionOrder(2050)]
+ public sealed class JourneyFirstGradeFinale : MonoBehaviour
+ {
+     public const string SceneName="First Grade of Elementary School";
+-    private const string ObjectivesKey="Finale.Objectives16";
++    private const string ObjectivesKey=JourneyMinimapQuestGuide.CompletionKey;
+     private const string EndKey="Finale.Completed";
+     private JourneyMinimapQuestGuide guide;
+     private JourneyMenuController menu;
+@@ -79,7 +79,7 @@ public sealed class JourneyFirstGradeFinale : MonoBehaviour
+         }
+         foreach(var style in FindObjectsByType<JourneyLanguageTextStyle>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+             if(style.gameObject.scene==gameObject.scene&&style.persian!=null&&style.persian.font){fontStyle=style;break;}
+-        BuildUI();objectivesFinished=ObjectivesSaved(gameObject.scene);CreateGate(anchor.position);
++        BuildUI();objectivesFinished=guide.IsComplete;CreateGate(anchor.position);
+         marker=gameObject.AddComponent<JourneyMinimapMarker>();marker.enabled=false;marker.icon=guide.objectiveSprite;marker.size=32f;marker.tint=new Color(1f,.83f,.34f);marker.keepOnEdge=true;
+     }
+     private T InScene<T>() where T:Component
+@@ -179,10 +179,10 @@ public sealed class JourneyFirstGradeFinale : MonoBehaviour
+     private void UpdateBanner(bool visible)
+     {
+         if(!banner)return;banner.SetActive(visible);if(!visible)return;
+-        int step=objectivesFinished?16:guide.CurrentStep;
++        int step=objectivesFinished?JourneyMinimapQuestGuide.TotalSteps:guide.CurrentStep;
+         if(lastStep==step&&lastChests==chestCount)return;lastStep=step;lastChests=chestCount;
+         if(unlocked){Set(heading,"دروازه آسمان‌ها باز شد!","THE GATE OF LIGHT IS OPEN","فُتحت بوابة النور!");Set(subheading,"به دروازه نورانی برو و وارد آسمان‌های دیگر شو","Walk through the luminous gate to continue your journey","اعبر البوابة المضيئة لتتابع رحلتك");}
+-        else{Set(heading,"دروازه آسمان‌ها","GATE OF THE HEAVENS","بوابة السماوات");Set(subheading,$"مأموریت‌ها: {step}/16   |   صندوق‌های قرآنی: {chestCount}/10",$"Activities: {step}/16   |   Quran chests: {chestCount}/10",$"المهام: {step}/16   |   الصناديق: {chestCount}/10");}
++        else{Set(heading,"دروازه آسمان‌ها","GATE OF THE HEAVENS","بوابة السماوات");Set(subheading,$"مأموریت‌ها: {step}/{JourneyMinimapQuestGuide.TotalSteps}   |   صندوق‌های قرآنی: {chestCount}/10",$"Activities: {step}/{JourneyMinimapQuestGuide.TotalSteps}   |   Quran chests: {chestCount}/10",$"المهام: {step}/{JourneyMinimapQuestGuide.TotalSteps}   |   الصناديق: {chestCount}/10");}
+     }
+     private IEnumerator PlayEnding(bool preview=false)
+     {
+diff --git a/Assets/Game/Scripts/SeaTreasures.meta b/Assets/Game/Scripts/SeaTreasures.meta
+new file mode 100644
+index 0000000..a12d426
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: 4612cead8127454f9e0ace63a338d41b
++folderAsset: yes
++DefaultImporter:
++  externalObjects: {}
++  userData:
++  assetBundleName:
++  assetBundleVariant:
+diff --git a/Assets/Game/Scripts/SeaTreasures/Editor.meta b/Assets/Game/Scripts/SeaTreasures/Editor.meta
+new file mode 100644
+index 0000000..7ed9f67
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/Editor.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: 18c8bb21cd224a4b9eb8c993bb67ba7c
++folderAsset: yes
++DefaultImporter:
++  externalObjects: {}
++  userData:
++  assetBundleName:
++  assetBundleVariant:
+diff --git a/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
+new file mode 100644
+index 0000000..510f9bb
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
+@@ -0,0 +1,326 @@
++#if UNITY_EDITOR
++using System;
++using System.Collections.Generic;
++using UnityEditor;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++// Non-destructive authoring workflow: generate three reusable miniature 3D
++// prefab assets, then place any number in the scene through the menu or Project.
++[InitializeOnLoad]
++public static class JourneySeaTreasureSetup
++{
++    private const string Root = "Assets/Game/SeaTreasures";
++    private const string SceneName = "First Grade of Elementary School";
++    private static readonly string[] Names = { "Pearl of Light", "Ocean Star", "Noor Crystal" };
++
++    static JourneySeaTreasureSetup()
++    {
++        EditorSceneManager.sceneSaving += EnsureSceneIds;
++        EditorApplication.playModeStateChanged += EnsurePlayModeIds;
++    }
++
++    [MenuItem("Quran Kids/Sea Treasures/Build 3 Prefabs")]
++    private static void Build()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode)
++        { Debug.LogWarning("Exit Play Mode before building Sea Treasures."); return; }
++        EnsureFolder(Root);
++        for (int i = 0; i < Names.Length; i++) GetPrefab(i);
++        AssetDatabase.SaveAssets();
++        Selection.activeObject = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(0));
++        Debug.Log("Sea Treasures: Three prefabs available in Assets/Game/SeaTreasures. Drag into the ocean, or use one of the Place commands.");
++    }
++
++    [MenuItem("Quran Kids/Sea Treasures/Place Pearl of Light")]
++    private static void PlacePearl() => Place(0);
++    [MenuItem("Quran Kids/Sea Treasures/Place Ocean Star")]
++    private static void PlaceStar() => Place(1);
++    [MenuItem("Quran Kids/Sea Treasures/Place Noor Crystal")]
++    private static void PlaceCrystal() => Place(2);
++
++    private static void Place(int kind)
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        Scene scene = SceneManager.GetActiveScene();
++        if (!scene.isLoaded || scene.name != SceneName)
++        { Debug.LogWarning("Open the First Grade of Elementary School scene first."); return; }
++        EnsureFolder(Root);
++        GameObject prefab = GetPrefab(kind);
++        if (!prefab) return;
++        var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
++        Undo.RegisterCreatedObjectUndo(instance, "Place Sea Treasure");
++        instance.name = Names[kind];
++
++        // Start at the scene view pivot; if the pivot is on dry ground, move
++        // to the nearest configured sea volume, a few metres below the surface.
++        Vector3 position = SceneView.lastActiveSceneView != null
++            ? SceneView.lastActiveSceneView.pivot : Vector3.zero;
++        Vector3 candidate = position;
++        float nearest = float.PositiveInfinity;
++        bool inside = false;
++        foreach (GameObject root in scene.GetRootGameObjects())
++            foreach (var volume in root.GetComponentsInChildren<JourneyWaterVolume>(true))
++            {
++                if (!volume.IsUsable) continue;
++                if (volume.ContainsWaterAt(position)) { inside = true; break; }
++                var bounds = volume.Region.bounds;
++                Vector3 p = bounds.ClosestPoint(new Vector3(position.x, volume.SurfaceY - 2f, position.z));
++                // Clamp in the volume's own horizontal coordinate system.
++                Vector3 local = volume.transform.InverseTransformPoint(p) - volume.Region.center;
++                Vector3 half = volume.Region.size * .5f;
++                local.x = Mathf.Clamp(local.x, -half.x * .96f, half.x * .96f);
++                local.z = Mathf.Clamp(local.z, -half.z * .96f, half.z * .96f);
++                p = volume.transform.TransformPoint(local + volume.Region.center);
++                p.y = Mathf.Clamp(volume.SurfaceY - 2f, bounds.min.y + .2f, volume.SurfaceY - .1f);
++                float distance = (p - position).sqrMagnitude;
++                if (distance < nearest) { nearest = distance; candidate = p; }
++            }
++        instance.transform.position = inside ? position : candidate;
++        var treasure = instance.GetComponent<JourneySeaTreasure>();
++        treasure.SetEditorId(Guid.NewGuid().ToString("N"));
++        PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
++        EditorUtility.SetDirty(treasure);
++        EditorSceneManager.MarkSceneDirty(scene);
++        AssetDatabase.SaveAssets();
++        Selection.activeGameObject = instance;
++        if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected();
++        Debug.Log("Sea Treasure placed. Move it underwater with the Transform position; save the scene. The cyan gizmo is its strict 2 metre collection radius.", instance);
++    }
++
++    private static void EnsurePlayModeIds(PlayModeStateChange change)
++    {
++        if (change != PlayModeStateChange.ExitingEditMode) return;
++        for (int i = 0; i < SceneManager.sceneCount; i++) EnsureIds(SceneManager.GetSceneAt(i));
++    }
++
++    // Dragging or duplicating a prefab is supported. Preserve previous IDs and
++    // assign new IDs only to additional instances, never reset existing rewards.
++    private static void EnsureSceneIds(Scene scene, string path) => EnsureIds(scene);
++    private static void EnsureIds(Scene scene)
++    {
++        if (!scene.isLoaded || scene.name != SceneName) return;
++        var used = new HashSet<string>();
++        bool changed = false;
++        foreach (var root in scene.GetRootGameObjects())
++            foreach (var treasure in root.GetComponentsInChildren<JourneySeaTreasure>(true))
++            {
++                if (!string.IsNullOrEmpty(treasure.CollectibleId) && used.Add(treasure.CollectibleId)) continue;
++                string id = Guid.NewGuid().ToString("N");
++                treasure.SetEditorId(id); used.Add(id);
++                PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
++                EditorUtility.SetDirty(treasure); changed = true;
++            }
++        if (changed) EditorSceneManager.MarkSceneDirty(scene);
++    }
++
++    // Intentionally explicit single-item reset, not a global wallet reset.
++    [MenuItem("Quran Kids/Sea Treasures/Reset Selected Treasure (Editor Test)")]
++    private static void ResetSelected()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        var item = Selection.activeGameObject != null
++            ? Selection.activeGameObject.GetComponentInParent<JourneySeaTreasure>() : null;
++        if (!item || string.IsNullOrEmpty(item.CollectibleId)) return;
++        PlayerPrefs.DeleteKey(JourneyPlayProgress.Key(item.gameObject.scene, "SeaTreasure." + item.CollectibleId));
++        PlayerPrefs.Save();
++        Debug.Log("Selected treasure claim reset for the next Play Mode test. Wallet was not changed.", item);
++    }
++
++    private static string PrefabPath(int kind) => Root + "/" + Names[kind] + ".prefab";
++    private static void EnsureFolder(string path)
++    {
++        if (AssetDatabase.IsValidFolder(path)) return;
++        string parent = System.IO.Path.GetDirectoryName(path).Replace('\\','/');
++        EnsureFolder(parent);
++        AssetDatabase.CreateFolder(parent, System.IO.Path.GetFileName(path));
++    }
++
++    private static GameObject GetPrefab(int kind)
++    {
++        string path = PrefabPath(kind);
++        var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
++        if (existing) return existing; // Don't overwrite designer edits.
++        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
++        if (!shader) shader = Shader.Find("Standard");
++        if (!shader) { Debug.LogError("Sea Treasures: No URP/Lit or Standard shader available."); return null; }
++
++        Material shell = Mat("Ocean shell", shader, new Color(.10f,.45f,.48f), .22f,.70f, new Color(.015f,.07f,.07f));
++        Material shellInterior = Mat("Warm shell", shader, new Color(.95f,.61f,.38f), .19f,.60f, new Color(.07f,.025f,.012f));
++        Material gold = Mat("Sun gold", shader, new Color(.95f,.62f,.14f), .52f,.63f, new Color(.21f,.09f,.012f));
++        Material turquoise = Mat("Noor turquoise", shader, new Color(.10f,.76f,.83f), .25f,.76f, new Color(.13f,.8f,.9f) * .8f);
++        Material pearl = Mat("Pearl glow", shader, new Color(.95f,.98f,.90f), .17f,.83f, new Color(.65f,.85f,.72f));
++        Material stone = Mat("Blue sea stone", shader, new Color(.11f,.19f,.23f), .17f,.35f, new Color(.005f,.012f,.02f));
++
++        var root = new GameObject(Names[kind]);
++        root.layer = 2;  // Ignore Raycast layer: no interference with existing aiming/picking systems.
++        var pick = root.AddComponent<SphereCollider>();
++        pick.isTrigger = true; pick.radius = .58f; pick.center = Vector3.up * .13f;
++        var visual = new GameObject("Treasure Visual").transform;
++        visual.SetParent(root.transform, false);
++        var component = root.AddComponent<JourneySeaTreasure>();
++        component.visual = visual; component.sparkleMaterial = pearl;
++        component.rotationPerSecond = kind == 0 ? 13f : 20f;
++
++        // A shared ring and tiny lights give all three prizes a familiar visual
++        // vocabulary, while their silhouettes remain individually recognizable.
++        Mesh torus = MeshAsset("Halo", () => Torus(.40f, .017f));
++        Model(visual, "Gold halo", torus, gold, new Vector3(0,.09f,0), Vector3.one, Quaternion.identity);
++        for (int i = 0; i < 6; i++)
++        {
++            float a = i * Mathf.PI / 3f;
++            Sphere(visual, "Halo jewel", turquoise, new Vector3(Mathf.Cos(a)*.40f,.09f,Mathf.Sin(a)*.40f), Vector3.one*.05f);
++        }
++
++        if (kind == 0)
++        {
++            Mesh fan = MeshAsset("Scallop", Scallop);
++            var position = new Vector3(0,.065f,-.21f);
++            Model(visual,"Lower natural shell",fan,shell,position,new Vector3(1,.80f,1),Quaternion.Euler(6,0,0));
++            Model(visual,"Iridescent inner shell",fan,shellInterior,position+Vector3.up*.015f,new Vector3(.9f,.72f,.91f),Quaternion.Euler(4,0,0));
++            Model(visual,"Raised shell",fan,shell,position,Vector3.one,Quaternion.Euler(-72,0,0));
++            Model(visual,"Coral lining",fan,shellInterior,position+Vector3.forward*.010f,Vector3.one*.91f,Quaternion.Euler(-70,0,0));
++            Sphere(visual,"Luminous pearl",pearl,new Vector3(0,.22f,.09f),Vector3.one*.28f);
++            Model(visual,"Pearl setting",torus,gold,new Vector3(0,.155f,.09f),Vector3.one*.38f,Quaternion.identity);
++        }
++        else if (kind == 1)
++        {
++            Mesh star = MeshAsset("Five point jewel",Star);
++            Model(visual,"Golden star",star,gold,new Vector3(0,.25f,0),Vector3.one,Quaternion.Euler(90,0,0));
++            Model(visual,"Blue enamel star",star,turquoise,new Vector3(0,.25f,-.06f),new Vector3(.75f,.75f,.75f),Quaternion.Euler(90,0,0));
++            Sphere(visual,"Center gem",pearl,new Vector3(0,.25f,-.10f),Vector3.one*.15f);
++        }
++        else
++        {
++            Mesh crystal = MeshAsset("Faceted crystal",Crystal);
++            Cylinder(visual,"Stone base",stone,new Vector3(0,.07f,0),new Vector3(.47f,.055f,.47f));
++            Cylinder(visual,"Gold collar",gold,new Vector3(0,.135f,0),new Vector3(.36f,.023f,.36f));
++            Model(visual,"Heart of light",crystal,turquoise,new Vector3(0,.32f,0),new Vector3(.85f,1.05f,.85f),Quaternion.identity);
++            for (int i = 0; i < 3; i++)
++            {
++                float a = i * 120f;
++                var r = Quaternion.Euler(0,a,0);
++                Model(visual,"Companion crystal",crystal,i==1?pearl:turquoise,
++                    r*new Vector3(.16f,.21f,0),new Vector3(.50f,.59f,.50f),r*Quaternion.Euler(0,0,-23));
++            }
++        }
++        var prefab = PrefabUtility.SaveAsPrefabAsset(root,path);
++        UnityEngine.Object.DestroyImmediate(root);
++        return prefab;
++    }
++
++    private static Material Mat(string name, Shader shader, Color color, float metal, float smooth, Color emission)
++    {
++        string path = Root + "/" + name + ".mat";
++        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
++        if (m) return m;
++        m = new Material(shader) { name = name };
++        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor",color);
++        if (m.HasProperty("_Color")) m.SetColor("_Color",color);
++        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic",metal);
++        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness",smooth);
++        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness",smooth);
++        if (m.HasProperty("_Cull")) m.SetFloat("_Cull",0);
++        if (m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor",emission); }
++        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
++        AssetDatabase.CreateAsset(m,path); return m;
++    }
++    private static Mesh MeshAsset(string name, Func<Mesh> create)
++    {
++        string p = Root + "/" + name + ".asset";
++        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(p);
++        if (mesh) return mesh;
++        mesh = create(); mesh.name=name; AssetDatabase.CreateAsset(mesh,p); return mesh;
++    }
++    private static void Model(Transform parent,string name,Mesh mesh,Material mat,Vector3 p,Vector3 scale,Quaternion r)
++    {
++        var g=new GameObject(name,typeof(MeshFilter),typeof(MeshRenderer));
++        g.transform.SetParent(parent,false); g.transform.localPosition=p;g.transform.localScale=scale;g.transform.localRotation=r;
++        g.GetComponent<MeshFilter>().sharedMesh=mesh;g.GetComponent<MeshRenderer>().sharedMaterial=mat;
++    }
++    private static void Sphere(Transform parent,string name,Material mat,Vector3 p,Vector3 scale) =>
++        Primitive(parent,name,PrimitiveType.Sphere,mat,p,scale);
++    private static void Cylinder(Transform parent,string name,Material mat,Vector3 p,Vector3 scale) =>
++        Primitive(parent,name,PrimitiveType.Cylinder,mat,p,scale);
++    private static void Primitive(Transform parent,string name,PrimitiveType type,Material mat,Vector3 p,Vector3 scale)
++    {
++        var g=GameObject.CreatePrimitive(type);g.name=name;g.transform.SetParent(parent,false);
++        g.transform.localPosition=p;g.transform.localScale=scale;g.GetComponent<Renderer>().sharedMaterial=mat;
++        UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>());
++    }
++    private static Mesh Surface(List<Vector3> v,List<int> t)
++    {
++        var mesh=new Mesh();mesh.SetVertices(v);mesh.SetTriangles(t,0);
++        mesh.RecalculateNormals();mesh.RecalculateBounds();return mesh;
++    }
++    private static Mesh Torus(float radius,float wire)
++    {
++        const int n=48,m=8;var v=new List<Vector3>();var t=new List<int>();
++        for(int i=0;i<n;i++)for(int j=0;j<m;j++)
++        {
++            float a=i*2*Mathf.PI/n,b=j*2*Mathf.PI/m;
++            float r=radius+wire*Mathf.Cos(b);
++            v.Add(new Vector3(Mathf.Cos(a)*r,wire*Mathf.Sin(b),Mathf.Sin(a)*r));
++        }
++        for(int i=0;i<n;i++)for(int j=0;j<m;j++)
++        {
++            int a=i*m+j,b=((i+1)%n)*m+j,c=((i+1)%n)*m+(j+1)%m,d=i*m+(j+1)%m;
++            t.AddRange(new[]{a,c,b,a,d,c});
++        }
++        return Surface(v,t);
++    }
++    private static Mesh Scallop()
++    {
++        const int n=48,m=12;var v=new List<Vector3>();var t=new List<int>();
++        for(int i=0;i<=m;i++)for(int j=0;j<=n;j++)
++        {
++            float u=(float)i/m, a=Mathf.Lerp(-1.43f,1.43f,(float)j/n);
++            float flute=.5f+.5f*Mathf.Cos(a*23f);
++            float r=(.015f+.50f*u) * (1f+.055f*flute*u);
++            float x=Mathf.Sin(a)*r*.88f,z=Mathf.Cos(a)*r;
++            float y=.105f*Mathf.Sin(Mathf.PI*u*.87f)*(1f+.17f*flute);
++            v.Add(new Vector3(x,y,z));
++        }
++        for(int i=0;i<m;i++)for(int j=0;j<n;j++)
++        {
++            int a=i*(n+1)+j,b=(i+1)*(n+1)+j,c=b+1,d=a+1;
++            t.AddRange(new[]{a,b,c,a,c,d});
++        }
++        return Surface(v,t);
++    }
++    private static Mesh Star()
++    {
++        var v=new List<Vector3>();var t=new List<int>();
++        // Five pointed raised gem with a bevel, in its local XZ plane.
++        v.Add(new Vector3(0,.08f,0));v.Add(new Vector3(0,-.045f,0));
++        for(int i=0;i<10;i++)
++        {
++            float a=i*Mathf.PI/5f,r=(i%2==0?.33f:.15f);
++            v.Add(new Vector3(Mathf.Sin(a)*r,.015f,Mathf.Cos(a)*r));
++        }
++        for(int i=0;i<10;i++)
++        {
++            int a=2+i,b=2+(i+1)%10;t.AddRange(new[]{0,a,b,1,b,a});
++        }
++        return Surface(v,t);
++    }
++    private static Mesh Crystal()
++    {
++        // Flat facets: vertices are independent per face, producing clean facets
++        // instead of the rounded shading of a subdivided sphere.
++        var v=new List<Vector3>();var t=new List<int>();
++        for(int i=0;i<6;i++)
++        {
++            float a=i*Mathf.PI/3,b=(i+1)*Mathf.PI/3;
++            Vector3 l0=new Vector3(Mathf.Cos(a)*.10f,-.17f,Mathf.Sin(a)*.10f);
++            Vector3 l1=new Vector3(Mathf.Cos(b)*.10f,-.17f,Mathf.Sin(b)*.10f);
++            Vector3 u0=l0+Vector3.up*.27f,u1=l1+Vector3.up*.27f;
++            int k=v.Count;v.AddRange(new[]{l0,l1,u1,u0});t.AddRange(new[]{k,k+2,k+1,k,k+3,k+2});
++            k=v.Count;v.AddRange(new[]{u0,u1,new Vector3(.018f,.29f,0)});t.AddRange(new[]{k,k+2,k+1});
++            k=v.Count;v.AddRange(new[]{l0,l1,new Vector3(0,-.21f,0)});t.AddRange(new[]{k,k+1,k+2});
++        }
++        return Surface(v,t);
++    }
++}
++#endif
+diff --git a/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs.meta b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs.meta
+new file mode 100644
+index 0000000..8f8dc79
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 90e765dd8244469682236c733540bad6
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData:
++  assetBundleName:
++  assetBundleVariant:
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs
+new file mode 100644
+index 0000000..ce86443
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs
+@@ -0,0 +1,211 @@
++using System.Collections;
++using UnityEngine;
++
++// A scene-placed, one-time reward. All three treasure designs use this same
++// collection rule and existing wallet/HUD, rather than a second points system.
++[DisallowMultipleComponent, RequireComponent(typeof(SphereCollider))]
++public sealed class JourneySeaTreasure : MonoBehaviour
++{
++    public const float InteractionDistance = 2f;
++    public const int Reward = 100;
++    [SerializeField, HideInInspector] private string collectibleId;
++    [Tooltip("Only this child rotates, bobs and disappears. The root is the fixed interaction point.")]
++    public Transform visual;
++    [Tooltip("An optional glow material used by the pickup sparkles.")]
++    public Material sparkleMaterial;
++    [Min(0f)] public float bobHeight = .06f;
++    public float rotationPerSecond = 20f;
++
++    private SphereCollider pickCollider;
++    private Vector3 homePosition, homeScale;
++    private Quaternion homeRotation;
++    private bool collected;
++    private float phase;
++    private string progressKey;
++    private static AudioClip rewardChime;
++
++    public bool Collected => collected;
++    public string CollectibleId => collectibleId;
++
++#if UNITY_EDITOR
++    public void SetEditorId(string id) { collectibleId = id; }
++#endif
++
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++    private static void ResetStatics() { rewardChime = null; }
++
++    private void Awake()
++    {
++        pickCollider = GetComponent<SphereCollider>();
++        pickCollider.isTrigger = true; // Never obstruct walking or swimming.
++        if (visual != null)
++        {
++            homePosition = visual.localPosition; homeScale = visual.localScale;
++            homeRotation = visual.localRotation;
++        }
++        // Prefab instances receive independent IDs when saved in the editor.
++        // An unsaved/handmade object also gets a deterministic fallback.
++        string id = string.IsNullOrEmpty(collectibleId) ? FallbackIdentity(transform) : collectibleId;
++        progressKey = JourneyPlayProgress.Key(gameObject.scene, "SeaTreasure." + id);
++        phase = (GetInstanceID() & 1023) * .037f;
++        collected = PlayerPrefs.GetInt(progressKey, 0) == 1;
++        if (collected)
++        {
++            pickCollider.enabled = false;
++            if (visual) visual.gameObject.SetActive(false);
++            enabled = false; return;
++        }
++        JourneySeaTreasureInput.Ensure(gameObject.scene);
++    }
++
++    private static string FallbackIdentity(Transform node)
++    {
++        if (node == null) return "";
++        return FallbackIdentity(node.parent) + "/" + node.GetSiblingIndex() + ":" + node.name;
++    }
++
++    private void Reset()
++    {
++        if (GetComponent<SphereCollider>() is SphereCollider col)
++        { col.isTrigger = true; col.radius = .58f; }
++    }
++
++    private void Update()
++    {
++        if (collected || visual == null) return;
++        float t = Time.time + phase;
++        visual.localPosition = homePosition + Vector3.up * (Mathf.Sin(t * 1.8f) * bobHeight);
++        visual.localRotation = homeRotation * Quaternion.Euler(0, t * rotationPerSecond, 0);
++    }
++
++    public bool InRange(JourneyPlayerSwimming swimmer)
++    {
++        if (collected || !isActiveAndEnabled || !pickCollider || !pickCollider.enabled ||
++            !swimmer || !swimmer.isActiveAndEnabled || !swimmer.player || swimmer.player.IsDead ||
++            !swimmer.IsSwimmingNow || JourneyRideSession.IsOccupied ||
++            swimmer.gameObject.scene != gameObject.scene) return false;
++
++        // Strictly less than 2 metres in world-space 3D, not screen distance.
++        if ((swimmer.player.transform.position - transform.position).sqrMagnitude >=
++            InteractionDistance * InteractionDistance) return false;
++
++        // A treasure on dry land accidentally placed by a designer cannot award points.
++        foreach (var water in JourneyWaterVolume.Active)
++            if (water && water.gameObject.scene == gameObject.scene &&
++                water.ContainsWaterAt(transform.position) &&
++                water.ContainsHorizontal(swimmer.player.transform.position)) return true;
++        return false;
++    }
++
++    internal bool TryCollect(JourneyPlayerSwimming swimmer, Camera view)
++    {
++        if (!InRange(swimmer) || PlayerPrefs.GetInt(progressKey, 0) == 1) return false;
++        // Set the claim flag before awarding; JourneyCoinWallet saves the flag and
++        // new balance together. Other touches in this frame cannot award twice.
++        collected = true;
++        pickCollider.enabled = false;
++        PlayerPrefs.SetInt(progressKey, 1);
++        LightBrushPuzzle receiver = null;
++        foreach (var candidate in FindObjectsByType<LightBrushPuzzle>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            if (candidate.gameObject.scene == gameObject.scene)
++            {
++                if (receiver == null) receiver = candidate;
++                if (candidate.isActiveAndEnabled) { receiver = candidate; break; }
++            }
++        if (receiver != null) receiver.AddCoins(Reward);
++        else JourneyCoinWallet.Add(Reward);
++        PlayChime();
++        StartCoroutine(PickupEffect(view));
++        return true;
++    }
++
++    private void PlayChime()
++    {
++        if (!rewardChime)
++        {
++            const int sampleRate = 24000;
++            var samples = new float[(int)(sampleRate * .62f)];
++            float[] tones = { 659.25f, 880f, 1318.51f };
++            for (int i = 0; i < samples.Length; i++)
++            {
++                float t = (float)i / sampleRate, v = 0f;
++                for (int n = 0; n < tones.Length; n++)
++                {
++                    float age = t - n * .075f;
++                    if (age < 0f) continue;
++                    float envelope = Mathf.Min(1f, age / .008f) * Mathf.Exp(-age * 8f) *
++                                     Mathf.Clamp01((.61f - t) / .025f);
++                    float a = 2f * Mathf.PI * tones[n] * age;
++                    v += (.20f * Mathf.Sin(a) + .038f * Mathf.Sin(a * 2f) +
++                          .018f * Mathf.Sin(a * 3f)) * envelope;
++                }
++                samples[i] = v;
++            }
++            rewardChime = AudioClip.Create("Sea of Light - reward", samples.Length, 1, sampleRate, false);
++            rewardChime.SetData(samples, 0);
++        }
++        // Brief, soft three-note reward. 2D so it remains clear through water reverb.
++        var sound = gameObject.AddComponent<AudioSource>();
++        sound.playOnAwake = false; sound.spatialBlend = 0f; sound.volume = .72f;
++        sound.PlayOneShot(rewardChime);
++    }
++
++    private IEnumerator PickupEffect(Camera view)
++    {
++        var labelObject = new GameObject("Sea Treasure +100");
++        labelObject.transform.SetParent(transform, false);
++        var label = labelObject.AddComponent<TextMesh>();
++        label.anchor = TextAnchor.MiddleCenter; label.alignment = TextAlignment.Center;
++        label.characterSize = .20f; label.fontSize = 68;
++        label.fontStyle = FontStyle.Bold; label.color = new Color(1f, .88f, .33f, 1f);
++        label.text = "+100";
++        var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
++        if (font) { label.font = font; label.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
++
++        const int sparkleCount = 8;
++        var sparks = new Transform[sparkleCount];
++        if (sparkleMaterial != null)
++            for (int i = 0; i < sparkleCount; i++)
++            {
++                var spark = GameObject.CreatePrimitive(PrimitiveType.Sphere);
++                var sparkCollider = spark.GetComponent<Collider>(); sparkCollider.enabled = false; Destroy(sparkCollider);
++                spark.transform.SetParent(transform, false);
++                spark.transform.localScale = Vector3.one * .065f;
++                spark.GetComponent<Renderer>().sharedMaterial = sparkleMaterial;
++                sparks[i] = spark.transform;
++            }
++
++        float elapsed = 0f; const float duration = .88f;
++        while (elapsed < duration)
++        {
++            elapsed += Time.deltaTime;
++            float t = Mathf.Clamp01(elapsed / duration);
++            if (visual != null)
++            {
++                visual.localScale = homeScale * Mathf.Max(0f, 1f - t * 1.8f);
++                visual.localPosition = homePosition + Vector3.up * (t * .32f);
++            }
++            labelObject.transform.position = transform.position + Vector3.up * (.50f + .80f * t);
++            if (view) labelObject.transform.rotation = view.transform.rotation;
++            label.color = new Color(1f, .88f, .33f, Mathf.Min(1f, (1f - t) * 3f));
++            for (int i = 0; i < sparkleCount; i++)
++                if (sparks[i])
++                {
++                    float angle = i * Mathf.PI * 2f / sparkleCount;
++                    sparks[i].localPosition = new Vector3(Mathf.Cos(angle), .25f + t, Mathf.Sin(angle)) * (.13f + t * .55f);
++                    sparks[i].localScale = Vector3.one * (.065f * (1f - t) + .008f);
++                }
++            yield return null;
++        }
++        Destroy(labelObject);
++        foreach (var spark in sparks) if (spark) Destroy(spark.gameObject);
++        if (visual) visual.gameObject.SetActive(false);
++        enabled = false;
++    }
++
++    private void OnDrawGizmosSelected()
++    {
++        Gizmos.color = new Color(.15f,.95f,1f,.65f);
++        Gizmos.DrawWireSphere(transform.position, InteractionDistance);
++    }
++}
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs.meta b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs.meta
+new file mode 100644
+index 0000000..7f90261
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 1df80aa78ebd4a6da6cc9feecbd28569
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData:
++  assetBundleName:
++  assetBundleVariant:
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs
+new file mode 100644
+index 0000000..b73554e
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs
+@@ -0,0 +1,126 @@
++using System.Collections.Generic;
++using UnityEngine;
++using UnityEngine.EventSystems;
++using UnityEngine.InputSystem;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++
++// One reader per scene for an arbitrary number of collectibles. The tap is
++// checked on both press and release, so a camera swipe never takes a reward.
++[DefaultExecutionOrder(1100)]
++public sealed class JourneySeaTreasureInput : MonoBehaviour
++{
++    private JourneyPlayerSwimming swimmer;
++    private JourneyMenuController menu;
++    private readonly Dictionary<int, Press> touches = new Dictionary<int, Press>();
++    private Press mouse;
++    private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
++    private struct Press { public JourneySeaTreasure target; public Vector2 position; }
++    private Camera View => swimmer && swimmer.viewCamera && swimmer.viewCamera.isActiveAndEnabled
++        ? swimmer.viewCamera : Camera.main;
++
++    internal static void Ensure(Scene scene)
++    {
++        foreach (var existing in FindObjectsByType<JourneySeaTreasureInput>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            if (existing.gameObject.scene == scene) return;
++        var go = new GameObject("Sea Treasure Input");
++        SceneManager.MoveGameObjectToScene(go, scene);
++        go.AddComponent<JourneySeaTreasureInput>();
++    }
++
++    private bool CanRead()
++    {
++        if (!menu || !swimmer)
++        {
++            foreach (var m in FindObjectsByType<JourneyMenuController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++                if (m.gameObject.scene == gameObject.scene) { menu = m; break; }
++            foreach (var s in FindObjectsByType<JourneyPlayerSwimming>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++                if (s.gameObject.scene == gameObject.scene && s.player && s.player.IsPlayer) { swimmer = s; break; }
++        }
++        return menu && menu.IsGameplayActive && Time.timeScale > 0f && swimmer &&
++            swimmer.IsSwimmingNow && swimmer.player && !swimmer.player.IsDead &&
++            !JourneyRideSession.IsOccupied && !JourneyRadialMenu.IsOpen && !JourneyQuranReader.IsOpen &&
++            !LightBrushPuzzle.IsMovementBlocked && View;
++    }
++
++    private void Update()
++    {
++        if (!CanRead()) { touches.Clear(); mouse = default; return; }
++        bool anyTouch = false;
++        if (Touchscreen.current != null)
++        {
++            var controls = Touchscreen.current.touches;
++            for (int i = 0; i < controls.Count; i++)
++            {
++                var contact = controls[i];
++                var position = contact.position.ReadValue();
++                if (contact.press.isPressed || contact.press.wasReleasedThisFrame) anyTouch = true;
++                if (contact.press.wasPressedThisFrame) touches[i] = Record(position);
++                if (contact.press.wasReleasedThisFrame)
++                {
++                    if (touches.TryGetValue(i, out var from)) Release(from, position);
++                    touches.Remove(i);
++                }
++                else if (!contact.press.isPressed) touches.Remove(i);
++                else if (touches.TryGetValue(i, out var active) && Moved(active, position)) touches.Remove(i);
++            }
++        }
++        if (anyTouch || Mouse.current == null) { mouse = default; return; }
++        var point = Mouse.current.position.ReadValue();
++        if (Mouse.current.leftButton.wasPressedThisFrame) mouse = Record(point);
++        if (Mouse.current.leftButton.isPressed && Moved(mouse, point)) mouse = default;
++        if (Mouse.current.leftButton.wasReleasedThisFrame) { Release(mouse, point); mouse = default; }
++    }
++
++    private static bool Moved(Press press, Vector2 position)
++    {
++        // Scale the tap tolerance to the current display but cap it to avoid
++        // treating short desktop drags as clicks.
++        float pixels = Mathf.Clamp(Screen.height * .015f, 12f, 32f);
++        return (position - press.position).sqrMagnitude > pixels * pixels;
++    }
++
++    private Press Record(Vector2 point) => new Press { target = Hit(point), position = point };
++    private void Release(Press press, Vector2 point)
++    {
++        if (!press.target || Moved(press, point) || !CanRead()) return;
++        if (Hit(point) == press.target) press.target.TryCollect(swimmer, View);
++    }
++
++    private JourneySeaTreasure Hit(Vector2 point)
++    {
++        if (OverUi(point) || !View) return null;
++        var ray = View.ScreenPointToRay(point);
++        var hits = Physics.RaycastAll(ray, 100f, ~0, QueryTriggerInteraction.Collide);
++        System.Array.Sort(hits, (a,b) => a.distance.CompareTo(b.distance));
++        foreach (var hit in hits)
++        {
++            var col = hit.collider;
++            if (!col || col.transform.IsChildOf(swimmer.player.transform)) continue;
++            var treasure = col.GetComponentInParent<JourneySeaTreasure>();
++            if (treasure) return treasure.InRange(swimmer) ? treasure : null;
++            // Underwater volumes and unrelated interaction triggers are transparent
++            // to picking. Solid rocks, walls and terrain still occlude treasures.
++            if (col.isTrigger) continue;
++            return null;
++        }
++        return null;
++    }
++
++    private bool OverUi(Vector2 point)
++    {
++        if (!EventSystem.current) return false;
++        uiHits.Clear();
++        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, uiHits);
++        foreach (var hit in uiHits)
++        {
++            if (!(hit.module is GraphicRaycaster)) continue;
++            if (hit.gameObject.GetComponentInParent<Selectable>()) return true;
++            if (hit.gameObject.GetComponentInParent<global::GameCreator.Runtime.Common.TouchStickLeft>()) return true;
++        }
++        return false;
++    }
++
++    private void OnApplicationFocus(bool focus) { if (!focus) { touches.Clear(); mouse = default; } }
++    private void OnApplicationPause(bool paused) { if (paused) { touches.Clear(); mouse = default; } }
++}
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs.meta b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs.meta
+new file mode 100644
+index 0000000..fde7217
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 255b2fb488534de9b5e841a409d5e1d9
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData:
++  assetBundleName:
++  assetBundleVariant:
+diff --git a/Assets/Game/Scripts/SeaTreasures/README.txt b/Assets/Game/Scripts/SeaTreasures/README.txt
+new file mode 100644
+index 0000000..e78c56c
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/README.txt
+@@ -0,0 +1,26 @@
++QURAN LIGHT ADVENTURE — SEA TREASURES
++Compatible with First Grade of Elementary School.
++
++1. Open First Grade of Elementary School (not Play Mode).
++2. Quran Kids > Sea Treasures > Build 3 Prefabs
++   Creates Pearl of Light, Ocean Star and Noor Crystal under
++   Assets/Game/SeaTreasures. Subsequent runs preserve existing assets.
++3. Drag any of the three prefabs into the Scene and use Transform Position
++   to put it underwater, or use Quran Kids > Sea Treasures > Place ... .
++   Place commands start near the Scene view pivot (or below nearest sea
++   surface); use the W Move tool/Inspector to adjust the actual position.
++   Duplicate and scatter freely. Save the scene to create independent IDs.
++4. In Play Mode start the game. Swim near an object and tap or click
++   directly on it, at strictly less than 2 metres (3D distance).
++   +100 is added to the existing wallet/HUD, once per collectible per
++   saved installation, with a bright pickup effect and custom chime.
++   Above-water/land clicks, camera swipes, blocked world rays, menus,
++   unrelated UI, and already collected treasures cannot award rewards.
++   Collectibles do not interfere with the mandatory quest order.
++5. For retesting an individual object, select it (outside Play Mode) and
++   Quran Kids > Sea Treasures > Reset Selected Treasure (Editor Test).
++   This resets only its collected flag and does not subtract coins.
++
++No scene objects are changed automatically by applying the patch.
++The reusable prefabs/materials/meshes are generated once by the Editor
++commands; place the desired instances and save before building.
+diff --git a/Assets/Game/Scripts/SeaTreasures/README.txt.meta b/Assets/Game/Scripts/SeaTreasures/README.txt.meta
+new file mode 100644
+index 0000000..95fe904
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/README.txt.meta
+@@ -0,0 +1,7 @@
++fileFormatVersion: 2
++guid: dd386dfb5158415094e5df9f3cac98a8
++TextScriptImporter:
++  externalObjects: {}
++  userData:
++  assetBundleName:
++  assetBundleVariant:

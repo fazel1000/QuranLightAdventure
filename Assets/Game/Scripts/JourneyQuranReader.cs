@@ -372,6 +372,14 @@ public sealed class JourneyQuranReader : MonoBehaviour
         return total;
     }
 
+    // The first surah is already unlocked. Completing surahs 1 and 2
+    // using the existing score threshold unlocks surahs 2 and 3.
+    // Once two previously locked surahs are available, the map can move on.
+    private const int QuestRequiredNewUnlocks = 2;
+    public bool QuestBookComplete => catalog != null &&
+        catalog.Length > QuestRequiredNewUnlocks &&
+        LastUnlocked() >= QuestRequiredNewUnlocks;
+
     private int LastUnlocked()
     {
         int index = 0;
