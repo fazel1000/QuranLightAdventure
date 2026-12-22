@@ -13,6 +13,18 @@ public sealed class JourneyStarBall : MonoBehaviour
     private JourneyEquipmentInventory equipment;
     private JourneyRadialMenu radial;
     private Button fire;
+    private JourneyAimInput input;
+    private JourneySkeletonEnemy preview;
+    private bool precise;
+    private float scanAt;
+    internal int Restock(int count)
+    {
+        if (!counter || count<=0) return 0;
+        int old=ammo;
+        ammo += Mathf.Clamp(count,0,Mathf.Max(0,combat.startingStarBalls-ammo));
+        counter.text=ammo.ToString();
+        return ammo-old;
+    }
     private TMP_Text counter, feedback;
     private GameObject pool, held;
     private Material surface, ribbon;
@@ -58,7 +70,7 @@ public sealed class JourneyStarBall : MonoBehaviour
         combat.onRespawn.AddListener(Holster);
     }
 
-    private static TMP_Text Label(Transform parent, string label, Vector2 size)
+    internal static TMP_Text Label(Transform parent, string label, Vector2 size)
     {
         var go = new GameObject(label, typeof(RectTransform), typeof(TextMeshProUGUI));
         go.layer = parent.gameObject.layer;
@@ -95,7 +107,8 @@ public sealed class JourneyStarBall : MonoBehaviour
         fire = go.GetComponent<Button>();
         fire.targetGraphic = image;
         fire.colors = original.colors;
-        fire.onClick.AddListener(ThrowButton);
+        input=go.AddComponent<JourneyAimInput>();
+        input.owner=this;
         counter = Label(rect, "Balls left", new Vector2(108, 48));
         counter.rectTransform.anchoredPosition = new Vector2(0, -src.rect.height * .38f);
         counter.text = ammo.ToString();
@@ -144,6 +157,8 @@ public sealed class JourneyStarBall : MonoBehaviour
     {
         if (!Equipped) return;
         Equipped = Throwing = false;
+        preview=null;
+        if(combat && combat.Hud) combat.Hud.Aim(null,false,Vector2.zero,false);
         pointer = -1;
         if (held) held.SetActive(false);
         if (fire) fire.gameObject.SetActive(false);
@@ -198,7 +213,7 @@ public sealed class JourneyStarBall : MonoBehaviour
 
     private void Track(int id, Vector2 point, bool down, bool up, bool cancel)
     {
-        if (down && pointer == -1 && !Blocked(point))
+        if (down && pointer == -1 && !input.Held && !Blocked(point))
         {
             pointer = id;
             press = point;
@@ -212,51 +227,75 @@ public sealed class JourneyStarBall : MonoBehaviour
         if (CanThrow && !Blocked(point)) Aim(point, false);
     }
 
-    private void ThrowButton()
+    internal void ReleaseAim(Vector2 point, bool assist)
     {
-        if (CanThrow) Aim(new Vector2(Screen.width * .5f, Screen.height * .5f), true);
+        if (CanThrow) Aim(assist ? new Vector2(Screen.width*.5f,Screen.height*.5f) : point,assist);
     }
 
-    private void Aim(Vector2 point, bool assist)
+    private bool Visible(JourneySkeletonEnemy enemy)
     {
-        view = Camera.main;
-        if (!view) return;
-        Ray ray = view.ScreenPointToRay(point);
-        target = null;
-        float nearest = 65f;
-        int n = Physics.RaycastNonAlloc(ray, rays, nearest, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        Collider touched = null;
-        for (int i = 0; i < n; i++)
+        return enemy && enemy.isActiveAndEnabled && !enemy.IsDead &&
+            combat.HasClearLine(combat.HitPoint,enemy.HitPoint,enemy.transform) &&
+            combat.HasClearLine(view.transform.position,enemy.HitPoint,enemy.transform);
+    }
+
+    private JourneySkeletonEnemy Pick(Vector2 point,bool assist,out float nearest,out bool reserved)
+    {
+        reserved=false;
+        Ray ray=view.ScreenPointToRay(point);
+        nearest=65f;
+        int n=Physics.RaycastNonAlloc(ray,rays,nearest,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        Collider touched=null;
+        for(int i=0;i<n;i++)
         {
-            var hit = rays[i];
-            if (hit.distance >= nearest || hit.collider.transform.IsChildOf(transform)) continue;
-            nearest = hit.distance;
-            touched = hit.collider;
+            var hit=rays[i];
+            if (hit.distance>=nearest || hit.collider.transform.IsChildOf(transform)) continue;
+            nearest=hit.distance;
+            touched=hit.collider;
         }
         if (touched)
         {
-            if (!assist && (touched.GetComponentInParent<JourneyChestQuiz>() ||
+            reserved=!assist && (touched.GetComponentInParent<JourneyChestQuiz>() ||
                 touched.GetComponentInParent<JourneyQuranReader>() || touched.GetComponentInParent<JourneyVoiceBoard>() ||
-                touched.GetComponentInParent<JourneyThrowableStone>())) return;
-            target = touched.GetComponentInParent<JourneySkeletonEnemy>();
+                touched.GetComponentInParent<JourneyThrowableStone>());
+            if (reserved) return null;
+            var direct=touched.GetComponentInParent<JourneySkeletonEnemy>();
+            if (direct && (!assist || Vector3.Distance(combat.HitPoint,direct.HitPoint)<=35) && Visible(direct)) return direct;
         }
-        if (assist && !target)
+        if (!assist) return null;
+        float best=float.MaxValue;
+        JourneySkeletonEnemy pick=null;
+        foreach(var enemy in JourneySkeletonEnemy.ActiveEnemies)
         {
-            float best = float.MaxValue;
-            foreach (var enemy in JourneySkeletonEnemy.ActiveEnemies)
-            {
-                if (!enemy || enemy.IsDead) continue;
-                Vector3 v = view.WorldToViewportPoint(enemy.HitPoint);
-                if (v.z <= 0 || v.x < 0 || v.x > 1 || v.y < 0 || v.y > 1) continue;
-                float distance = Vector3.Distance(combat.HitPoint, enemy.HitPoint);
-                float rank = Vector2.Distance(new Vector2(v.x,v.y), Vector2.one * .5f) + distance * .009f;
-                if (distance > 35f || rank >= best ||
-                    !combat.HasClearLine(combat.HitPoint, enemy.HitPoint, enemy.transform) ||
-                    !combat.HasClearLine(view.transform.position, enemy.HitPoint, enemy.transform)) continue;
-                target = enemy;
-                best = rank;
-            }
+            if(!enemy || enemy.IsDead) continue;
+            Vector3 v=view.WorldToViewportPoint(enemy.HitPoint);
+            if(v.z<=0 || v.x<0 || v.x>1 || v.y<0 || v.y>1) continue;
+            float distance=Vector3.Distance(combat.HitPoint,enemy.HitPoint);
+            float rank=Vector2.Distance(new Vector2(v.x,v.y),Vector2.one*.5f)+distance*.009f;
+            if(enemy==preview) rank-=.065f;
+            if(distance>35 || rank>=best || !Visible(enemy)) continue;
+            best=rank;
+            pick=enemy;
         }
+        return pick;
+    }
+
+    private void Aim(Vector2 point,bool assist)
+    {
+        view=Camera.main;
+        if(!view) return;
+        Ray ray=view.ScreenPointToRay(point);
+        target=Pick(point,assist,out float nearest,out bool reserved);
+        if(reserved) return;
+        // A deliberate centre hit earns a bonus only if the projectile reaches that same enemy.
+        precise=false;
+        if(!assist && target)
+        {
+            Vector3 center=view.WorldToScreenPoint(target.HitPoint);
+            float tolerance=Vector2.Distance(center,view.WorldToScreenPoint(target.HitPoint+view.transform.right*.24f));
+            precise=Vector2.Distance(point,center)<=Mathf.Clamp(tolerance,Screen.height*.009f,Screen.height*.034f);
+        }
+        preview=target;
         aim = target ? target.HitPoint : ray.GetPoint(nearest);
         started = Time.time;
         Throwing = true;
@@ -274,7 +313,8 @@ public sealed class JourneyStarBall : MonoBehaviour
             JourneyPlayerSwimming.IsSwimming || JourneyRideSession.IsOccupied || combat.player.IsDead)
         { Holster(); return; }
         fire.interactable = CanThrow;
-        if (CanThrow && Time.frameCount > equippedFrame) ReadTap();
+        if (!CanThrow) input.Cancel();
+        if (CanThrow && !input.Held && Time.frameCount > equippedFrame) ReadTap();
         else pointer = -1;
     }
 
@@ -283,6 +323,15 @@ public sealed class JourneyStarBall : MonoBehaviour
         if (!pool) return;
         if (feedback.gameObject.activeSelf) MoveFeedback();
         if (!Equipped) return;
+        view=Camera.main;
+        bool manual=input.Manual;
+        Vector2 cursor=manual ? input.Point : new Vector2(Screen.width*.5f,Screen.height*.5f);
+        if (view && CanThrow && (manual || Time.unscaledTime>=scanAt))
+        {
+            scanAt=Time.unscaledTime+(manual ? 0 : .10f);
+            preview=Pick(cursor,!manual,out _,out _);
+        }
+        if (combat.Hud) combat.Hud.Aim(CanThrow ? preview : Throwing ? target : null,manual,cursor,input.Cancelled);
         var anim = combat.playerAnimator;
         if (!anim || !anim.isHuman || !anim.isActiveAndEnabled) { Holster(); return; }
         if (bound != anim)
@@ -360,25 +409,14 @@ public sealed class JourneyStarBall : MonoBehaviour
                 break;
             }
         }
-        free.Launch(grip, aim, target);
-        counter.text = (--ammo).ToString();
-        var sound = combat.stoneController && combat.stoneController.ThrowClip
-            ? combat.stoneController.ThrowClip : combat.swingSound;
-        if (combat.effectsSource && sound) combat.effectsSource.PlayOneShot(sound, .55f);
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
-        CandyCoded.HapticFeedback.HapticFeedback.LightFeedback();
-#endif
+        counter.text=(--ammo).ToString();
+        if(combat.Hud) combat.Hud.Throw();
+        free.Launch(grip,aim,target,precise);
     }
 
-    internal void Contact(JourneySkeletonEnemy enemy, Vector3 point)
+    internal void Contact(JourneySkeletonEnemy enemy,bool bonus)
     {
-        if (!enemy || !enemy.ReceiveBallHit(combat)) return;
-        impact = point;
-        feedbackAt = Time.time;
-        feedback.text = enemy.BallHits + " / " + JourneySkeletonEnemy.BallsToDefeat;
-        feedback.color = enemy.IsDead ? new Color(1f, .8f, .1f) : Color.white;
-        feedback.gameObject.SetActive(true);
-        MoveFeedback();
+        if (enemy) enemy.ReceiveBallHit(combat,bonus);
     }
 
     private void MoveFeedback()

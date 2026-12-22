@@ -18,7 +18,31 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     public JourneyStoneThrowController stoneController;
     public Button attackButton;
     [Min(0)] public int startingStarBalls = 100;
+    [Header("Combat feedback and rewards")]
+    [Min(0)] public int starsPerVictory = 2, ballsPerVictory = 4;
+    [Range(.1f,.8f)] public float perfectBlockSeconds = .36f;
+    [Range(0,1)] public float combatVolume = .65f;
+    public bool combatHaptics = true;
+    public AudioClip ballWhoosh, ballImpact, preciseHit, perfectReturn, victoryChime;
+    internal JourneyCombatHud Hud { get; private set; }
+    float raisedAt;
+    internal bool PerfectGuard => ShieldActive && Time.time-raisedAt <= perfectBlockSeconds;
     private JourneyStarBall starBall;
+    internal void CombatHit(JourneySkeletonEnemy enemy, bool bonus)
+    {
+        int stars=0, balls=0;
+        if (enemy.IsDead)
+        {
+            stars=Mathf.Max(0,starsPerVictory);
+            if (stars>0)
+            {
+                var score=FindFirstObjectByType<LightBrushPuzzle>(FindObjectsInactive.Include);
+                if (score) score.AddCoins(stars); else JourneyCoinWallet.Add(stars);
+            }
+            if (starBall) balls=starBall.Restock(ballsPerVictory);
+        }
+        if (Hud) Hud.Hit(enemy,bonus,stars,balls);
+    }
     [Tooltip("Hide attack and defense while picking up, holding or throwing a stone.")]
     public bool hideCombatButtonsWhileUsingStone = true;
     private sealed class HiddenButton
@@ -132,6 +156,8 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
             Debug.LogWarning("Shield: assign body/shield colliders and run Setup Journey Shield.", this);
         CurrentHealth = Mathf.Max(1, maximumHealth);
         ready = true;
+        Hud=gameObject.AddComponent<JourneyCombatHud>();
+        Hud.Init(this);
         if (startingStarBalls > 0)
         {
             starBall = gameObject.AddComponent<JourneyStarBall>();
@@ -280,6 +306,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     {
         if (!CanDefend()) return false;
         IsDefending = true;
+        raisedAt = Time.time;
         defenseHeld = true; defensePose = 0f; automaticDefenseRelease = float.PositiveInfinity;
         activeAttacker = this;
         defenseRequestFrame = Time.frameCount;

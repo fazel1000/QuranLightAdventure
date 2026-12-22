@@ -1,0 +1,1326 @@
+diff --git a/Assets/Game/Scripts/Combat/EmberPlumage.shader b/Assets/Game/Scripts/Combat/EmberPlumage.shader
+new file mode 100644
+index 0000000..8e8bf39
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/EmberPlumage.shader
+@@ -0,0 +1,35 @@
++Shader "Journey/Ember Plumage"
++{
++    Properties { _Flash ("Glow", Range(0,1)) = 0 }
++    SubShader
++    {
++        Tags { "RenderType"="Opaque" }
++        Pass
++        {
++            CGPROGRAM
++            #pragma vertex vert
++            #pragma fragment frag
++            #include "UnityCG.cginc"
++            float _Flash;
++            struct V {float4 pos:SV_POSITION; float3 n:TEXCOORD0; float3 eye:TEXCOORD1; half4 col:COLOR;};
++            V vert(appdata_full v) {
++                V o;
++                o.pos=UnityObjectToClipPos(v.vertex);
++                o.n=dot(v.normal,v.normal)<.001 ? float3(0,0,0) : UnityObjectToWorldNormal(v.normal);
++                o.eye=WorldSpaceViewDir(v.vertex);
++                o.col=v.color;
++                return o;
++            }
++            half4 frag(V i):SV_Target {
++                if (dot(i.n,i.n)<.001) return half4(i.col.rgb,1);
++                half3 n=normalize(i.n);
++                half rim=1-saturate(dot(n,normalize(i.eye)));
++                half l=smoothstep(-.45,.65,dot(n,half3(.4,.8,.44)));
++                half3 c=i.col.rgb*lerp(half3(.48,.44,.68),half3(1.16,1.08,1),l);
++                c+=half3(.35,.19,.09)*rim*rim;
++                return half4(lerp(c,half3(1,.84,.42),_Flash),1);
++            }
++            ENDCG
++        }
++    }
++}
+diff --git a/Assets/Game/Scripts/Combat/EmberPlumage.shader.meta b/Assets/Game/Scripts/Combat/EmberPlumage.shader.meta
+new file mode 100644
+index 0000000..d3245fe
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/EmberPlumage.shader.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 1882c1c6c02148b39f67a4857ae42567
+diff --git a/Assets/Game/Scripts/Combat/JourneyAimInput.cs b/Assets/Game/Scripts/Combat/JourneyAimInput.cs
+new file mode 100644
+index 0000000..3483332
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyAimInput.cs
+@@ -0,0 +1,50 @@
++using UnityEngine;
++using UnityEngine.EventSystems;
++using UnityEngine.UI;
++
++public sealed class JourneyAimInput : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler, IInitializePotentialDragHandler
++{
++    internal JourneyStarBall owner;
++    int finger = int.MinValue;
++    Vector2 start, delta;
++    float began;
++    bool dragged;
++    internal bool Held => finger != int.MinValue;
++    internal bool Manual => Held && (dragged || Time.unscaledTime - began > .23f);
++    internal bool Cancelled => dragged && delta.magnitude < Screen.height * .025f;
++    // Reach both edges even when the button is close to the right/bottom bezel.
++    static float Offset(float from,float travel,float size)
++    {
++        float room=travel>0 ? size-from : from;
++        float gain=Mathf.Max(3.1f,size*.52f/Mathf.Max(1f,room));
++        return Mathf.Clamp(size*.5f+travel*gain,0,size-1);
++    }
++    internal Vector2 Point => new Vector2(Offset(start.x,delta.x,Screen.width),Offset(start.y,delta.y,Screen.height));
++    public void OnInitializePotentialDrag(PointerEventData e) { e.useDragThreshold = false; }
++    public void OnPointerDown(PointerEventData e)
++    {
++        if (Held || e.button != PointerEventData.InputButton.Left || !GetComponent<Button>().IsInteractable()) return;
++        finger=e.pointerId;
++        start=e.position;
++        delta=Vector2.zero;
++        began=Time.unscaledTime;
++        dragged=false;
++    }
++    public void OnDrag(PointerEventData e)
++    {
++        if (finger!=e.pointerId) return;
++        delta=e.position-start;
++        if (delta.magnitude>Mathf.Max(9,Screen.height*.032f)) dragged=true;
++    }
++    public void OnPointerUp(PointerEventData e)
++    {
++        if (finger!=e.pointerId) return;
++        OnDrag(e);
++        bool auto=!Manual, cancel=Cancelled;
++        Cancel();
++        if (!cancel && owner) owner.ReleaseAim(Point, auto);
++    }
++    internal void Cancel() { finger=int.MinValue; dragged=false; }
++    void OnDisable() => Cancel();
++    void OnApplicationFocus(bool focused) { if (!focused) Cancel(); }
++}
+diff --git a/Assets/Game/Scripts/Combat/JourneyAimInput.cs.meta b/Assets/Game/Scripts/Combat/JourneyAimInput.cs.meta
+new file mode 100644
+index 0000000..6e24c95
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyAimInput.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: cb049628b84e4a7c9582cda05fe83724
+diff --git a/Assets/Game/Scripts/Combat/JourneyBallFlight.cs b/Assets/Game/Scripts/Combat/JourneyBallFlight.cs
+index 777990c..f123a56 100644
+--- a/Assets/Game/Scripts/Combat/JourneyBallFlight.cs
++++ b/Assets/Game/Scripts/Combat/JourneyBallFlight.cs
+@@ -15,7 +15,7 @@ internal sealed class JourneyBallFlight
+     private JourneySkeletonEnemy target;
+     private Vector3 origin, destination, contact;
+     private float elapsed, duration, arc;
+-    private bool impacted;
++    private bool impacted, precise;
+ 
+     internal static GameObject Sphere(Material material, Transform parent, float diameter)
+     {
+@@ -57,11 +57,12 @@ internal sealed class JourneyBallFlight
+         ball.SetActive(false);
+     }
+ 
+-    internal void Launch(Vector3 from, Vector3 to, JourneySkeletonEnemy enemy)
++    internal void Launch(Vector3 from, Vector3 to, JourneySkeletonEnemy enemy, bool accurate)
+     {
+         origin = from;
+         destination = to;
+         target = enemy;
++        precise = accurate;
+         elapsed = 0f;
+         impacted = false;
+         Busy = true;
+@@ -137,6 +138,10 @@ internal sealed class JourneyBallFlight
+             spark.localScale = Vector3.one * .05f;
+             spark.gameObject.SetActive(true);
+         }
+-        if (other) owner.Contact(other.GetComponentInParent<JourneySkeletonEnemy>(), contact);
++        if (other)
++        {
++            var struck=other.GetComponentInParent<JourneySkeletonEnemy>();
++            owner.Contact(struck,precise && struck==target);
++        }
+     }
+ }
+diff --git a/Assets/Game/Scripts/Combat/JourneyCombatGlyph.cs b/Assets/Game/Scripts/Combat/JourneyCombatGlyph.cs
+new file mode 100644
+index 0000000..de88d3a
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyCombatGlyph.cs
+@@ -0,0 +1,76 @@
++using UnityEngine;
++using UnityEngine.UI;
++
++// Tiny batched HUD meshes. All coordinates are in the game's canvas units.
++public sealed class JourneyCombatGlyph : MaskableGraphic
++{
++    internal enum Shape { Lock, Reticle, Hit, Bar, Star, Shield }
++    internal Shape shape;
++    internal float fraction=1;
++    static readonly Color Ink=new Color32(45,24,57,245), Gold=new Color32(255,185,35,255);
++    static Vector2 Dir(float degrees) => new Vector2(Mathf.Cos(degrees*Mathf.Deg2Rad),Mathf.Sin(degrees*Mathf.Deg2Rad));
++    static void Line(VertexHelper vh, Vector2 a, Vector2 b, float width, Color c)
++    {
++        Vector2 d=(b-a).normalized;
++        Vector2 n=new Vector2(-d.y,d.x)*width*.5f;
++        int i=vh.currentVertCount;
++        vh.AddVert(a+n,c,Vector2.zero); vh.AddVert(b+n,c,Vector2.zero);
++        vh.AddVert(b-n,c,Vector2.zero); vh.AddVert(a-n,c,Vector2.zero);
++        vh.AddTriangle(i,i+1,i+2); vh.AddTriangle(i,i+2,i+3);
++    }
++    static void Badge(VertexHelper vh, int tips, float a, float b, Color c)
++    {
++        int start=vh.currentVertCount;
++        vh.AddVert(Vector3.zero,c,Vector2.zero);
++        for(int i=0;i<tips*2;i++)
++            vh.AddVert(Dir(90-i*180f/tips)*(i%2==0?a:b),c,Vector2.zero);
++        for(int i=0;i<tips*2;i++) vh.AddTriangle(start,start+i+1,start+(i+1)%(tips*2)+1);
++    }
++    protected override void OnPopulateMesh(VertexHelper vh)
++    {
++        vh.Clear();
++        if(shape==Shape.Bar)
++        {
++            Line(vh,new Vector2(-61,0),new Vector2(61,0),19,Ink);
++            Line(vh,new Vector2(-59,0),new Vector2(59,0),15,Gold);
++            Line(vh,new Vector2(-57,0),new Vector2(57,0),11,Ink);
++            float end=-57+114*fraction;
++            if(fraction>0)
++            {
++                Line(vh,new Vector2(-57,0),new Vector2(end,0),11,
++                    fraction>.3f ? new Color32(47,218,122,255) : new Color32(255,112,68,255));
++                Line(vh,new Vector2(-57,3),new Vector2(end,3),3,new Color(1,1,1,.48f));
++            }
++            return;
++        }
++        if(shape==Shape.Star || shape==Shape.Shield)
++        {
++            int tips=shape==Shape.Star?5:4;
++            Badge(vh,tips,26,14,Ink);
++            Badge(vh,tips,23,11,Gold);
++            Badge(vh,tips,17,9,color);
++            return;
++        }
++        for(int pass=0;pass<2;pass++)
++        {
++            float w=pass==0?8:4;
++            Color c=pass==0?Ink:color;
++            for(int j=0;j<4;j++)
++            {
++                float a=j*90;
++                if(shape==Shape.Lock)
++                {
++                    for(int i=0;i<7;i++)
++                        Line(vh,Dir(a+18+i*8)*32,Dir(a+26+i*8)*32,w,c);
++                    Line(vh,Dir(a)*26,Dir(a)*37,w,c);
++                }
++                else
++                {
++                    Vector2 d=Dir(a+(shape==Shape.Hit?45:0));
++                    Line(vh,d*10,d*24,w,c);
++                }
++            }
++        }
++        if(shape==Shape.Reticle) Badge(vh,4,5,3,color);
++    }
++}
+diff --git a/Assets/Game/Scripts/Combat/JourneyCombatGlyph.cs.meta b/Assets/Game/Scripts/Combat/JourneyCombatGlyph.cs.meta
+new file mode 100644
+index 0000000..be8135a
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyCombatGlyph.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 82385e428a7040f9985277e4ca8ad5a9
+diff --git a/Assets/Game/Scripts/Combat/JourneyCombatHud.cs b/Assets/Game/Scripts/Combat/JourneyCombatHud.cs
+new file mode 100644
+index 0000000..891a7fd
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyCombatHud.cs
+@@ -0,0 +1,202 @@
++using UnityEngine;
++using UnityEngine.UI;
++using TMPro;
++
++[DefaultExecutionOrder(1200)]
++public sealed class JourneyCombatHud : MonoBehaviour
++{
++    JourneyPlayerCombat player;
++    Canvas canvas;
++    RectTransform root;
++    JourneyCombatGlyph ring,bar,hit,sight,star,guard;
++    Image ball;
++    TMP_Text reward,refill,doubleText;
++    JourneySkeletonEnemy focus,last;
++    Vector3 point,reflectAt;
++    float lastHit=-10,lootAt=-10,blockAt=-10;
++    bool bonus,manual,cancel;
++    Vector2 cursor;
++    AudioSource source;
++    readonly AudioClip[] tones=new AudioClip[8];
++    static readonly Color Gold=new Color32(255,213,65,255), Ice=new Color32(115,249,255,255);
++    internal void Init(JourneyPlayerCombat combat)
++    {
++        player=combat;
++        source=combat.effectsSource;
++        if(!source) { source=gameObject.AddComponent<AudioSource>(); source.playOnAwake=false; }
++        canvas=combat.attackButton.GetComponentInParent<Canvas>(true).rootCanvas;
++        var go=new GameObject("Combat feedback",typeof(RectTransform),typeof(CanvasGroup));
++        go.layer=canvas.gameObject.layer;
++        root=(RectTransform)go.transform;
++        root.SetParent(canvas.transform,false);
++        root.anchorMin=Vector2.zero; root.anchorMax=Vector2.one;
++        root.offsetMin=root.offsetMax=Vector2.zero;
++        go.GetComponent<CanvasGroup>().blocksRaycasts=false;
++        ring=Make("Golden lock",JourneyCombatGlyph.Shape.Lock,Gold);
++        bar=Make("Enemy vitality",JourneyCombatGlyph.Shape.Bar,Gold);
++        sight=Make("Free aim",JourneyCombatGlyph.Shape.Reticle,Ice);
++        hit=Make("Impact",JourneyCombatGlyph.Shape.Hit,Color.white);
++        guard=Make("Perfect parry",JourneyCombatGlyph.Shape.Shield,Ice);
++        doubleText=JourneyStarBall.Label(root,"Double",new Vector2(95,50));
++        doubleText.text="x2"; doubleText.color=Gold;
++        star=Make("Star reward",JourneyCombatGlyph.Shape.Star,new Color(1,1,.4f));
++        reward=JourneyStarBall.Label(root,"Stars",new Vector2(98,54));
++        refill=JourneyStarBall.Label(root,"Refill",new Vector2(98,54));
++        var icon=new GameObject("Ball reward",typeof(RectTransform),typeof(Image));
++        icon.layer=go.layer;
++        ball=icon.GetComponent<Image>();
++        ball.transform.SetParent(root,false);
++        ball.raycastTarget=false;
++        ball.rectTransform.sizeDelta=new Vector2(46,46);
++        ball.sprite=Resources.Load<Sprite>("JourneyStarButton");
++        foreach(Transform child in root) child.gameObject.SetActive(false);
++        for(int i=0;i<tones.Length;i++) tones[i]=Tone(i);
++        player.onRespawn.AddListener(Clear);
++    }
++    void Clear()
++    {
++        focus=last=null;
++        lastHit=blockAt=lootAt=-10;
++        manual=false;
++    }
++    JourneyCombatGlyph Make(string title,JourneyCombatGlyph.Shape shape,Color color)
++    {
++        var obj=new GameObject(title,typeof(RectTransform),typeof(JourneyCombatGlyph));
++        obj.layer=root.gameObject.layer;
++        var g=obj.GetComponent<JourneyCombatGlyph>();
++        g.transform.SetParent(root,false);
++        g.rectTransform.sizeDelta=new Vector2(130,90);
++        g.shape=shape; g.color=color; g.raycastTarget=false;
++        return g;
++    }
++    internal void Aim(JourneySkeletonEnemy enemy,bool drag,Vector2 aim,bool stop)
++    { focus=enemy; manual=drag; cursor=aim; cancel=stop; }
++    internal void Throw()
++    {
++        Play(0,player.ballWhoosh);
++#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
++        if(player.combatHaptics) CandyCoded.HapticFeedback.HapticFeedback.LightFeedback();
++#endif
++    }
++    void Pulse()
++    {
++#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
++        if(player.combatHaptics) CandyCoded.HapticFeedback.HapticFeedback.MediumFeedback();
++#endif
++    }
++    internal void Reflect(Vector3 pos)
++    {
++        blockAt=Time.time; reflectAt=pos;
++        Play(3,player.perfectReturn); Pulse();
++    }
++    internal void Hit(JourneySkeletonEnemy enemy,bool critical,int stars,int balls)
++    {
++        last=enemy; lastHit=Time.time; point=enemy.HitPoint;
++        bonus=critical;
++        Pulse();
++        if(enemy.IsDead)
++        {
++            lootAt=Time.time;
++            reward.text=stars>0 ? "+"+stars : "";
++            refill.text=balls>0 ? "+"+balls : "";
++            Play(4,player.victoryChime);
++        }
++        else if(critical) Play(2,player.preciseHit);
++        else Play(1,player.ballImpact);
++    }
++    internal void BirdSound(AudioSource emitter,AudioClip custom,int cue)
++    {
++        if (emitter && emitter.isActiveAndEnabled && player.combatVolume>0)
++            emitter.PlayOneShot(custom?custom:tones[5+cue],player.combatVolume*.84f);
++    }
++    void Play(int i,AudioClip clip)
++    {
++        if(source && source.isActiveAndEnabled && player.combatVolume>0)
++            source.PlayOneShot(clip?clip:tones[i],player.combatVolume);
++    }
++    // Short, original two-partial chimes and a filtered air sweep for the throw.
++    static AudioClip Tone(int id)
++    {
++        const int sr=24000;
++        float len=id==5 ? .68f : id==4 ? .52f : id==3 ? .36f : id==2 ? .25f : .16f;
++        var data=new float[(int)(len*sr)];
++        float phase=0,air=0;
++        var rng=new System.Random(501);
++        for(int i=0;i<data.Length;i++)
++        {
++            float t=(float)i/sr,u=t/len;
++            float f=id==4?(u<.22f?659:u<.45f?831:988):id==3?520+650*u:id==2?(u<.36f?740:1109):id==1?280+360*Mathf.Exp(-35*t):660-420*u;
++            if(id==5) f=440+300*u+32*Mathf.Sin(36*t);
++            if(id==6) f=830-580*u;
++            if(id==7) f=128+240*Mathf.Exp(-38*t);
++            phase+=2*Mathf.PI*f/sr;
++            air=.72f*air+.28f*((float)rng.NextDouble()*2-1);
++            float wave=(id==0 || id==6) ? air*1.35f+.08f*Mathf.Sin(phase) : .39f*Mathf.Sin(phase)+.1f*Mathf.Sin(2.01f*phase);
++            if(id==5) wave*=.55f;
++            data[i]=wave*Mathf.Clamp01(250*t)*(1-u)*(1-u);
++        }
++        var clip=AudioClip.Create("Journey combat "+id,data.Length,1,sr,false);
++        clip.SetData(data,0);
++        return clip;
++    }
++    Vector2 Local(Vector2 screen)
++    {
++        RectTransformUtility.ScreenPointToLocalPointInRectangle(root,screen,
++            canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:canvas.worldCamera,out Vector2 p);
++        return p;
++    }
++    static void Place(Graphic item,bool show,Vector2 p,float scale=1)
++    {
++        if(item.gameObject.activeSelf!=show) item.gameObject.SetActive(show);
++        if(!show) return;
++        item.rectTransform.anchoredPosition=p;
++        item.rectTransform.localScale=Vector3.one*scale;
++    }
++    void LateUpdate()
++    {
++        if(!root || !player) return;
++        bool needed=player.GameplayActive && (focus || manual || Time.time-lastHit<3 || Time.time-blockAt<.6f);
++        var cam=needed ? Camera.main : null;
++        bool active=cam!=null;
++        if(root.gameObject.activeSelf!=active) root.gameObject.SetActive(active);
++        if(!active) return;
++        var enemy=focus && !focus.IsDead ? focus : (Time.time-lastHit<3 ? last : null);
++        Vector3 sp=enemy?cam.WorldToScreenPoint(enemy.HitPoint):Vector3.zero;
++        bool show=enemy && !enemy.IsDead && sp.z>0 && sp.x>=0 && sp.x<=Screen.width && sp.y>=0 && sp.y<=Screen.height &&
++            player.HasClearLine(cam.transform.position,enemy.HitPoint,enemy.transform);
++        Vector2 pos=Local(sp);
++        Place(ring,show && focus==enemy,pos,1+.055f*Mathf.Sin(Time.time*6));
++        if(show)
++        {
++            float amount=enemy.HealthFraction;
++            if(bar.fraction!=amount) { bar.fraction=amount; bar.SetVerticesDirty(); }
++            Vector2 above=Local(cam.WorldToScreenPoint(enemy.HitPoint+Vector3.up*1.05f));
++            pos.y=Mathf.Min(root.rect.yMax-14,Mathf.Max(pos.y+55,above.y+14));
++        }
++        Place(bar,show,pos);
++        sight.color=cancel?Color.red:focus?Gold:Ice;
++        Place(sight,manual,Local(cursor));
++        float age=Time.time-lastHit;
++        Vector3 hp=cam.WorldToScreenPoint(point);
++        Vector2 at=Local(hp);
++        hit.color=bonus?Gold:Color.white;
++        Place(hit,hp.z>0 && age<.24f,at,1.35f-age*2);
++        Place(doubleText,bonus && hp.z>0 && age<.65f,at+new Vector2(48,30+age*65));
++        Vector3 gp=cam.WorldToScreenPoint(reflectAt);
++        Place(guard,gp.z>0 && Time.time-blockAt<.5f,Local(gp)+Vector2.up*58,1.5f);
++        float elapsed=Time.time-lootAt;
++        bool loot=elapsed<1.4f;
++        Vector2 row=new Vector2(0,root.rect.height*.22f+elapsed*18);
++        Place(star,loot && reward.text.Length>0,row+Vector2.left*85);
++        Place(reward,loot && reward.text.Length>0,row+Vector2.left*32);
++        Place(ball,loot && refill.text.Length>0,row+Vector2.right*30);
++        Place(refill,loot && refill.text.Length>0,row+Vector2.right*86);
++    }
++    void OnDisable() { if(root) root.gameObject.SetActive(false); }
++    void OnDestroy()
++    {
++        if(player) player.onRespawn.RemoveListener(Clear);
++        if(root) Destroy(root.gameObject);
++        foreach(var clip in tones) if(clip) Destroy(clip);
++    }
++}
+diff --git a/Assets/Game/Scripts/Combat/JourneyCombatHud.cs.meta b/Assets/Game/Scripts/Combat/JourneyCombatHud.cs.meta
+new file mode 100644
+index 0000000..a8decfc
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyCombatHud.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 014039fb4345492a8cf25e2cfbe5b272
+diff --git a/Assets/Game/Scripts/Combat/JourneyEmberwing.cs b/Assets/Game/Scripts/Combat/JourneyEmberwing.cs
+new file mode 100644
+index 0000000..a472950
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyEmberwing.cs
+@@ -0,0 +1,286 @@
++using UnityEngine;
++
++[DisallowMultipleComponent]
++public sealed class JourneyEmberwing : MonoBehaviour
++{
++    [Header("Flight volume centred at edit-time position")]
++    [Min(2)] public float radius = 9;
++    [Range(0,3)] public float verticalRange = 1.2f;
++    [Min(.5f)] public float speed = 3.6f;
++    [Min(5)] public float sleepBeyond = 50;
++    [Header("Attack")]
++    [Min(2)] public float engage = 13;
++    [Min(.4f)] public float warning = 1.1f;
++    [Min(.5f)] public float cooldown = 3.4f;
++    [Min(1)] public float fireSpeed = 8;
++    [Min(1)] public int damage = 8;
++    public AudioClip chargeSound, launchSound, impactSound;
++    [Header("Generated rig")]
++    public Transform body, left, right, tail, beak, spark, fire;
++    public TrailRenderer trail;
++    public ParticleSystem burst;
++    public Renderer core;
++    JourneySkeletonEnemy enemy;
++    JourneyPlayerCombat player;
++    Vector3 home, goal, velocity, shot, shotPosition, aim;
++    float clock, reload, wind, rangeLeft, nextSight, fade, flash, direction;
++    bool charging, visible, dying, returning;
++    MaterialPropertyBlock block;
++    readonly RaycastHit[] hits = new RaycastHit[32];
++    static readonly int Glow = Shader.PropertyToID("_Flash");
++
++    void Start()
++    {
++        enemy = GetComponent<JourneySkeletonEnemy>();
++        player = enemy.playerCombat;
++        if (!player) player = FindFirstObjectByType<JourneyPlayerCombat>();
++        if (!player) { Debug.LogError("Emberwing needs JourneyPlayerCombat.",this); enabled=false; return; }
++        home = transform.position;
++        block = new MaterialPropertyBlock();
++        direction = Random.value < .5f ? -1 : 1;
++        clock = Random.value * 8;
++        PickGoal();
++        ResetAttack();
++        player.onRespawn.AddListener(ResetAttack);
++        enemy.onDeath.AddListener(Defeat);
++    }
++    void OnDestroy()
++    {
++        if (player) player.onRespawn.RemoveListener(ResetAttack);
++        if (enemy) enemy.onDeath.RemoveListener(Defeat);
++    }
++    void ResetAttack()
++    {
++        returning = charging = visible = false;
++        reload = 1.5f;
++        rangeLeft = nextSight = wind = 0;
++        spark.gameObject.SetActive(false);
++        fire.gameObject.SetActive(false);
++        trail.Clear();
++    }
++    void Sound(AudioClip clip,int cue)
++    {
++        if (player.Hud) player.Hud.BirdSound(enemy.effectsSource,clip,cue);
++        else if (clip && enemy.effectsSource) enemy.effectsSource.PlayOneShot(clip);
++    }
++    void Defeat()
++    {
++        if (dying) return;
++        dying = true;
++        ResetAttack();
++        Burst(transform.position);
++    }
++    void Burst(Vector3 at)
++    {
++        burst.transform.position = at;
++        burst.Play();
++    }
++    void PickGoal()
++    {
++        Vector3 flat = transform.position-home;
++        float a = Mathf.Atan2(flat.z,flat.x) + direction*Random.Range(.75f,1.65f);
++        goal = home + new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*Random.Range(.48f,1f)*radius
++            + Vector3.up*Random.Range(-verticalRange,verticalRange);
++    }
++    void Update()
++    {
++        if (!player || !player.WorldGameplayActive) return;
++        float dt = Time.deltaTime;
++        if (dt <= 0) return;
++        if (dying)
++        {
++            fade += dt;
++            body.localScale = Vector3.one*(1-Mathf.SmoothStep(0,1,fade/.55f));
++            body.Rotate(0,420*dt,0);
++            body.localPosition += Vector3.up*dt;
++            if (fade>1.3f) gameObject.SetActive(false);
++            return;
++        }
++        float dist = Vector3.Distance(transform.position, player.HitPoint);
++        if (dist > sleepBeyond)
++        {
++            if (charging || rangeLeft>0) ResetAttack();
++            return;
++        }
++        if (!player.GameplayActive) return;
++        clock += dt;
++        reload -= dt;
++        nextSight -= dt;
++        if (rangeLeft>0) AdvanceFire(dt);
++        if (dying) return;
++        if (nextSight<=0)
++        {
++            nextSight=.15f;
++            visible = dist<=engage && ClearShot();
++        }
++        if (!charging && visible && reload<=0 && rangeLeft<=0)
++        {
++            charging = true;
++            wind = 0;
++            spark.gameObject.SetActive(true);
++            Sound(chargeSound,0);
++        }
++        if (charging)
++        {
++            if (!visible || dist>engage+1) { ResetAttack(); return; }
++            wind += dt;
++            float t = Mathf.Clamp01(wind/warning);
++            spark.localScale = Vector3.one*(.05f+.2f*t+.02f*Mathf.Sin(34*clock));
++            if (t<.75f || wind<=dt) aim=player.HitPoint;
++            if (t>=1)
++            {
++                if (ClearShot())
++                {
++                    returning=false;
++                    trail.startColor=new Color(1,.75f,.07f);
++                    trail.endColor=new Color(1,.04f,.02f);
++                    shotPosition = fire.position = beak.position;
++                    shot = (aim-fire.position).normalized;
++                    rangeLeft = engage+4;
++                    fire.gameObject.SetActive(true);
++                    trail.Clear();
++                    flash=.115f;
++                    Sound(launchSound,1);
++                }
++                spark.gameObject.SetActive(false);
++                charging=false;
++                reload=cooldown;
++                PickGoal();
++            }
++        }
++        Fly(dt);
++        if (rangeLeft>0)
++        {
++            fire.position=shotPosition;
++            if(shot.sqrMagnitude>.01f) fire.rotation=Quaternion.LookRotation(shot);
++        }
++    }
++    bool ClearShot()
++    {
++        return player.HasClearLine(transform.position,beak.position,transform) &&
++               player.HasClearLine(beak.position,player.HitPoint,transform) &&
++               !Physics.CheckSphere(beak.position,.16f,~0,QueryTriggerInteraction.Ignore);
++    }
++    void Fly(float dt)
++    {
++        Vector3 delta=goal-transform.position;
++        if (delta.sqrMagnitude<1) { PickGoal(); delta=goal-transform.position; }
++        Vector3 desired=charging ? Vector3.zero : delta.normalized*speed;
++        velocity=Vector3.MoveTowards(velocity,desired,dt*speed*2.7f);
++        Vector3 next=transform.position+velocity*dt;
++        Vector3 offset=next-home;
++        float y=Mathf.Clamp(offset.y,-verticalRange,verticalRange);
++        offset.y=0;
++        next=home+Vector3.ClampMagnitude(offset,radius)+Vector3.up*y;
++        Vector3 step=next-transform.position;
++        if (step.sqrMagnitude>.000001f && Sweep(transform.position,step.normalized,step.magnitude,.64f,false,out _))
++        {
++            velocity=Vector3.zero;
++            direction=-direction;
++            PickGoal();
++        }
++        else transform.position=next;
++        Vector3 look=charging ? player.HitPoint-transform.position : velocity;
++        if (look.sqrMagnitude>.01f)
++        {
++            look.y=Mathf.Clamp(look.y,-.75f*look.magnitude,.75f*look.magnitude);
++            transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(look),dt*250);
++        }
++        float beat=clock*12;
++        float flap=Mathf.Sin(beat)*(charging?49:37)+8;
++        left.localRotation=Quaternion.Euler(0,0,-flap);
++        right.localRotation=Quaternion.Euler(0,0,flap);
++        tail.localRotation=Quaternion.Euler(12+9*Mathf.Sin(beat-.8f),0,0);
++        body.localPosition=Vector3.up*(.065f*Mathf.Cos(beat));
++        body.localRotation=Quaternion.Euler(-flash*90,0,-18*Vector3.Dot(transform.right,desired)/speed);
++        if (flash>0)
++        {
++            flash=Mathf.Max(0,flash-dt);
++            block.SetFloat(Glow,flash*5);
++            core.SetPropertyBlock(block);
++        }
++    }
++    bool Sweep(Vector3 origin,Vector3 dir,float distance,float r,bool projectile,out RaycastHit closest)
++    {
++        int n=Physics.SphereCastNonAlloc(origin,r,dir,hits,distance,~0,QueryTriggerInteraction.Ignore);
++        closest=default;
++        float best=float.PositiveInfinity;
++        for(int i=0;i<n;i++)
++        {
++            Transform tr=hits[i].collider.transform;
++            if(tr.IsChildOf(transform) || (!projectile && tr.IsChildOf(player.PlayerTransform))) continue;
++            if(hits[i].distance>=best) continue;
++            best=hits[i].distance;
++            closest=hits[i];
++        }
++        if (n==hits.Length) { closest=default; return true; }
++        return best<float.PositiveInfinity;
++    }
++    void AdvanceFire(float dt)
++    {
++        if (returning)
++        {
++            // Track the original attacker, but hit scenery before dealing damage.
++            Vector3 back=transform.position-shotPosition;
++            float distance=back.magnitude;
++            shot=back.normalized;
++            float move=Mathf.Min(distance,Mathf.Min(rangeLeft,fireSpeed*1.65f*dt));
++            bool blocked=move>.0001f && Sweep(shotPosition,shot,move,.16f,false,out _);
++            if (!blocked) shotPosition+=shot*move;
++            rangeLeft-=move;
++            if (!blocked && distance-move>.73f && rangeLeft>0) return;
++            returning=false;
++            fire.gameObject.SetActive(false);
++            Burst(shotPosition);
++            rangeLeft=0;
++            if (!blocked && distance-move<=.73f) enemy.ReceiveBallHit(player,true);
++            return;
++        }
++        float step=Mathf.Min(rangeLeft,fireSpeed*dt);
++        Vector3 origin=shotPosition;
++        bool obstacle=Sweep(origin,shot,step,.16f,true,out var hit);
++        float travel=obstacle?hit.distance:step;
++        Vector3 toPlayer=player.HitPoint-origin;
++        float along=Mathf.Clamp(Vector3.Dot(toPlayer,shot),0,travel);
++        bool contact=obstacle && hit.collider && hit.collider.transform.IsChildOf(player.PlayerTransform);
++        if (!obstacle && (toPlayer-shot*along).sqrMagnitude<.42f*.42f) {contact=true;travel=along;}
++        shotPosition=fire.position=origin+shot*travel;
++        rangeLeft-=travel;
++        if (!contact && !obstacle && rangeLeft>0) return;
++        bool guard=contact && player.ShieldActive && Vector3.Dot(player.playerAnimator.transform.forward,-shot)>.15f;
++        if (guard && player.PerfectGuard)
++        {
++            returning=true;
++            rangeLeft=engage*2+5;
++            Burst(shotPosition);
++            trail.Clear();
++            trail.startColor=Color.white;
++            trail.endColor=Color.cyan;
++            player.NotifyShieldBlock();
++            if (player.Hud) player.Hud.Reflect(shotPosition);
++            return;
++        }
++        rangeLeft=0;
++        fire.gameObject.SetActive(false);
++        Burst(fire.position);
++        Sound(impactSound,2);
++        if (!contact) return;
++        if (guard)
++            player.NotifyShieldBlock();
++        else player.TakeDamage(damage);
++    }
++    void OnDrawGizmosSelected()
++    {
++        Vector3 center=Application.isPlaying && enemy ? home : transform.position;
++        Gizmos.color=Color.cyan;
++        foreach(float y in new[]{-verticalRange,verticalRange})
++        {
++            Vector3 p=center+Vector3.up*y;
++            for(int i=0;i<48;i++)
++                Gizmos.DrawLine(p+Quaternion.Euler(0,i*7.5f,0)*Vector3.right*radius,
++                    p+Quaternion.Euler(0,(i+1)*7.5f,0)*Vector3.right*radius);
++        }
++        Gizmos.color=new Color(1,.38f,.06f,.7f);
++        Gizmos.DrawWireSphere(transform.position,engage);
++    }
++}
+diff --git a/Assets/Game/Scripts/Combat/JourneyEmberwing.cs.meta b/Assets/Game/Scripts/Combat/JourneyEmberwing.cs.meta
+new file mode 100644
+index 0000000..7e624df
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyEmberwing.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 884ddbbdeaef418a8ea4f6f09a36f000
+diff --git a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+index 3a58183..fe3745e 100644
+--- a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
++++ b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+@@ -18,7 +18,31 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+     public JourneyStoneThrowController stoneController;
+     public Button attackButton;
+     [Min(0)] public int startingStarBalls = 100;
++    [Header("Combat feedback and rewards")]
++    [Min(0)] public int starsPerVictory = 2, ballsPerVictory = 4;
++    [Range(.1f,.8f)] public float perfectBlockSeconds = .36f;
++    [Range(0,1)] public float combatVolume = .65f;
++    public bool combatHaptics = true;
++    public AudioClip ballWhoosh, ballImpact, preciseHit, perfectReturn, victoryChime;
++    internal JourneyCombatHud Hud { get; private set; }
++    float raisedAt;
++    internal bool PerfectGuard => ShieldActive && Time.time-raisedAt <= perfectBlockSeconds;
+     private JourneyStarBall starBall;
++    internal void CombatHit(JourneySkeletonEnemy enemy, bool bonus)
++    {
++        int stars=0, balls=0;
++        if (enemy.IsDead)
++        {
++            stars=Mathf.Max(0,starsPerVictory);
++            if (stars>0)
++            {
++                var score=FindFirstObjectByType<LightBrushPuzzle>(FindObjectsInactive.Include);
++                if (score) score.AddCoins(stars); else JourneyCoinWallet.Add(stars);
++            }
++            if (starBall) balls=starBall.Restock(ballsPerVictory);
++        }
++        if (Hud) Hud.Hit(enemy,bonus,stars,balls);
++    }
+     [Tooltip("Hide attack and defense while picking up, holding or throwing a stone.")]
+     public bool hideCombatButtonsWhileUsingStone = true;
+     private sealed class HiddenButton
+@@ -132,6 +156,8 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+             Debug.LogWarning("Shield: assign body/shield colliders and run Setup Journey Shield.", this);
+         CurrentHealth = Mathf.Max(1, maximumHealth);
+         ready = true;
++        Hud=gameObject.AddComponent<JourneyCombatHud>();
++        Hud.Init(this);
+         if (startingStarBalls > 0)
+         {
+             starBall = gameObject.AddComponent<JourneyStarBall>();
+@@ -280,6 +306,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+     {
+         if (!CanDefend()) return false;
+         IsDefending = true;
++        raisedAt = Time.time;
+         defenseHeld = true; defensePose = 0f; automaticDefenseRelease = float.PositiveInfinity;
+         activeAttacker = this;
+         defenseRequestFrame = Time.frameCount;
+diff --git a/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs b/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs
+index 89bba18..6781d63 100644
+--- a/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs
++++ b/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs
+@@ -80,6 +80,10 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
+     private int receivedHits;
+     public const int BallsToDefeat = 10;
+     public int BallHits { get; private set; }
++    // One sword hit consumes 1/swordHitsToDie; one ordinary ball consumes 1/10.
++    private int SwordLimit => Mathf.Max(1,swordHitsToDie);
++    private long Remaining => (long)BallsToDefeat * (SwordLimit-receivedHits) - (long)BallHits*SwordLimit;
++    public float HealthFraction => Mathf.Clamp01(Remaining / ((float)BallsToDefeat * SwordLimit));
+     private bool ready, attacking, attackHitDone, attackObserved, pausedAnimation;
+     private float nextThink, waitUntil, nextAttack, attackStarted, savedAnimatorSpeed;
+     private string currentAnimation;
+@@ -91,10 +95,19 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+     private static void ResetStatics() { enemies.Clear(); }
+     private void OnEnable() { enemies.Add(this); }
++    private bool aerial;
+     private void Start()
+     {
+         agent = GetComponent<NavMeshAgent>();
+         if (playerCombat == null) playerCombat = FindFirstObjectByType<JourneyPlayerCombat>();
++        // Flying enemies share the targeting registry and hit/death logic only.
++        aerial = TryGetComponent<JourneyEmberwing>(out _);
++        if (aerial)
++        {
++            agent.enabled = false;
++            ready = playerCombat != null;
++            return;
++        }
+         if ((!HasRoute && patrolArea == null) || modelAnimator == null || playerCombat == null)
+         { Fail("Assign Player Combat, Model Animator, and Patrol Points or a Patrol Area."); return; }
+         if (patrolArea != null && patrolArea.transform.IsChildOf(transform))
+@@ -135,7 +148,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
+ 
+     private void Update()
+     {
+-        if (!ready) return;
++        if (!ready || aerial) return;
+         bool gameplay = playerCombat != null && playerCombat.WorldGameplayActive;
+         PauseAnimation(!gameplay);
+         if (!gameplay) { bladeHistory = false; StopAgent(false); return; }
+@@ -463,14 +476,16 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
+     {
+         if (!ready || IsDead || source != playerCombat || !source.GameplayActive) return;
+         receivedHits++;
+-        ResolveHit(receivedHits >= Mathf.Max(1, swordHitsToDie));
++        ResolveHit(Remaining<=0);
++        source.CombatHit(this,false);
+     }
+ 
+-    public bool ReceiveBallHit(JourneyPlayerCombat source)
++    public bool ReceiveBallHit(JourneyPlayerCombat source, bool bonus=false)
+     {
+         if (!ready || IsDead || source != playerCombat || !source.WorldGameplayActive) return false;
+-        BallHits++;
+-        ResolveHit(BallHits >= BallsToDefeat);
++        BallHits=Mathf.Min(BallsToDefeat,BallHits+(bonus ? 2 : 1));
++        ResolveHit(Remaining<=0);
++        source.CombatHit(this,bonus);
+         return true;
+     }
+ 
+@@ -493,7 +508,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
+ 
+     public void ReturnHome()
+     {
+-        if (!ready || IsDead) return;
++        if (!ready || aerial || IsDead) return;
+         mode = Mode.Return;
+         EndRebound();
+         attacking = false;
+@@ -585,6 +600,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
+     { enemies.Remove(this); EndRebound(); attacking = false; currentAnimation = null; StopAgent(true); if (sleeping && modelAnimator != null) modelAnimator.enabled = animatorBeforeSleep; sleeping = false; PauseAnimation(false); }
+     private void OnDrawGizmosSelected()
+     {
++        if (TryGetComponent<JourneyEmberwing>(out _)) return;
+         Gizmos.color = new Color(1f, 0.7f, 0.1f, 0.8f); Gizmos.DrawWireSphere(transform.position, detectionDistance);
+         if (patrolPoints != null)
+         {
+diff --git a/Assets/Game/Scripts/Combat/JourneyStarBall.cs b/Assets/Game/Scripts/Combat/JourneyStarBall.cs
+index b57cad6..c81d6d6 100644
+--- a/Assets/Game/Scripts/Combat/JourneyStarBall.cs
++++ b/Assets/Game/Scripts/Combat/JourneyStarBall.cs
+@@ -13,6 +13,18 @@ public sealed class JourneyStarBall : MonoBehaviour
+     private JourneyEquipmentInventory equipment;
+     private JourneyRadialMenu radial;
+     private Button fire;
++    private JourneyAimInput input;
++    private JourneySkeletonEnemy preview;
++    private bool precise;
++    private float scanAt;
++    internal int Restock(int count)
++    {
++        if (!counter || count<=0) return 0;
++        int old=ammo;
++        ammo += Mathf.Clamp(count,0,Mathf.Max(0,combat.startingStarBalls-ammo));
++        counter.text=ammo.ToString();
++        return ammo-old;
++    }
+     private TMP_Text counter, feedback;
+     private GameObject pool, held;
+     private Material surface, ribbon;
+@@ -58,7 +70,7 @@ public sealed class JourneyStarBall : MonoBehaviour
+         combat.onRespawn.AddListener(Holster);
+     }
+ 
+-    private static TMP_Text Label(Transform parent, string label, Vector2 size)
++    internal static TMP_Text Label(Transform parent, string label, Vector2 size)
+     {
+         var go = new GameObject(label, typeof(RectTransform), typeof(TextMeshProUGUI));
+         go.layer = parent.gameObject.layer;
+@@ -95,7 +107,8 @@ public sealed class JourneyStarBall : MonoBehaviour
+         fire = go.GetComponent<Button>();
+         fire.targetGraphic = image;
+         fire.colors = original.colors;
+-        fire.onClick.AddListener(ThrowButton);
++        input=go.AddComponent<JourneyAimInput>();
++        input.owner=this;
+         counter = Label(rect, "Balls left", new Vector2(108, 48));
+         counter.rectTransform.anchoredPosition = new Vector2(0, -src.rect.height * .38f);
+         counter.text = ammo.ToString();
+@@ -144,6 +157,8 @@ public sealed class JourneyStarBall : MonoBehaviour
+     {
+         if (!Equipped) return;
+         Equipped = Throwing = false;
++        preview=null;
++        if(combat && combat.Hud) combat.Hud.Aim(null,false,Vector2.zero,false);
+         pointer = -1;
+         if (held) held.SetActive(false);
+         if (fire) fire.gameObject.SetActive(false);
+@@ -198,7 +213,7 @@ public sealed class JourneyStarBall : MonoBehaviour
+ 
+     private void Track(int id, Vector2 point, bool down, bool up, bool cancel)
+     {
+-        if (down && pointer == -1 && !Blocked(point))
++        if (down && pointer == -1 && !input.Held && !Blocked(point))
+         {
+             pointer = id;
+             press = point;
+@@ -212,51 +227,75 @@ public sealed class JourneyStarBall : MonoBehaviour
+         if (CanThrow && !Blocked(point)) Aim(point, false);
+     }
+ 
+-    private void ThrowButton()
++    internal void ReleaseAim(Vector2 point, bool assist)
+     {
+-        if (CanThrow) Aim(new Vector2(Screen.width * .5f, Screen.height * .5f), true);
++        if (CanThrow) Aim(assist ? new Vector2(Screen.width*.5f,Screen.height*.5f) : point,assist);
+     }
+ 
+-    private void Aim(Vector2 point, bool assist)
++    private bool Visible(JourneySkeletonEnemy enemy)
+     {
+-        view = Camera.main;
+-        if (!view) return;
+-        Ray ray = view.ScreenPointToRay(point);
+-        target = null;
+-        float nearest = 65f;
+-        int n = Physics.RaycastNonAlloc(ray, rays, nearest, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+-        Collider touched = null;
+-        for (int i = 0; i < n; i++)
++        return enemy && enemy.isActiveAndEnabled && !enemy.IsDead &&
++            combat.HasClearLine(combat.HitPoint,enemy.HitPoint,enemy.transform) &&
++            combat.HasClearLine(view.transform.position,enemy.HitPoint,enemy.transform);
++    }
++
++    private JourneySkeletonEnemy Pick(Vector2 point,bool assist,out float nearest,out bool reserved)
++    {
++        reserved=false;
++        Ray ray=view.ScreenPointToRay(point);
++        nearest=65f;
++        int n=Physics.RaycastNonAlloc(ray,rays,nearest,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
++        Collider touched=null;
++        for(int i=0;i<n;i++)
+         {
+-            var hit = rays[i];
+-            if (hit.distance >= nearest || hit.collider.transform.IsChildOf(transform)) continue;
+-            nearest = hit.distance;
+-            touched = hit.collider;
++            var hit=rays[i];
++            if (hit.distance>=nearest || hit.collider.transform.IsChildOf(transform)) continue;
++            nearest=hit.distance;
++            touched=hit.collider;
+         }
+         if (touched)
+         {
+-            if (!assist && (touched.GetComponentInParent<JourneyChestQuiz>() ||
++            reserved=!assist && (touched.GetComponentInParent<JourneyChestQuiz>() ||
+                 touched.GetComponentInParent<JourneyQuranReader>() || touched.GetComponentInParent<JourneyVoiceBoard>() ||
+-                touched.GetComponentInParent<JourneyThrowableStone>())) return;
+-            target = touched.GetComponentInParent<JourneySkeletonEnemy>();
++                touched.GetComponentInParent<JourneyThrowableStone>());
++            if (reserved) return null;
++            var direct=touched.GetComponentInParent<JourneySkeletonEnemy>();
++            if (direct && (!assist || Vector3.Distance(combat.HitPoint,direct.HitPoint)<=35) && Visible(direct)) return direct;
+         }
+-        if (assist && !target)
++        if (!assist) return null;
++        float best=float.MaxValue;
++        JourneySkeletonEnemy pick=null;
++        foreach(var enemy in JourneySkeletonEnemy.ActiveEnemies)
+         {
+-            float best = float.MaxValue;
+-            foreach (var enemy in JourneySkeletonEnemy.ActiveEnemies)
+-            {
+-                if (!enemy || enemy.IsDead) continue;
+-                Vector3 v = view.WorldToViewportPoint(enemy.HitPoint);
+-                if (v.z <= 0 || v.x < 0 || v.x > 1 || v.y < 0 || v.y > 1) continue;
+-                float distance = Vector3.Distance(combat.HitPoint, enemy.HitPoint);
+-                float rank = Vector2.Distance(new Vector2(v.x,v.y), Vector2.one * .5f) + distance * .009f;
+-                if (distance > 35f || rank >= best ||
+-                    !combat.HasClearLine(combat.HitPoint, enemy.HitPoint, enemy.transform) ||
+-                    !combat.HasClearLine(view.transform.position, enemy.HitPoint, enemy.transform)) continue;
+-                target = enemy;
+-                best = rank;
+-            }
++            if(!enemy || enemy.IsDead) continue;
++            Vector3 v=view.WorldToViewportPoint(enemy.HitPoint);
++            if(v.z<=0 || v.x<0 || v.x>1 || v.y<0 || v.y>1) continue;
++            float distance=Vector3.Distance(combat.HitPoint,enemy.HitPoint);
++            float rank=Vector2.Distance(new Vector2(v.x,v.y),Vector2.one*.5f)+distance*.009f;
++            if(enemy==preview) rank-=.065f;
++            if(distance>35 || rank>=best || !Visible(enemy)) continue;
++            best=rank;
++            pick=enemy;
+         }
++        return pick;
++    }
++
++    private void Aim(Vector2 point,bool assist)
++    {
++        view=Camera.main;
++        if(!view) return;
++        Ray ray=view.ScreenPointToRay(point);
++        target=Pick(point,assist,out float nearest,out bool reserved);
++        if(reserved) return;
++        // A deliberate centre hit earns a bonus only if the projectile reaches that same enemy.
++        precise=false;
++        if(!assist && target)
++        {
++            Vector3 center=view.WorldToScreenPoint(target.HitPoint);
++            float tolerance=Vector2.Distance(center,view.WorldToScreenPoint(target.HitPoint+view.transform.right*.24f));
++            precise=Vector2.Distance(point,center)<=Mathf.Clamp(tolerance,Screen.height*.009f,Screen.height*.034f);
++        }
++        preview=target;
+         aim = target ? target.HitPoint : ray.GetPoint(nearest);
+         started = Time.time;
+         Throwing = true;
+@@ -274,7 +313,8 @@ public sealed class JourneyStarBall : MonoBehaviour
+             JourneyPlayerSwimming.IsSwimming || JourneyRideSession.IsOccupied || combat.player.IsDead)
+         { Holster(); return; }
+         fire.interactable = CanThrow;
+-        if (CanThrow && Time.frameCount > equippedFrame) ReadTap();
++        if (!CanThrow) input.Cancel();
++        if (CanThrow && !input.Held && Time.frameCount > equippedFrame) ReadTap();
+         else pointer = -1;
+     }
+ 
+@@ -283,6 +323,15 @@ public sealed class JourneyStarBall : MonoBehaviour
+         if (!pool) return;
+         if (feedback.gameObject.activeSelf) MoveFeedback();
+         if (!Equipped) return;
++        view=Camera.main;
++        bool manual=input.Manual;
++        Vector2 cursor=manual ? input.Point : new Vector2(Screen.width*.5f,Screen.height*.5f);
++        if (view && CanThrow && (manual || Time.unscaledTime>=scanAt))
++        {
++            scanAt=Time.unscaledTime+(manual ? 0 : .10f);
++            preview=Pick(cursor,!manual,out _,out _);
++        }
++        if (combat.Hud) combat.Hud.Aim(CanThrow ? preview : Throwing ? target : null,manual,cursor,input.Cancelled);
+         var anim = combat.playerAnimator;
+         if (!anim || !anim.isHuman || !anim.isActiveAndEnabled) { Holster(); return; }
+         if (bound != anim)
+@@ -360,25 +409,14 @@ public sealed class JourneyStarBall : MonoBehaviour
+                 break;
+             }
+         }
+-        free.Launch(grip, aim, target);
+-        counter.text = (--ammo).ToString();
+-        var sound = combat.stoneController && combat.stoneController.ThrowClip
+-            ? combat.stoneController.ThrowClip : combat.swingSound;
+-        if (combat.effectsSource && sound) combat.effectsSource.PlayOneShot(sound, .55f);
+-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+-        CandyCoded.HapticFeedback.HapticFeedback.LightFeedback();
+-#endif
++        counter.text=(--ammo).ToString();
++        if(combat.Hud) combat.Hud.Throw();
++        free.Launch(grip,aim,target,precise);
+     }
+ 
+-    internal void Contact(JourneySkeletonEnemy enemy, Vector3 point)
++    internal void Contact(JourneySkeletonEnemy enemy,bool bonus)
+     {
+-        if (!enemy || !enemy.ReceiveBallHit(combat)) return;
+-        impact = point;
+-        feedbackAt = Time.time;
+-        feedback.text = enemy.BallHits + " / " + JourneySkeletonEnemy.BallsToDefeat;
+-        feedback.color = enemy.IsDead ? new Color(1f, .8f, .1f) : Color.white;
+-        feedback.gameObject.SetActive(true);
+-        MoveFeedback();
++        if (enemy) enemy.ReceiveBallHit(combat,bonus);
+     }
+ 
+     private void MoveFeedback()
+diff --git a/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs b/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs
+new file mode 100644
+index 0000000..34ef5a9
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs
+@@ -0,0 +1,193 @@
++using UnityEditor;
++using UnityEngine;
++using UnityEngine.AI;
++using System.Collections.Generic;
++using System.Linq;
++using UnityEngine.SceneManagement;
++
++public static class JourneyEmberwingSetup
++{
++    const string Folder="Assets/Game/EmberwingArt";
++    const string Indigo="352660", Plum="652F86", Coral="ED4351", Orange="FF8233", Gold="FFCF56", Cream="FFF2B3", Ink="201739";
++    [MenuItem("Quran Kids/Enemies/Create Emberwing")]
++    static void Create()
++    {
++        if(EditorApplication.isPlayingOrWillChangePlaymode) {Debug.LogWarning("Leave Play mode first.");return;}
++        var player=SceneManager.GetActiveScene().GetRootGameObjects()
++            .SelectMany(g=>g.GetComponentsInChildren<JourneyPlayerCombat>(true)).FirstOrDefault();
++        var shader=Shader.Find("Journey/Ember Plumage");
++        if(!player || !shader) {Debug.LogError("Open the gameplay scene and check Ember Plumage shader import.");return;}
++        if(!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/Game","EmberwingArt");
++        var mat=MaterialFor("Plumage",shader,0);
++        var glow=MaterialFor("Fire",shader,.58f);
++        var root=new GameObject("Emberwing");
++        root.SetActive(false);
++        try
++        {
++            Vector3 p=SceneView.lastActiveSceneView ? SceneView.lastActiveSceneView.pivot : player.transform.position+Vector3.forward*8;
++            if(Physics.Raycast(p+Vector3.up*40,Vector3.down,out var h,120,~0,QueryTriggerInteraction.Ignore)) p=h.point;
++            root.transform.position=p+Vector3.up*5;
++            root.AddComponent<NavMeshAgent>().enabled=false;
++            root.AddComponent<SphereCollider>().radius=.7f;
++            var target=root.AddComponent<JourneySkeletonEnemy>();
++            target.playerCombat=player;
++            target.hitHeight=0;
++            target.effectsSource=root.AddComponent<AudioSource>();
++            target.effectsSource.spatialBlend=1;
++            target.effectsSource.minDistance=5;
++            target.effectsSource.maxDistance=32;
++            var b=root.AddComponent<JourneyEmberwing>();
++            var m=new Sculpt();
++            m.Add(Indigo,0,0,0,.49f,.5f,.64f);
++            m.Add(Coral,0,-.055f,.28f,.42f,.43f,.45f);
++            m.Add(Gold,0,-.12f,.4f,.33f,.34f,.34f);
++            m.Add(Cream,0,-.16f,.45f,.25f,.26f,.3f);
++            m.Add(Plum,0,.26f,.29f,.49f,.41f,.42f);
++            for(int s=-1;s<=1;s+=2)
++            {
++                m.Add(Coral,s*.28f,.54f,.11f,.125f,.13f,.43f,31,-s*30,0,.6f);
++                m.Add(Orange,s*.21f,.54f,.24f,.105f,.09f,.32f,48,-s*16,0,.65f);
++                m.Add(Indigo,s*.208f,.256f,.574f,.246f,.24f,.122f,0,s*21);
++                m.Add(Gold,s*.21f,.247f,.637f,.186f,.195f,.098f,0,s*21);
++                m.Add(Ink,s*.207f,.246f,.67f,.147f,.158f,.1f,0,s*21);
++                m.Add(Cream,s*.175f,.31f,.761f,.046f,.049f,.03f);
++                m.Add(Orange,s*.23f,.426f,.624f,.25f,.057f,.069f,0,s*20,s*17);
++                m.Add(Coral,s*.415f,.09f,.34f,.066f,.105f,.24f,-20,s*12);
++                m.Add(Orange,s*.16f,-.422f,.038f,.1f,.074f,.14f);
++            }
++            m.Add(Orange,0,.159f,.728f,.133f,.094f,.197f,12,0,0,-.64f);
++            m.Add(Gold,0,.192f,.735f,.132f,.069f,.2f,9,0,0,-.7f);
++            m.Add(Gold,0,.56f,.562f,.078f,.105f,.065f,32,0,0,.48f);
++            b.body=m.Build("Sunmask",root.transform,mat);
++            b.core=b.body.GetComponent<Renderer>();
++            for(int s=-1;s<=1;s+=2)
++            {
++                for(int i=0;i<6;i++)
++                {
++                    float f=i/5f;
++                    float length=.73f-.32f*f;
++                    m.Add(i<2?Plum:Indigo,s*length*.86f,0,.22f-f*.69f,.071f,.156f,length,0,-s*(78-35*f),-s*7,.7f);
++                    m.Add(i<2?Gold:Orange,s*length*.86f,.052f,.22f-f*.69f,.042f,.094f,length*.79f,0,-s*(78-35*f),-s*7,.64f);
++                }
++                m.Add(Coral,s*.39f,.055f,.05f,.52f,.137f,.38f,0,s*12,s*7);
++                m.Add(Orange,s*.37f,.112f,.135f,.468f,.105f,.265f,0,s*12,s*7);
++                m.Add(Gold,s*.3f,.14f,.22f,.33f,.084f,.144f,0,s*12,s*7);
++                var wing=m.Build(s<0?"Left":"Right",b.body,mat);
++                wing.localPosition=new Vector3(s*.36f,.05f,0);
++                if(s<0)b.left=wing; else b.right=wing;
++            }
++            for(int i=-2;i<=2;i++)
++            {
++                m.Add(i==0?Coral:Plum,i*.128f,0,-.46f,.14f,.079f,.74f-.12f*Mathf.Abs(i),-9,-i*14,0,.52f);
++                m.Add(i==0?Gold:Orange,i*.128f,.047f,-.49f,.089f,.056f,.67f-.12f*Mathf.Abs(i),-9,-i*14,0,.58f);
++            }
++            b.tail=m.Build("Fan",b.body,mat);
++            b.tail.localPosition=Vector3.back*.39f;
++            b.beak=new GameObject("Muzzle").transform;
++            b.beak.SetParent(b.body,false);
++            b.beak.localPosition=new Vector3(0,.14f,1.05f);
++            m.Add(Orange,0,0,0,1,1,1);
++            m.Add(Cream,0,0,0,.72f,.72f,1.16f);
++            b.spark=m.Build("Sunfire",b.beak,glow);
++            b.fire=Object.Instantiate(b.spark,root.transform,false);
++            b.fire.name="Fireball";
++            b.fire.localScale=Vector3.one*.175f;
++            b.spark.gameObject.SetActive(false);
++            b.fire.gameObject.SetActive(false);
++            b.trail=b.fire.gameObject.AddComponent<TrailRenderer>();
++            b.trail.sharedMaterial=mat;
++            b.trail.time=.16f;
++            b.trail.startWidth=.29f;
++            b.trail.endWidth=.01f;
++            b.trail.startColor=new Color(1,.75f,.07f);
++            b.trail.endColor=new Color(1,.04f,.02f);
++            b.trail.minVertexDistance=.05f;
++            var fx=new GameObject("Sun sparks");
++            fx.transform.SetParent(root.transform,false);
++            b.burst=fx.AddComponent<ParticleSystem>();
++            b.burst.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
++            var main=b.burst.main;
++            main.playOnAwake=false;
++            main.loop=false;
++            main.duration=.5f;
++            main.simulationSpace=ParticleSystemSimulationSpace.World;
++            main.startLifetime=new ParticleSystem.MinMaxCurve(.25f,.48f);
++            main.startSpeed=new ParticleSystem.MinMaxCurve(1.2f,3.8f);
++            main.startSize=new ParticleSystem.MinMaxCurve(.055f,.145f);
++            main.startColor=new ParticleSystem.MinMaxGradient(Color.yellow,new Color(1,.18f,.015f));
++            var shape=b.burst.shape;
++            shape.shapeType=ParticleSystemShapeType.Sphere;
++            shape.radius=.08f;
++            var emission=b.burst.emission;
++            emission.rateOverTime=0;
++            emission.SetBursts(new[]{new ParticleSystem.Burst(0,(short)22)});
++            var size=b.burst.sizeOverLifetime;
++            size.enabled=true;
++            size.size=new ParticleSystem.MinMaxCurve(1,AnimationCurve.Linear(0,1,1,0));
++            fx.GetComponent<ParticleSystemRenderer>().sharedMaterial=mat;
++            root.SetActive(true);
++            Undo.RegisterCreatedObjectUndo(root,"Create Emberwing");
++            Selection.activeGameObject=root;
++        }
++        catch {Object.DestroyImmediate(root);throw;}
++    }
++    static Material MaterialFor(string name, Shader shader, float glow)
++    {
++        string path=Folder+"/"+name+".mat";
++        var mat=AssetDatabase.LoadAssetAtPath<Material>(path);
++        if(mat) return mat;
++        mat=new Material(shader);
++        mat.SetFloat("_Flash",glow);
++        AssetDatabase.CreateAsset(mat,path);
++        return mat;
++    }
++    sealed class Sculpt
++    {
++        readonly List<Vector3> pos=new List<Vector3>();
++        readonly List<Color32> colors=new List<Color32>();
++        readonly List<int> tris=new List<int>();
++        public void Add(string hex,float x,float y,float z,float w,float h,float d,float pitch=0,float yaw=0,float roll=0,float taper=0)
++        {
++            ColorUtility.TryParseHtmlString("#"+hex,out var tint);
++            if(PlayerSettings.colorSpace==ColorSpace.Linear) tint=tint.linear;
++            var q=Quaternion.Euler(pitch,yaw,roll);
++            const int rings=7, sides=12;
++            int first=pos.Count;
++            for(int i=0;i<=rings;i++)
++            {
++                float a=i*Mathf.PI/rings;
++                float r=Mathf.Sin(a)*(1+taper*Mathf.Cos(a));
++                for(int j=0;j<sides;j++)
++                {
++                    float u=j*2*Mathf.PI/sides;
++                    pos.Add(new Vector3(x,y,z)+q*new Vector3(w*r*Mathf.Cos(u),h*r*Mathf.Sin(u),d*Mathf.Cos(a)));
++                    colors.Add(tint);
++                    if(i==rings) continue;
++                    int l=first+i*sides+j, k=first+i*sides+(j+1)%sides;
++                    if(i>0){tris.Add(l);tris.Add(l+sides);tris.Add(k);}
++                    if(i<rings-1){tris.Add(k);tris.Add(l+sides);tris.Add(k+sides);}
++                }
++            }
++        }
++        public Transform Build(string name,Transform parent,Material mat)
++        {
++            string path=Folder+"/"+name+".asset";
++            Mesh mesh=AssetDatabase.LoadAssetAtPath<Mesh>(path);
++            if(!mesh)
++            {
++                mesh=new Mesh{name=name};
++                mesh.SetVertices(pos);
++                mesh.SetColors(colors);
++                mesh.SetTriangles(tris,0);
++                mesh.RecalculateNormals();
++                AssetDatabase.CreateAsset(mesh,path);
++            }
++            pos.Clear(); colors.Clear(); tris.Clear();
++            var obj=new GameObject(name);
++            obj.transform.SetParent(parent,false);
++            obj.AddComponent<MeshFilter>().sharedMesh=mesh;
++            obj.AddComponent<MeshRenderer>().sharedMaterial=mat;
++            return obj.transform;
++        }
++    }
++}
+diff --git a/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs.meta b/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs.meta
+new file mode 100644
+index 0000000..5e626fc
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 7a17ff02563c490ab10d1f845b953918

@@ -80,6 +80,10 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     private int receivedHits;
     public const int BallsToDefeat = 10;
     public int BallHits { get; private set; }
+    // One sword hit consumes 1/swordHitsToDie; one ordinary ball consumes 1/10.
+    private int SwordLimit => Mathf.Max(1,swordHitsToDie);
+    private long Remaining => (long)BallsToDefeat * (SwordLimit-receivedHits) - (long)BallHits*SwordLimit;
+    public float HealthFraction => Mathf.Clamp01(Remaining / ((float)BallsToDefeat * SwordLimit));
     private bool ready, attacking, attackHitDone, attackObserved, pausedAnimation;
     private float nextThink, waitUntil, nextAttack, attackStarted, savedAnimatorSpeed;
     private string currentAnimation;
@@ -91,10 +95,19 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics() { enemies.Clear(); }
     private void OnEnable() { enemies.Add(this); }
+    private bool aerial;
     private void Start()
     {
         agent = GetComponent<NavMeshAgent>();
         if (playerCombat == null) playerCombat = FindFirstObjectByType<JourneyPlayerCombat>();
+        // Flying enemies share the targeting registry and hit/death logic only.
+        aerial = TryGetComponent<JourneyEmberwing>(out _);
+        if (aerial)
+        {
+            agent.enabled = false;
+            ready = playerCombat != null;
+            return;
+        }
         if ((!HasRoute && patrolArea == null) || modelAnimator == null || playerCombat == null)
         { Fail("Assign Player Combat, Model Animator, and Patrol Points or a Patrol Area."); return; }
         if (patrolArea != null && patrolArea.transform.IsChildOf(transform))
@@ -135,7 +148,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
 
     private void Update()
     {
-        if (!ready) return;
+        if (!ready || aerial) return;
         bool gameplay = playerCombat != null && playerCombat.WorldGameplayActive;
         PauseAnimation(!gameplay);
         if (!gameplay) { bladeHistory = false; StopAgent(false); return; }
@@ -463,14 +476,16 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     {
         if (!ready || IsDead || source != playerCombat || !source.GameplayActive) return;
         receivedHits++;
-        ResolveHit(receivedHits >= Mathf.Max(1, swordHitsToDie));
+        ResolveHit(Remaining<=0);
+        source.CombatHit(this,false);
     }
 
-    public bool ReceiveBallHit(JourneyPlayerCombat source)
+    public bool ReceiveBallHit(JourneyPlayerCombat source, bool bonus=false)
     {
         if (!ready || IsDead || source != playerCombat || !source.WorldGameplayActive) return false;
-        BallHits++;
-        ResolveHit(BallHits >= BallsToDefeat);
+        BallHits=Mathf.Min(BallsToDefeat,BallHits+(bonus ? 2 : 1));
+        ResolveHit(Remaining<=0);
+        source.CombatHit(this,bonus);
         return true;
     }
 
@@ -493,7 +508,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
 
     public void ReturnHome()
     {
-        if (!ready || IsDead) return;
+        if (!ready || aerial || IsDead) return;
         mode = Mode.Return;
         EndRebound();
         attacking = false;
@@ -585,6 +600,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     { enemies.Remove(this); EndRebound(); attacking = false; currentAnimation = null; StopAgent(true); if (sleeping && modelAnimator != null) modelAnimator.enabled = animatorBeforeSleep; sleeping = false; PauseAnimation(false); }
     private void OnDrawGizmosSelected()
     {
+        if (TryGetComponent<JourneyEmberwing>(out _)) return;
         Gizmos.color = new Color(1f, 0.7f, 0.1f, 0.8f); Gizmos.DrawWireSphere(transform.position, detectionDistance);
         if (patrolPoints != null)
         {

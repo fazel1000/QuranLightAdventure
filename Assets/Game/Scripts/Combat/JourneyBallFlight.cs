@@ -15,7 +15,7 @@ internal sealed class JourneyBallFlight
     private JourneySkeletonEnemy target;
     private Vector3 origin, destination, contact;
     private float elapsed, duration, arc;
-    private bool impacted;
+    private bool impacted, precise;
 
     internal static GameObject Sphere(Material material, Transform parent, float diameter)
     {
@@ -57,11 +57,12 @@ internal sealed class JourneyBallFlight
         ball.SetActive(false);
     }
 
-    internal void Launch(Vector3 from, Vector3 to, JourneySkeletonEnemy enemy)
+    internal void Launch(Vector3 from, Vector3 to, JourneySkeletonEnemy enemy, bool accurate)
     {
         origin = from;
         destination = to;
         target = enemy;
+        precise = accurate;
         elapsed = 0f;
         impacted = false;
         Busy = true;
@@ -137,6 +138,10 @@ internal sealed class JourneyBallFlight
             spark.localScale = Vector3.one * .05f;
             spark.gameObject.SetActive(true);
         }
-        if (other) owner.Contact(other.GetComponentInParent<JourneySkeletonEnemy>(), contact);
+        if (other)
+        {
+            var struck=other.GetComponentInParent<JourneySkeletonEnemy>();
+            owner.Contact(struck,precise && struck==target);
+        }
     }
 }
