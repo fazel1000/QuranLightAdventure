@@ -19,7 +19,11 @@ public sealed class JourneyQuranReader : MonoBehaviour
     }
 
     [SerializeField, Min(0f)] private float interactionDistance = 10f;
-    private Character player;
+    // Shared by the four readers and four shrines, so no scene-wide lookup
+    // is repeated per frame or separately for every decorative object.
+    public const float AnimationDistance = 70f;
+    private static Character distancePlayer;
+    private static float nextPlayerLookup;
     [SerializeField] private float degreesPerSecond = 15f;
     [SerializeField] private GameObject panel, chapterPage, versePage;
     [SerializeField] private Button back, previous, next;
@@ -243,22 +247,41 @@ public sealed class JourneyQuranReader : MonoBehaviour
         suspended = false;
     }
 
-    private bool PlayerInRange()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetDistancePlayer()
     {
-        // Resolve only on a hit, and reacquire if Game Creator switches players.
-        if (!player || !player.isActiveAndEnabled || !player.IsPlayer)
+        distancePlayer = null;
+        nextPlayerLookup = 0f;
+    }
+
+    public static bool TryGetPlayerPosition(out Vector3 position)
+    {
+        if (!distancePlayer || !distancePlayer.isActiveAndEnabled || !distancePlayer.IsPlayer)
         {
-            player = null;
-            foreach (var candidate in FindObjectsByType<Character>(FindObjectsSortMode.None))
+            distancePlayer = null;
+            if (Time.unscaledTime >= nextPlayerLookup)
             {
-                if (!candidate.isActiveAndEnabled || !candidate.IsPlayer) continue;
-                player = candidate;
-                break;
+                nextPlayerLookup = Time.unscaledTime + .5f;
+                foreach (var candidate in FindObjectsByType<Character>(FindObjectsSortMode.None))
+                {
+                    if (!candidate.isActiveAndEnabled || !candidate.IsPlayer) continue;
+                    distancePlayer = candidate;
+                    break;
+                }
             }
         }
-        return player && (player.transform.position - transform.position).sqrMagnitude
-            < interactionDistance * interactionDistance;
+        if (distancePlayer)
+        {
+            position = distancePlayer.transform.position;
+            return true;
+        }
+        position = default;
+        return false;
     }
+
+    public static bool IsWithinAnimationDistance(Vector3 position) =>
+        TryGetPlayerPosition(out Vector3 playerPosition) &&
+        (playerPosition - position).sqrMagnitude <= AnimationDistance * AnimationDistance;
 
     private void Update()
     {
@@ -269,8 +292,15 @@ public sealed class JourneyQuranReader : MonoBehaviour
             else if (activeReader == this) UpdateRecording();
             return;
         }
-        transform.Rotate(Vector3.up, degreesPerSecond * Time.deltaTime, Space.World);
-        if (panel.activeSelf || JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen) return;
+        if (!TryGetPlayerPosition(out Vector3 playerPosition)) return;
+        float playerDistanceSqr = (playerPosition - transform.position).sqrMagnitude;
+        if (playerDistanceSqr <= AnimationDistance * AnimationDistance)
+            transform.Rotate(Vector3.up, degreesPerSecond * Time.deltaTime, Space.World);
+
+        // No input/raycast work at a distance where interaction cannot succeed.
+        // Keep the original interaction distance independent of animation LOD.
+        if (playerDistanceSqr >= interactionDistance * interactionDistance ||
+            panel.activeSelf || JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen) return;
         Vector2 point;
         if (Input.touchCount > 0)
         {
@@ -285,7 +315,6 @@ public sealed class JourneyQuranReader : MonoBehaviour
         }
         Camera cam = Camera.main;
         if (!cam || !Physics.Raycast(cam.ScreenPointToRay(point), out var hit) || hit.transform != transform) return;
-        if (!PlayerInRange()) return;
         if (EventSystem.current)
         {
             hits.Clear();

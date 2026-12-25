@@ -1,0 +1,48 @@
+diff --git a/Assets/Game/Scripts/JourneyOldManGuide.cs b/Assets/Game/Scripts/JourneyOldManGuide.cs
+index 0565839..1f9f83d 100644
+--- a/Assets/Game/Scripts/JourneyOldManGuide.cs
++++ b/Assets/Game/Scripts/JourneyOldManGuide.cs
+@@ -23,6 +23,8 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+ 
+     [Header("Wandering")]
+     [Min(0.1f)] public float walkSpeed = 0.95f;
++    [Tooltip("Walk 1 playback and movement multiplier. Idle and conversation remain at normal speed.")]
++    [Min(0.1f)] public float walkAnimationSpeed = 1.75f;
+     [Min(1f)] public float turnSpeed = 180f;
+     public Vector2 walkSeconds = new Vector2(5f, 10f);
+     public Vector2 idleSeconds = new Vector2(2f, 5f);
+@@ -61,6 +63,8 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+     private static readonly int WalkBool = Animator.StringToHash("Walk 1");
+     private static readonly int RestBool = Animator.StringToHash("Idle 2");
+ 
++    private float WalkRate => Mathf.Max(0.1f, walkAnimationSpeed);
++
+     private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
+         (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
+         !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked &&
+@@ -143,7 +147,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+             EnterRest(true);
+         }
+ 
+-        oldManAnimator.speed = 1f;
++        oldManAnimator.speed = mode == Mode.Walking ? WalkRate : 1f;
+         if (mode == Mode.Greeting && distance > Mathf.Max(tapDistance, resumeDistance))
+         {
+             StopVoice();
+@@ -231,7 +235,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+         Face(heading);
+         // Do not slide sideways while turning around.
+         if (Vector3.Angle(Flat(transform.forward), heading) > 30f) return true;
+-        float step = Mathf.Min(remaining, Mathf.Min(walkSpeed * Time.deltaTime, 0.18f));
++        float step = Mathf.Min(remaining, Mathf.Min(walkSpeed * WalkRate * Time.deltaTime, 0.18f));
+         if (step <= 0f) return true;
+         Vector3 next = transform.position + heading * step;
+         if (Flat(next - home).sqrMagnitude > wanderRadius * wanderRadius) return false;
+@@ -295,6 +299,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+     {
+         if (!immediate && pose == currentPose) return;
+         currentPose = pose;
++        oldManAnimator.speed = pose == Pose.Walk ? WalkRate : 1f;
+         // Match the controller's authored bool transitions as well as setting
+         // the exact state, otherwise Walk/Idle 2 immediately exit back to Idle.
+         oldManAnimator.SetBool(WalkBool, pose == Pose.Walk);

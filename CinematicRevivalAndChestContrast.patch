@@ -1,0 +1,635 @@
+diff --git a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+index 96e42de..4586266 100644
+--- a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
++++ b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+@@ -1,3 +1,4 @@
++using System.Collections;
+ using System.Collections.Generic;
+ using GameCreator.Runtime.Characters;
+ using RTLTMPro;
+@@ -94,6 +95,12 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+     [Min(1)] public int maximumHealth = 100;
+     [Min(0f)] public float hitInvulnerability = 0.45f;
+     [Min(0f)] public float respawnInvulnerability = 2f;
++    [Header("Cinematic revival")]
++    [Min(5f)] public float nearbyRespawnDistance = 35f;
++    [Min(.2f)] public float fallSeconds = 1.15f;
++    [Min(.1f)] public float blackoutSeconds = 1.4f;
++    [Min(.1f)] public float getUpSeconds = 2.35f;
++    [Min(.1f)] public float revealSeconds = 0.85f;
+     [Header("Sword - hit timing is normalized clip time")]
+     [Min(0.1f)] public float attackSpeed = 1f;
+     [Range(0f, 1f)] public float hitWindowStart = 0.3f;
+@@ -114,14 +121,23 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+     public int CurrentHealth { get; private set; }
+     public bool IsAttacking { get; private set; }
+     // World simulation must not depend on the on-foot combat component being enabled.
+-    public bool WorldGameplayActive => ready && focused && !paused &&
++    public bool WorldGameplayActive => ready && !respawning && focused && !paused &&
+         menu != null && menu.IsGameplayActive && Time.timeScale > 0f;
+-    public bool GameplayActive => ready && isActiveAndEnabled && focused && !paused && !JourneyRadialMenu.IsOpen &&
++    public bool GameplayActive => ready && !respawning && isActiveAndEnabled && focused && !paused && !JourneyRadialMenu.IsOpen &&
+         menu != null && menu.IsGameplayActive && Time.timeScale > 0f;
+     public Vector3 BodyPoint => player.transform.position;
+     public Vector3 HitPoint => player.transform.position + Vector3.up * hitHeight;
+     public Transform PlayerTransform => player.transform;
+-    public static bool IsMovementBlocked => activeAttacker != null && (activeAttacker.IsAttacking || activeAttacker.IsDefending);
++    public static bool IsMovementBlocked => IsRespawning || (activeAttacker != null && (activeAttacker.IsAttacking || activeAttacker.IsDefending));
++    public static bool IsRespawning => activeRespawn != null;
++    private static JourneyPlayerCombat activeRespawn;
++    private bool respawning, savedRespawnControl, savedRespawnJump;
++    private Coroutine reviveRoutine;
++    private JourneyRespawnPresentation revival;
++    private Animator revivalAnimator;
++    private int revivalLayer = -1;
++    public const string RevivalLayer = "Journey Revival";
++    public const string RevivalState = "Journey Revival.Fall";
+     private static JourneyPlayerCombat activeAttacker;
+     private readonly HashSet<JourneySkeletonEnemy> hitThisSwing = new HashSet<JourneySkeletonEnemy>();
+     private readonly RaycastHit[] sightHits = new RaycastHit[64];
+@@ -134,7 +150,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+     private JourneyEquipmentInventory equipment;
+ 
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+-    private static void ResetStatics() { activeAttacker = null; }
++    private static void ResetStatics() { activeAttacker = activeRespawn = null; }
+ 
+     private void OnEnable()
+     {
+@@ -201,6 +217,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+     private void Update()
+     {
+         if (!ready) return;
++        if (respawning) { if (attackButton) attackButton.interactable = false; if (defendButton) defendButton.interactable = false; return; }
+         if (JourneyPlayerSwimming.IsSwimming) { EndDefense(); EndAttack(); }
+         if (equipment != null && equipment.HasSwordItems && !equipment.HasVisibleSword) EndAttack();
+         if (attackButton != null) attackButton.interactable = CanAttack();
+@@ -423,23 +440,119 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+ 
+     private void Respawn(Transform respawnOverride = null)
+     {
+-        EndDefense();
+-        EndAttack();
+-        if (stoneController != null) stoneController.CancelForRespawn();
++        if (respawning) return;
++        respawning = true;
++        activeRespawn = this;
++        EndDefense(); EndAttack();
++        if (stoneController) stoneController.CancelForRespawn();
+         var swimming = player.GetComponent<JourneyPlayerSwimming>();
+-        if (swimming != null) swimming.ResetForRespawn();
++        if (swimming) swimming.ResetForRespawn();
++        savedRespawnControl = player.Player.IsControllable;
++        savedRespawnJump = player.Motion.CanJump;
++        player.Player.IsControllable = false;
++        player.Motion.CanJump = false;
++        player.Motion.StopToDirection(1);
++        player.Driver.ResetVerticalVelocity();
++        RightScreenDragArea.ClearInput();
++        JourneyMovementSettings.RefreshPuzzleInput();
++        revival = new JourneyRespawnPresentation(transform);
++        revivalAnimator = playerAnimator;
++        revivalLayer = revivalAnimator ? revivalAnimator.GetLayerIndex(RevivalLayer) : -1;
++        if (revivalLayer >= 0 && !revivalAnimator.HasState(revivalLayer, Animator.StringToHash(RevivalState))) revivalLayer = -1;
++        if (revivalLayer < 0) Debug.LogWarning("Run Quran Kids > Player > Install Cinematic Revival and Chest Contrast.", this);
++        reviveRoutine = StartCoroutine(RevivalSequence(player.Feet, player.transform.rotation, respawnOverride));
++    }
++
++    private IEnumerator RevivalSequence(Vector3 deathFeet, Quaternion facing, Transform respawnOverride)
++    {
++        float duration = Mathf.Max(.2f, fallSeconds);
++        // Hold the full-body layer in a sampled, non-looping fall pose.
++        for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
++        {
++            float p = Mathf.Clamp01(t / duration);
++            RevivalPose(Mathf.SmoothStep(0f, .999f, p), Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p * 6f)));
++            revival.Fade(Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((p - .2f) / .8f)));
++            yield return null;
++        }
++        RevivalPose(.999f, 1f); revival.Fade(1f);
++
++        // Move only after the screen is fully black. Prefer dry, clear ground
++        // in a 30–40 m ring; keep the authored shoreline/start as last-resort fallbacks.
++        Vector3 destination;
++        Quaternion rotation = facing;
++        if (!JourneyRespawnPresentation.TryNearby(player, deathFeet, nearbyRespawnDistance, gameObject.scene, out destination))
++        {
++            Transform fallback = respawnOverride ? respawnOverride : startPoint;
++            destination = fallback.position; rotation = fallback.rotation;
++        }
+         foreach (JourneySkeletonEnemy enemy in JourneySkeletonEnemy.ActiveEnemies)
+             if (enemy != null) enemy.ReturnHome();
+-        Transform destination = respawnOverride != null ? respawnOverride : startPoint;
+-        player.Driver.SetPosition(destination.position);
+-        player.Driver.SetRotation(destination.rotation);
++        var swimming = player.GetComponent<JourneyPlayerSwimming>();
++        if (swimming) swimming.ResetForRespawn();
++        player.Driver.SetPosition(destination);
++        player.Driver.SetRotation(rotation);
++        player.Driver.ResetVerticalVelocity();
++        CurrentHealth = Mathf.Max(1, maximumHealth);
++        RefreshHealth();
++        onRespawn?.Invoke();
++        // Keep the camera's relocation hidden and the player on the ground.
++        float hold = Mathf.Max(.1f, blackoutSeconds);
++        for (float t = 0f; t < hold; t += Time.unscaledDeltaTime)
++        {
++            RevivalPose(.999f, 1f);
++            yield return null;
++        }
++
++        float rise = Mathf.Max(.1f, getUpSeconds);
++        float reveal = Mathf.Max(.1f, revealSeconds);
++        // A brief view of the resting pose before the character rises.
++        for (float t = 0f; t < .3f; t += Time.unscaledDeltaTime)
++        {
++            revival.Fade(1f - .25f * Mathf.SmoothStep(0f, 1f, t / .3f));
++            RevivalPose(.999f, 1f);
++            yield return null;
++        }
++        for (float t = 0f; t < rise; t += Time.unscaledDeltaTime)
++        {
++            float p = Mathf.Clamp01(t / rise);
++            revival.Fade(.75f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / reveal))));
++            RevivalPose(Mathf.Lerp(.999f, 0f, Mathf.SmoothStep(0f, 1f, p)), 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((p - .83f) / .17f)));
++            yield return null;
++        }
++        reviveRoutine = null;
++        FinishRevival();
++    }
++
++    private void RevivalPose(float normalized, float weight)
++    {
++        if (!revivalAnimator || revivalLayer < 0 || !revivalAnimator.isActiveAndEnabled || revivalLayer >= revivalAnimator.layerCount) return;
++        // The layer's state speed is zero, so sampling it also works during frame stalls.
++        revivalAnimator.Play(RevivalState, revivalLayer, normalized);
++        revivalAnimator.SetLayerWeight(revivalLayer, weight);
++    }
++
++    private void FinishRevival()
++    {
++        if (!respawning) return;
++        if (revivalAnimator && revivalLayer >= 0 && revivalLayer < revivalAnimator.layerCount)
++            revivalAnimator.SetLayerWeight(revivalLayer, 0f);
++        revivalAnimator = null; revivalLayer = -1;
++        revival?.Dispose(); revival = null;
++        respawning = false;
++        if (activeRespawn == this) activeRespawn = null;
++        if (player)
++        {
++            player.Motion.CanJump = savedRespawnJump;
++            player.Player.IsControllable = savedRespawnControl && (!menu || menu.IsGameplayActive);
++            player.Motion.StopToDirection(1);
++            player.Driver.ResetVerticalVelocity();
++        }
+         CurrentHealth = Mathf.Max(1, maximumHealth);
+         invulnerableUntil = Time.time + Mathf.Max(0f, respawnInvulnerability);
+         environmentalProtectionUntil = invulnerableUntil;
+         RightScreenDragArea.ClearInput();
+         JourneyMovementSettings.RefreshPuzzleInput();
+         RefreshHealth();
+-        onRespawn?.Invoke();
+     }
+ 
+     public void RestoreAtVine()
+@@ -470,6 +583,8 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+     private void Fail(string message) { Debug.LogError("JourneyPlayerCombat: " + message, this); enabled = false; }
+     private void OnDisable()
+     {
++        if (reviveRoutine != null) { StopCoroutine(reviveRoutine); reviveRoutine = null; }
++        FinishRevival();
+         RestoreStoneButtons();
+         if (attackButton != null) { attackButton.onClick.RemoveListener(TryAttack); attackButton.interactable = false; }
+         if (defendButton != null) { defendButton.onClick.RemoveListener(TryDefend); defendButton.interactable = false; }
+diff --git a/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs b/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs
+new file mode 100644
+index 0000000..b191592
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs
+@@ -0,0 +1,128 @@
++using GameCreator.Runtime.Characters;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++
++// Allocated only on death. Two inexpensive overlay images; no post-processing,
++// additional camera, RenderTexture, or per-frame object creation.
++internal sealed class JourneyRespawnPresentation
++{
++    private readonly GameObject root;
++    private readonly Image shade;
++    private readonly RawImage vignette;
++    private readonly Texture2D texture;
++    public JourneyRespawnPresentation(Transform owner)
++    {
++        root = new GameObject("Journey Cinematic Revival", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
++        SceneManager.MoveGameObjectToScene(root, owner.gameObject.scene);
++        var canvas = root.GetComponent<Canvas>();
++        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
++        canvas.sortingOrder = 32760;
++        shade = Make<Image>("Black fade");
++        shade.raycastTarget = true; // Block all pointer input until the player is ready.
++        vignette = Make<RawImage>("Soft edge vignette");
++        vignette.raycastTarget = false;
++        const int size = 64;
++        texture = new Texture2D(size, size, TextureFormat.RGBA32, false, true);
++        texture.name = "Journey revival soft vignette";
++        texture.wrapMode = TextureWrapMode.Clamp;
++        texture.filterMode = FilterMode.Bilinear;
++        var pixels = new Color32[size * size];
++        for (int y = 0; y < size; y++)
++            for (int x = 0; x < size; x++)
++            {
++                float u = (x + .5f) / size * 2f - 1f, v = (y + .5f) / size * 2f - 1f;
++                float edge = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.28f, 1.2f, Mathf.Sqrt(u*u + v*v)));
++                pixels[y * size + x] = new Color32(0,0,0,(byte)Mathf.RoundToInt(edge * 255f));
++            }
++        texture.SetPixels32(pixels); texture.Apply(false, true);
++        vignette.texture = texture;
++        Fade(0f);
++    }
++
++    private T Make<T>(string name) where T : Graphic
++    {
++        var item = new GameObject(name, typeof(RectTransform));
++        item.transform.SetParent(root.transform, false);
++        var rect = (RectTransform)item.transform;
++        rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
++        rect.offsetMin = rect.offsetMax = Vector2.zero;
++        return item.AddComponent<T>();
++    }
++    public void Fade(float amount)
++    {
++        amount = Mathf.Clamp01(amount);
++        shade.color = new Color(.008f,.012f,.019f,amount);
++        vignette.color = new Color(0f,0f,0f, Mathf.Sin(amount * Mathf.PI * .5f) * (1f - amount) * .95f);
++    }
++    public void Dispose()
++    {
++        if (root) { root.SetActive(false); Object.Destroy(root); }
++        if (texture) Object.Destroy(texture);
++    }
++
++    // Use actual ground/capsule checks rather than an arbitrary teleport. This
++    // runs once per death and has no Update or persistent physics queries.
++    public static bool TryNearby(Character player, Vector3 origin, float desired, Scene scene, out Vector3 result)
++    {
++        result = origin;
++        float radius = Mathf.Max(.22f, player.Motion.Radius);
++        float height = Mathf.Max(radius * 2f, player.Motion.Height);
++        float best = float.NegativeInfinity;
++        float distance = Mathf.Max(5f, desired);
++        float[] rings = { distance, distance + 5f, Mathf.Max(4f,distance - 5f), distance * .65f, distance * .35f, 3f };
++        var hits = new RaycastHit[32];
++        var overlaps = new Collider[32];
++        var birds = Object.FindObjectsByType<JourneyEmberwing>(FindObjectsSortMode.None);
++        float startAngle = Random.Range(0f, 360f);
++        // Expand to shorter distances only when a good preferred-ring site is unavailable.
++        foreach (float ring in rings)
++        {
++            for (int i = 0; i < 20; i++)
++            {
++                Vector3 search = origin + Quaternion.Euler(0f, startAngle + 18f*i, 0f) * Vector3.forward * ring;
++                int count = Physics.RaycastNonAlloc(search + Vector3.up*30f, Vector3.down, hits, 75f, ~0, QueryTriggerInteraction.Ignore);
++                if (count == hits.Length) continue;
++                // Choose the uppermost terrain surface, not rooftops or vehicle/prop tops.
++                int chosen = -1;
++                float closest = float.PositiveInfinity;
++                for (int j = 0; j < count; j++)
++                {
++                    var hit = hits[j];
++                    if (!hit.collider || hit.collider.gameObject.scene != scene ||
++                        !(hit.collider is TerrainCollider) || hit.normal.y < .78f || hit.distance >= closest) continue;
++                    chosen = j; closest = hit.distance;
++                }
++                if (chosen < 0) continue;
++                Vector3 feet = hits[chosen].point + Vector3.up*.06f;
++                if (Mathf.Abs(feet.y-origin.y)>18f) continue;
++                bool wet = false;
++                foreach (var water in JourneyWaterVolume.Active)
++                    if (water && water.gameObject.scene == scene && water.ContainsHorizontal(feet) && feet.y < water.SurfaceY+.25f) { wet = true; break; }
++                if (wet) continue;
++                float clearance = radius+.12f;
++                int n = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up*(clearance+.05f),
++                    feet + Vector3.up*Mathf.Max(clearance+.05f,height-clearance), clearance, overlaps, ~0, QueryTriggerInteraction.Ignore);
++                if (n == overlaps.Length) continue;
++                bool blocked = false;
++                for (int j = 0; j < n; j++)
++                    if (overlaps[j] && overlaps[j] != hits[chosen].collider && !overlaps[j].transform.IsChildOf(player.transform))
++                    { blocked = true; break; }
++                if (blocked) continue;
++                // Prefer land outside hostile engagement ranges.
++                float safety = 30f;
++                foreach (var enemy in JourneySkeletonEnemy.ActiveEnemies)
++                    if (enemy && !enemy.IsDead && enemy.gameObject.scene == scene)
++                        safety = Mathf.Min(safety, Vector3.Distance(enemy.transform.position, feet) - Mathf.Max(8f, enemy.detectionDistance));
++                foreach (var bird in birds)
++                    if (bird && bird.gameObject.scene == scene && bird.isActiveAndEnabled)
++                        safety = Mathf.Min(safety, Vector3.Distance(bird.transform.position, feet) - bird.EngagementRadius);
++                if (safety < 3f) continue;
++                float score = safety - Mathf.Abs(ring-distance)*1.6f - Mathf.Abs(feet.y-origin.y)*.4f;
++                if (score > best) { best = score; result = feet; }
++            }
++            if (best > 8f && ring >= distance-5f) return true;
++        }
++        return best > float.NegativeInfinity;
++    }
++}
+diff --git a/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs.meta b/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs.meta
+new file mode 100644
+index 0000000..c99c419
+--- /dev/null
++++ b/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: c81d27f410fa4f0490cb1a2a00e86555
+diff --git a/Assets/Game/Scripts/Editor/JourneyChestCartoonSetup.cs b/Assets/Game/Scripts/Editor/JourneyChestCartoonSetup.cs
+index ba142a2..8c6de1d 100644
+--- a/Assets/Game/Scripts/Editor/JourneyChestCartoonSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyChestCartoonSetup.cs
+@@ -15,7 +15,7 @@ public static class JourneyChestCartoonSetup
+     private const string ArtFolder = "Assets/Game/ChestCartoon/Art/";
+     private const string DecorName = "Journey Cartoon Chest Art";
+     private const string GemName = "Cartoon Option Gem";
+-    private static readonly Color Ink = new Color(.07f,.24f,.28f);
++    private static readonly Color Ink = JourneyChestCartoonView.Ink;
+ 
+     [MenuItem("Quran Kids/Chests/Apply Cartoon UI and Double Shrine Width")]
+     public static void ApplyBoth()
+@@ -168,7 +168,7 @@ public static class JourneyChestCartoonSetup
+         Picture("Question parchment", decor, sprites.question, .197f, .571f, .803f, .737f, true);
+ 
+         // Retain exact original references read/written by JourneyChestPanel.
+-        LayoutText(ui.titleText, panel, .306f,.85f,.694f,.946f, Color.white, 64, 34);
++        LayoutText(ui.titleText, panel, .306f,.85f,.694f,.946f, JourneyChestCartoonView.HeaderInk, 64, 34);
+         LayoutText(ui.questionText, panel, .221f,.591f,.779f,.720f, Ink, 55, 27);
+         LayoutText(ui.progressText, panel, .209f,.763f,.354f,.817f, Ink, 38, 22);
+         LayoutText(ui.scoreText, panel, .643f,.759f,.794f,.817f, Ink, 36, 20);
+@@ -299,7 +299,7 @@ public static class JourneyChestCartoonSetup
+             if (style.english != null) style.english.fontSize = 0f;
+             if (style.arabic != null) style.arabic.fontSize = 0f;
+         }
+-        text.color = color;
++        JourneyChestCartoonView.StyleText(text, color);
+         text.alignment = TextAlignmentOptions.Center;
+         text.enableAutoSizing = true;
+         text.fontSize = max;
+diff --git a/Assets/Game/Scripts/Editor/JourneyRevivalSetup.cs b/Assets/Game/Scripts/Editor/JourneyRevivalSetup.cs
+new file mode 100644
+index 0000000..4cc92d4
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyRevivalSetup.cs
+@@ -0,0 +1,124 @@
++#if UNITY_EDITOR
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using TMPro;
++using UnityEditor;
++using UnityEditor.Animations;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++public static class JourneyRevivalSetup
++{
++    private const string SceneName = "First Grade of Elementary School";
++    private const string SourcePath = "Assets/Plugins/RootMotion/Shared Demo Assets/Humanoid Animations/Die Backwards.fbx";
++    private const string ClipPath = "Assets/Game/Animations/Combat/Generated/JourneyRevivalFall.anim";
++
++    [MenuItem("Quran Kids/Player/Install Cinematic Revival and Chest Contrast")]
++    public static void Install()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        var scene = SceneManager.GetActiveScene();
++        if (scene.name != SceneName) { Debug.LogError("Open " + SceneName + " first."); return; }
++
++        var combat = All<JourneyPlayerCombat>(scene).FirstOrDefault();
++        if (!combat) { Debug.LogError("Player combat component not found."); return; }
++        var controllers = new HashSet<AnimatorController>();
++        if (combat.playerAnimator) AddController(controllers, combat.playerAnimator.runtimeAnimatorController);
++        if (combat.player && combat.player.Animim.Animator) AddController(controllers, combat.player.Animim.Animator.runtimeAnimatorController);
++        foreach (var binding in All<JourneyPlayerModelBindings>(scene))
++            AddController(controllers, binding.gameplayController);
++        if (controllers.Count == 0) { Debug.LogError("No player gameplay AnimatorController found."); return; }
++
++        var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(ClipPath);
++        if (!clip)
++        {
++            var source = AssetDatabase.LoadAllAssetsAtPath(SourcePath).OfType<AnimationClip>()
++                .FirstOrDefault(c => c.isHumanMotion && !c.legacy && c.name == "Die Backwards");
++            if (!source) { Debug.LogError("Missing humanoid Die Backwards clip at " + SourcePath); return; }
++            clip = UnityEngine.Object.Instantiate(source);
++            clip.name = "Journey Revival Fall";
++            AnimationUtility.SetAnimationEvents(clip, Array.Empty<AnimationEvent>());
++            var settings = AnimationUtility.GetAnimationClipSettings(clip);
++            settings.loopTime = false;
++            settings.loopBlendPositionXZ = settings.loopBlendPositionY = settings.loopBlendOrientation = true;
++            settings.keepOriginalPositionXZ = settings.keepOriginalPositionY = settings.keepOriginalOrientation = true;
++            AnimationUtility.SetAnimationClipSettings(clip, settings);
++            AssetDatabase.CreateAsset(clip, ClipPath);
++        }
++
++        Undo.IncrementCurrentGroup();
++        int undoGroup = Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName("Install cinematic revival and chest contrast");
++        foreach (var controller in controllers)
++        {
++            int layerIndex = Array.FindIndex(controller.layers, x => x.name == JourneyPlayerCombat.RevivalLayer);
++            Undo.RegisterCompleteObjectUndo(controller, "Add full-body revival layer");
++            if (layerIndex < 0)
++            {
++                controller.AddLayer(JourneyPlayerCombat.RevivalLayer);
++                layerIndex = controller.layers.Length - 1;
++            }
++            var layers = controller.layers;
++            var layer = layers[layerIndex];
++            layer.blendingMode = AnimatorLayerBlendingMode.Override;
++            layer.defaultWeight = 0f;
++            layer.avatarMask = null;
++            var sm = layer.stateMachine;
++            Undo.RegisterCompleteObjectUndo(sm, "Set revival animation states");
++            var fall = sm.states.Select(s => s.state).FirstOrDefault(s => s.name == "Fall");
++            if (!fall) fall = sm.AddState("Fall");
++            Undo.RecordObject(fall, "Configure sampleable fall animation");
++            fall.motion = clip;
++            fall.speed = 0f; // Code samples forward on death, backwards when getting up.
++            fall.speedParameterActive = false;
++            fall.writeDefaultValues = false;
++            sm.defaultState = fall;
++            layers[layerIndex] = layer;
++            controller.layers = layers;
++            EditorUtility.SetDirty(controller);
++        }
++
++        // Existing layout/art/sounds are not recreated; all ten chests share
++        // one panel. Runtime also neutralizes font materials after localization.
++        foreach (var quiz in All<JourneyChestPanel>(scene))
++        {
++            if (!quiz.GetComponent<JourneyChestCartoonView>()) continue;
++            Set(quiz.titleText, JourneyChestCartoonView.HeaderInk);
++            Set(quiz.questionText, JourneyChestCartoonView.Ink);
++            Set(quiz.progressText, JourneyChestCartoonView.Ink);
++            Set(quiz.scoreText, JourneyChestCartoonView.Ink);
++            if (quiz.answerButtons != null)
++                foreach (var button in quiz.answerButtons)
++                    if (button) Set(button.GetComponentInChildren<TMP_Text>(true), JourneyChestCartoonView.Ink);
++            var view = quiz.GetComponent<JourneyChestCartoonView>();
++            Set(view.resultCaption, JourneyChestCartoonView.Ink);
++            Set(view.feedbackText, JourneyChestCartoonView.PositiveInk);
++        }
++        Undo.CollapseUndoOperations(undoGroup);
++        AssetDatabase.SaveAssets();
++        EditorSceneManager.MarkSceneDirty(scene);
++        Selection.activeGameObject = combat.gameObject;
++        Debug.Log("Cinematic revival installed on " + controllers.Count + " gameplay controller(s); chest contrast applied. Save scene.", combat);
++    }
++
++    private static void AddController(HashSet<AnimatorController> controllers, RuntimeAnimatorController candidate)
++    {
++        while (candidate is AnimatorOverrideController over) candidate = over.runtimeAnimatorController;
++        if (candidate is AnimatorController controller) controllers.Add(controller);
++    }
++
++    private static void Set(TMP_Text text, Color color)
++    {
++        if (!text) return;
++        Undo.RecordObject(text, "Improve chest text contrast");
++        JourneyChestCartoonView.StyleText(text, color);
++        EditorUtility.SetDirty(text);
++        PrefabUtility.RecordPrefabInstancePropertyModifications(text);
++    }
++
++    private static IEnumerable<T> All<T>(Scene scene) where T : Component =>
++        scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<T>(true));
++}
++#endif
+diff --git a/Assets/Game/Scripts/Editor/JourneyRevivalSetup.cs.meta b/Assets/Game/Scripts/Editor/JourneyRevivalSetup.cs.meta
+new file mode 100644
+index 0000000..539deb8
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyRevivalSetup.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 375229a1824b41ab9a1c7d2b7f937438
+diff --git a/Assets/Game/Scripts/JourneyChestCartoonView.cs b/Assets/Game/Scripts/JourneyChestCartoonView.cs
+index ecaceaf..06f6b38 100644
+--- a/Assets/Game/Scripts/JourneyChestCartoonView.cs
++++ b/Assets/Game/Scripts/JourneyChestCartoonView.cs
+@@ -1,3 +1,4 @@
++using System.Collections.Generic;
+ using TMPro;
+ using UnityEngine;
+ using UnityEngine.UI;
+@@ -14,6 +15,69 @@ public sealed class JourneyChestCartoonView : MonoBehaviour
+     public TMP_Text feedbackText;
+     private float feedbackStarted;
+     private bool lastCorrect;
++    private bool contrastPending;
++    private JourneyChestPanel quiz;
++    private readonly Dictionary<Material, Material> neutralMaterials = new Dictionary<Material, Material>();
++    public static readonly Color Ink = new Color32(19,35,59,255);
++    public static readonly Color HeaderInk = new Color32(255,252,235,255);
++    public static readonly Color PositiveInk = new Color32(9,65,40,255);
++    public static readonly Color RetryInk = new Color32(111,37,26,255);
++
++    private void Awake() { quiz = GetComponent<JourneyChestPanel>(); contrastPending = true; }
++
++    public static void StyleText(TMP_Text text, Color color)
++    {
++        if (!text) return;
++        text.enableVertexGradient = false;
++        text.overrideColorTags = true;
++        text.color = color;
++    }
++
++    private void ApplyInk(TMP_Text text, Color color)
++    {
++        if (!text) return;
++        StyleText(text, color);
++        // Localized font presets can carry a tinted face material; use a
++        // shared neutral copy per source font, not per answer/per frame.
++        Material source = text.font ? text.font.material : null;
++        if (!source) return;
++        if (!neutralMaterials.TryGetValue(source, out Material neutral))
++        {
++            neutral = new Material(source) { name = source.name + " (Chest contrast)" };
++            if (neutral.HasProperty("_FaceColor")) neutral.SetColor("_FaceColor", Color.white);
++            if (neutral.HasProperty("_OutlineWidth")) neutral.SetFloat("_OutlineWidth", 0f);
++            neutral.DisableKeyword("OUTLINE_ON");
++            neutral.DisableKeyword("UNDERLAY_ON");
++            neutral.DisableKeyword("UNDERLAY_INNER");
++            neutralMaterials.Add(source, neutral);
++        }
++        if (text.fontSharedMaterial != neutral) text.fontSharedMaterial = neutral;
++    }
++
++    private void LateUpdate()
++    {
++        if (!contrastPending) return;
++        contrastPending = false;
++        if (quiz)
++        {
++            ApplyInk(quiz.titleText, HeaderInk);
++            ApplyInk(quiz.questionText, Ink);
++            ApplyInk(quiz.progressText, Ink);
++            ApplyInk(quiz.scoreText, Ink);
++            if (quiz.answerButtons != null)
++                foreach (var button in quiz.answerButtons)
++                    if (button) ApplyInk(button.GetComponentInChildren<TMP_Text>(true), Ink);
++        }
++        ApplyInk(resultCaption, Ink);
++        ApplyInk(feedbackText, lastCorrect ? PositiveInk : RetryInk);
++    }
++
++    private void OnDestroy()
++    {
++        foreach (Material material in neutralMaterials.Values)
++            if (material) Destroy(material);
++        neutralMaterials.Clear();
++    }
+ 
+     public void ResetFeedback()
+     {
+@@ -22,6 +86,7 @@ public sealed class JourneyChestCartoonView : MonoBehaviour
+ 
+     public void RefreshState(int answered, bool finished)
+     {
++        contrastPending = true;
+         if (progressFill) progressFill.fillAmount = Mathf.Clamp01(answered / 10f);
+         if (resultArtwork && resultArtwork.activeSelf != finished) resultArtwork.SetActive(finished);
+         if (finished && resultCaption)
+@@ -43,7 +108,7 @@ public sealed class JourneyChestCartoonView : MonoBehaviour
+     private void WriteFeedback()
+     {
+         if (!feedbackText) return;
+-        feedbackText.color = lastCorrect ? new Color(.04f,.36f,.26f) : new Color(.43f,.29f,.16f);
++        contrastPending = true;
+         JourneyLocalizedText.Write(feedbackText, lastCorrect
+             ? JourneyLocalization.Choose("آفرین! +۲۰", "Great! +20", "أحسنت! +٢٠")
+             : JourneyLocalization.Choose("اشکالی نداره، ادامه بده!", "Keep going!", "لا بأس، واصل!"));
+diff --git a/Assets/Game/Scripts/JourneyMenuController.cs b/Assets/Game/Scripts/JourneyMenuController.cs
+index b4268b8..c21aa78 100644
+--- a/Assets/Game/Scripts/JourneyMenuController.cs
++++ b/Assets/Game/Scripts/JourneyMenuController.cs
+@@ -100,7 +100,7 @@ public sealed class JourneyMenuController : MonoBehaviour
+     private bool poseDirty;
+     private float nextSave;
+     public bool HasStartedGame { get; private set; }
+-    public bool IsGameplayActive => HasStartedGame && !IsMenuOpen;
++    public bool IsGameplayActive => HasStartedGame && !IsMenuOpen && !JourneyPlayerCombat.IsRespawning;
+ 
+     public enum GameLanguage { Persian = 0, English = 1, Arabic = 2 }
+     [Header("Language Buttons")]
+diff --git a/Assets/Game/Scripts/World/JourneyPlayerSwimming.cs b/Assets/Game/Scripts/World/JourneyPlayerSwimming.cs
+index 236f3e7..5dfe289 100644
+--- a/Assets/Game/Scripts/World/JourneyPlayerSwimming.cs
++++ b/Assets/Game/Scripts/World/JourneyPlayerSwimming.cs
+@@ -92,6 +92,7 @@ public sealed class JourneyPlayerSwimming : MonoBehaviour
+     {
+         if (!initialized || player == null) return;
+         RefreshAnimator();
++        if (JourneyPlayerCombat.IsRespawning) { ResetForRespawn(); return; }
+         RefreshUnderwaterState();
+         if (!player.isActiveAndEnabled || player.IsDead || JourneyRideSession.IsOccupied)
+         { LeaveWater(); BlendAnimation(false, 0f, false); return; }

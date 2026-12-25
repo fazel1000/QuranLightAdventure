@@ -92,6 +92,7 @@ public sealed class JourneyPlayerSwimming : MonoBehaviour
     {
         if (!initialized || player == null) return;
         RefreshAnimator();
+        if (JourneyPlayerCombat.IsRespawning) { ResetForRespawn(); return; }
         RefreshUnderwaterState();
         if (!player.isActiveAndEnabled || player.IsDead || JourneyRideSession.IsOccupied)
         { LeaveWater(); BlendAnimation(false, 0f, false); return; }

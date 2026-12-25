@@ -1,0 +1,374 @@
+diff --git a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+index 4586266..8c64cdd 100644
+--- a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
++++ b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+@@ -438,6 +438,16 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+         if (CurrentHealth == 0) Respawn(drowningRespawnPoint);
+     }
+ 
++    public void TryRespawnFromPit(JourneyPitHazard pit)
++    {
++        if (!pit || !WorldGameplayActive || respawning || CurrentHealth <= 0) return;
++        CurrentHealth = 0;
++        RefreshHealth();
++        // Use the exact same fade, recovery animation, health restoration
++        // and respawn callbacks as an ordinary combat death.
++        Respawn(pit.escapePoint);
++    }
++
+     private void Respawn(Transform respawnOverride = null)
+     {
+         if (respawning) return;
+@@ -480,10 +490,47 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+         // in a 30–40 m ring; keep the authored shoreline/start as last-resort fallbacks.
+         Vector3 destination;
+         Quaternion rotation = facing;
+-        if (!JourneyRespawnPresentation.TryNearby(player, deathFeet, nearbyRespawnDistance, gameObject.scene, out destination))
++        var pit = JourneyPitHazard.FindBlocking(deathFeet, gameObject.scene);
++        Vector3 searchOrigin = deathFeet;
++        float distance = nearbyRespawnDistance;
++        if (pit)
++        {
++            searchOrigin = pit.Center;
++            searchOrigin.y = pit.rimHeight + 1f;
++            distance = Mathf.Max(distance, pit.ExclusionRadius + 6f);
++        }
++        if (!JourneyRespawnPresentation.TryNearby(player, searchOrigin, distance, gameObject.scene, out destination))
++        {
++            // The pit's authored exit is preferred over the ordinary start.
++            Transform fallback = pit && pit.escapePoint ? pit.escapePoint : respawnOverride;
++            if (!fallback || JourneyPitHazard.FindBlocking(fallback.position, gameObject.scene)) fallback = startPoint;
++            // Validate the exit again at runtime (the terrain or props may
++            // have changed). If no local exit is valid, use the original start.
++            if (fallback && fallback != startPoint && pit &&
++                !JourneyRespawnPresentation.TryNearby(player, fallback.position, 5f, gameObject.scene, out destination))
++                fallback = startPoint;
++            else if (fallback && fallback != startPoint && pit)
++            {
++                rotation = fallback.rotation;
++                fallback = null; // validated nearby point is already assigned
++            }
++            if (fallback)
++            {
++                destination = fallback.position; rotation = fallback.rotation;
++            }
++        }
++        if (JourneyPitHazard.FindBlocking(destination, gameObject.scene))
+         {
+-            Transform fallback = respawnOverride ? respawnOverride : startPoint;
+-            destination = fallback.position; rotation = fallback.rotation;
++            // An authored fallback inside a pit is invalid, even if manually
++            // moved there. Search a much wider ring before restoring control.
++            var blocked = JourneyPitHazard.FindBlocking(destination, gameObject.scene);
++            Vector3 center = blocked.Center; center.y = blocked.rimHeight + 1f;
++            if (!JourneyRespawnPresentation.TryNearby(player, center,
++                blocked.ExclusionRadius + 35f, gameObject.scene, out destination))
++            {
++                // The original start in this scene is outside the pit.
++                destination = startPoint.position; rotation = startPoint.rotation;
++            }
+         }
+         foreach (JourneySkeletonEnemy enemy in JourneySkeletonEnemy.ActiveEnemies)
+             if (enemy != null) enemy.ReturnHome();
+diff --git a/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs b/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs
+index b191592..6d18f53 100644
+--- a/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs
++++ b/Assets/Game/Scripts/Combat/JourneyRespawnPresentation.cs
+@@ -70,7 +70,7 @@ internal sealed class JourneyRespawnPresentation
+         float height = Mathf.Max(radius * 2f, player.Motion.Height);
+         float best = float.NegativeInfinity;
+         float distance = Mathf.Max(5f, desired);
+-        float[] rings = { distance, distance + 5f, Mathf.Max(4f,distance - 5f), distance * .65f, distance * .35f, 3f };
++        float[] rings = { distance, distance + 5f, Mathf.Max(4f,distance - 5f), distance * .65f, distance * .35f, 3f, distance + 15f, distance + 35f };
+         var hits = new RaycastHit[32];
+         var overlaps = new Collider[32];
+         var birds = Object.FindObjectsByType<JourneyEmberwing>(FindObjectsSortMode.None);
+@@ -95,7 +95,7 @@ internal sealed class JourneyRespawnPresentation
+                 }
+                 if (chosen < 0) continue;
+                 Vector3 feet = hits[chosen].point + Vector3.up*.06f;
+-                if (Mathf.Abs(feet.y-origin.y)>18f) continue;
++                if (Mathf.Abs(feet.y-origin.y)>18f || JourneyPitHazard.FindBlocking(feet, scene)) continue;
+                 bool wet = false;
+                 foreach (var water in JourneyWaterVolume.Active)
+                     if (water && water.gameObject.scene == scene && water.ContainsHorizontal(feet) && feet.y < water.SurfaceY+.25f) { wet = true; break; }
+diff --git a/Assets/Game/Scripts/Editor/JourneyPitHazardSetup.cs b/Assets/Game/Scripts/Editor/JourneyPitHazardSetup.cs
+new file mode 100644
+index 0000000..69e5ad4
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyPitHazardSetup.cs
+@@ -0,0 +1,163 @@
++#if UNITY_EDITOR
++using System.Collections.Generic;
++using System.Linq;
++using UnityEditor;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++public static class JourneyPitHazardSetup
++{
++    private const string SceneName = "First Grade of Elementary School";
++    private const string ZoneName = "Journey Sheytan Pit Safety";
++    private const string ExitName = "Verified Pit Escape";
++
++    [MenuItem("Quran Kids/Player/Install Sheytan Pit Safety")]
++    public static void Install()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        Scene scene = SceneManager.GetActiveScene();
++        if (scene.name != SceneName) { Debug.LogError("Open " + SceneName + " first."); return; }
++
++        // The visible scene has several objects containing 'Sheytan'. Only
++        // the actual stone-target statue owns this specific script.
++        var targets = All<JourneyStoneTower>(scene).Where(t => t.name == "Sheytan").ToArray();
++        var combat = All<JourneyPlayerCombat>(scene).FirstOrDefault();
++        if (targets.Length != 1 || !combat)
++        { Debug.LogError("Expected one Sheytan stone-target statue and one player combat component."); return; }
++        var target = targets[0].transform;
++        Vector3 center = target.position;
++        Terrain[] terrains = All<Terrain>(scene).Where(t => t.terrainData != null && t.isActiveAndEnabled).ToArray();
++        bool measured = MeasurePit(terrains, center, out float radius, out float rim);
++        if (!measured) Debug.LogWarning("Could not confirm the complete pit from Terrain data. Using a provisional radius and rim; verify the Scene view circles.");
++
++        Undo.IncrementCurrentGroup();
++        int group = Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName("Install Sheytan pit safety");
++        var zone = All<JourneyPitHazard>(scene).FirstOrDefault(p => p.statue == target || p.name == ZoneName);
++        if (!zone)
++        {
++            var go = new GameObject(ZoneName);
++            SceneManager.MoveGameObjectToScene(go, scene);
++            Undo.RegisterCreatedObjectUndo(go, "Create pit safety area");
++            zone = Undo.AddComponent<JourneyPitHazard>(go);
++        }
++        Undo.RecordObjects(new UnityEngine.Object[] { zone, zone.transform }, "Configure pit safety");
++        zone.transform.position = center;
++        zone.combat = combat;
++        zone.statue = target;
++        zone.radius = radius;
++        zone.rimHeight = rim;
++        zone.respawnPadding = 3f;
++        zone.secondsBeforeRevival = 2.5f;
++
++        Physics.SyncTransforms();
++        if (FindExit(terrains, center, zone.ExclusionRadius, rim, out Vector3 position))
++        {
++            Transform marker = zone.escapePoint ? zone.escapePoint : zone.transform.Find(ExitName);
++            if (!marker)
++            {
++                var go = new GameObject(ExitName);
++                Undo.RegisterCreatedObjectUndo(go, "Create pit exit marker");
++                go.transform.SetParent(zone.transform, false);
++                marker = go.transform;
++            }
++            Undo.RecordObject(marker, "Place verified escape");
++            marker.position = position;
++            Vector3 away = position - center; away.y = 0f;
++            marker.rotation = Quaternion.LookRotation(away.normalized);
++            zone.escapePoint = marker;
++        }
++        else
++        {
++            zone.escapePoint = null;
++            Debug.LogWarning("No suitable exit marker was found; runtime uses the safe terrain search and original start fallback.");
++        }
++        EditorUtility.SetDirty(zone);
++        EditorSceneManager.MarkSceneDirty(scene);
++        Undo.CollapseUndoOperations(group);
++        Selection.activeGameObject = zone.gameObject;
++        Debug.Log($"Sheytan pit: center {center:F2}, radius {radius:F1}m, rim Y={rim:F2}, exclusion {zone.ExclusionRadius:F1}m. Save the scene. Orange = pit, yellow = no-respawn boundary.", zone);
++    }
++
++    private static bool Ground(Terrain[] terrains, Vector3 position, out float y, out float slope)
++    {
++        y = float.NegativeInfinity; slope = 90f;
++        foreach (var terrain in terrains)
++        {
++            Vector3 origin = terrain.transform.position, size = terrain.terrainData.size;
++            float u = (position.x-origin.x)/size.x, v = (position.z-origin.z)/size.z;
++            if (u<0f || u>1f || v<0f || v>1f) continue;
++            float h = origin.y + terrain.terrainData.GetInterpolatedHeight(u,v);
++            if (h <= y) continue;
++            y=h; slope=terrain.terrainData.GetSteepness(u,v);
++        }
++        return !float.IsNegativeInfinity(y);
++    }
++
++    private static Vector3 Point(Vector3 center, float angle, float radius) =>
++        center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * radius;
++
++    private static bool MeasurePit(Terrain[] terrains, Vector3 center, out float radius, out float rim)
++    {
++        // Provisional values from the authored statue's placement if the
++        // terrain asset is unavailable. The real map is measured in Unity.
++        radius = 26f; rim = center.y + 13f;
++        var outside = new List<float>();
++        var floor = new List<float>();
++        for (int i=0; i<24; i++)
++        {
++            if (Ground(terrains, Point(center, i*15f, 3f), out float inner, out _)) floor.Add(inner);
++            foreach (float r in new[]{44f,54f,64f})
++                if (Ground(terrains, Point(center,i*15f,r),out float h,out _)) outside.Add(h);
++        }
++        if (outside.Count < 36 || floor.Count < 12) return false;
++        outside.Sort(); floor.Sort();
++        float plateau = outside[outside.Count/2], bottom = floor[floor.Count/2];
++        float depth = plateau - bottom;
++        if (depth < 3f) return false;
++        rim = plateau - Mathf.Max(1.25f, depth*.12f);
++        var edges = new List<float>();
++        for (int i=0; i<48; i++)
++        {
++            int consecutive = 0;
++            for (float r=4f; r<=72f; r+=2f)
++            {
++                if (Ground(terrains, Point(center,i*7.5f,r),out float h,out _) && h >= rim) consecutive++;
++                else consecutive = 0;
++                if (consecutive < 3) continue;
++                edges.Add(r-4f); break;
++            }
++        }
++        if (edges.Count < 36) return false;
++        // Use the widest measured exit edge, with a small margin. Missing
++        // angular data leaves a conservative larger radius instead of a hole.
++        radius = Mathf.Max(15f, edges.Max() + 2f);
++        if (edges.Count < 48) radius = Mathf.Max(radius, 32f);
++        return true;
++    }
++
++    private static bool FindExit(Terrain[] terrains, Vector3 center, float radius, float rim, out Vector3 result)
++    {
++        result = center;
++        float best = float.PositiveInfinity;
++        for (float r=radius+5f; r<=radius+25f; r+=5f)
++        {
++            for (int i=0; i<32; i++)
++            {
++                Vector3 feet = Point(center, i*360f/32f, r);
++                if (!Ground(terrains,feet,out float h,out float slope) || slope>22f || h<rim) continue;
++                feet.y = h+.08f;
++                if (Physics.CheckCapsule(feet+Vector3.up*.82f,feet+Vector3.up*1.76f,.62f,~0,QueryTriggerInteraction.Ignore)) continue;
++                float score = slope + (r-radius)*.2f;
++                if (score>=best) continue;
++                best=score; result=feet;
++            }
++        }
++        return !float.IsPositiveInfinity(best);
++    }
++
++    private static IEnumerable<T> All<T>(Scene scene) where T:Component =>
++        scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<T>(true));
++}
++#endif
+diff --git a/Assets/Game/Scripts/Editor/JourneyPitHazardSetup.cs.meta b/Assets/Game/Scripts/Editor/JourneyPitHazardSetup.cs.meta
+new file mode 100644
+index 0000000..8f67c6e
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyPitHazardSetup.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: aa247ee9e4fc49058e39da1d519da3d7
+diff --git a/Assets/Game/Scripts/World/JourneyPitHazard.cs b/Assets/Game/Scripts/World/JourneyPitHazard.cs
+new file mode 100644
+index 0000000..361626b
+--- /dev/null
++++ b/Assets/Game/Scripts/World/JourneyPitHazard.cs
+@@ -0,0 +1,89 @@
++using System.Collections.Generic;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++// A terrain depression, not a physical collider. It never interferes with
++// throwing stones at the existing statue or with the surrounding scenery.
++[DisallowMultipleComponent]
++public sealed class JourneyPitHazard : MonoBehaviour
++{
++    public JourneyPlayerCombat combat;
++    public Transform statue;
++    public Transform escapePoint;
++    [Min(5f)] public float radius = 25f;
++    [Tooltip("World-space Y just below the surrounding terrain lip.")]
++    public float rimHeight = 37f;
++    [Min(0f)] public float respawnPadding = 3f;
++    [Min(.25f)] public float secondsBeforeRevival = 2.5f;
++    private float enteredAt = -1f;
++    private float nextCheck;
++    private static readonly HashSet<JourneyPitHazard> Active = new HashSet<JourneyPitHazard>();
++
++    public Vector3 Center => statue ? statue.position : transform.position;
++    public float ExclusionRadius => Mathf.Max(5f,radius) + Mathf.Max(0f,respawnPadding);
++
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++    private static void ResetRegistry() { Active.Clear(); }
++    private void OnEnable() { Active.Add(this); enteredAt = -1f; nextCheck = 0f; }
++    private void OnDisable() { Active.Remove(this); enteredAt = -1f; }
++
++    private float HorizontalDistanceSquared(Vector3 position)
++    {
++        Vector3 offset = position - Center;
++        offset.y = 0f;
++        return offset.sqrMagnitude;
++    }
++
++    public bool Excludes(Vector3 feet) => HorizontalDistanceSquared(feet) <= ExclusionRadius * ExclusionRadius;
++    private bool InsideBelowRim(Vector3 feet) =>
++        feet.y < rimHeight && HorizontalDistanceSquared(feet) <= radius * radius;
++
++    public static JourneyPitHazard FindBlocking(Vector3 feet, Scene scene)
++    {
++        foreach (var pit in Active)
++            if (pit && pit.gameObject.scene == scene && pit.Excludes(feet)) return pit;
++        return null;
++    }
++
++    private void Update()
++    {
++        if (!combat || !combat.WorldGameplayActive || JourneyPlayerCombat.IsRespawning ||
++            JourneyRideSession.IsOccupied)
++        { enteredAt = -1f; return; }
++
++        // Cheap radius/height check five times per second, no Physics query.
++        if (Time.time < nextCheck) return;
++        nextCheck = Time.time + .2f;
++        if (!combat.player || !InsideBelowRim(combat.player.Feet))
++        { enteredAt = -1f; return; }
++        if (enteredAt < 0f) enteredAt = Time.time;
++        if (Time.time - enteredAt < secondsBeforeRevival) return;
++        enteredAt = -1f;
++        combat.TryRespawnFromPit(this);
++    }
++
++    private void OnDrawGizmosSelected()
++    {
++        Vector3 center = Center;
++        center.y = rimHeight;
++        Gizmos.color = new Color(1f,.42f,.14f,.95f);
++        DrawCircle(center, radius);
++        Gizmos.color = new Color(1f,.84f,.20f,.95f);
++        DrawCircle(center, ExclusionRadius);
++        if (escapePoint)
++        {
++            Gizmos.color = Color.green;
++            Gizmos.DrawLine(center, escapePoint.position);
++            Gizmos.DrawWireSphere(escapePoint.position, .8f);
++        }
++    }
++    private static void DrawCircle(Vector3 center, float r)
++    {
++        for (int i = 0; i < 64; i++)
++        {
++            Vector3 a = Quaternion.Euler(0f,i*360f/64f,0f)*Vector3.forward*r;
++            Vector3 b = Quaternion.Euler(0f,(i+1)*360f/64f,0f)*Vector3.forward*r;
++            Gizmos.DrawLine(center+a, center+b);
++        }
++    }
++}
+diff --git a/Assets/Game/Scripts/World/JourneyPitHazard.cs.meta b/Assets/Game/Scripts/World/JourneyPitHazard.cs.meta
+new file mode 100644
+index 0000000..3eb1f3e
+--- /dev/null
++++ b/Assets/Game/Scripts/World/JourneyPitHazard.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 54fda3d5b26841cbba66d57be431021a

@@ -217,6 +217,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
             // speed while their gameplay scripts are paused or waking them.
             if (animator.GetComponentInParent<JourneyRabbitGuide>(true) != null ||
                 animator.GetComponentInParent<JourneyBearGuide>(true) != null ||
+                animator.GetComponentInParent<JourneyOldManGuide>(true) != null ||
                 animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
                 animator.GetComponentInParent<JourneySkeletonEnemy>(true) != null ||
                 animator.GetComponentInParent<JourneyRiderGuard>(true) != null) continue;

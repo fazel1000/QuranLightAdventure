@@ -26,6 +26,7 @@ public sealed class JourneyChestPanel : MonoBehaviour
     [Tooltip("Optional mixer group for the dedicated UI sound source.")]
     public UnityEngine.Audio.AudioMixerGroup soundMixer;
     private AudioSource soundSource;
+    private JourneyChestCartoonView cartoonView;
     private JourneyChestQuiz owner;
     private JourneyChestQuestionBank bank;
     private int start, question, score, lastAnswerFrame = -1;
@@ -36,6 +37,7 @@ public sealed class JourneyChestPanel : MonoBehaviour
         answerButtons != null && answerButtons.Length == 4 && System.Array.TrueForAll(answerButtons, b => b && b.GetComponentInChildren<TMP_Text>(true));
     private void Awake()
     {
+        cartoonView = GetComponent<JourneyChestCartoonView>();
         for (int i = 0; i < 4; i++) { int answer = i; handlers[i] = () => Answer(answer); }
         if (panel) panel.SetActive(false);
     }
@@ -76,6 +78,7 @@ public sealed class JourneyChestPanel : MonoBehaviour
         group.alpha = 1f; group.interactable = group.blocksRaycasts = true;
         for (int i = 0; i < 4; i++)
         { answerButtons[i].gameObject.SetActive(true); answerButtons[i].onClick.AddListener(handlers[i]); }
+        if (cartoonView) cartoonView.ResetFeedback();
         panel.SetActive(true); lastAnswerFrame = Time.frameCount; Refresh();
         PlaySound(panelOpenSound);
     }
@@ -83,13 +86,15 @@ public sealed class JourneyChestPanel : MonoBehaviour
     {
         if (!owner || finishing || lastAnswerFrame == Time.frameCount || selected < 0 || selected > 3) return;
         lastAnswerFrame = Time.frameCount;
-        if (selected == bank.questions[start + question].correctIndex)
+        bool correct = selected == bank.questions[start + question].correctIndex;
+        if (correct)
         {
             score++;
             AwardCorrectAnswer();
             PlaySound(correctAnswerSound);
         }
         else PlaySound(wrongAnswerSound);
+        if (cartoonView) cartoonView.ShowFeedback(correct);
         question++;
         if (question == 10)
         {
@@ -104,6 +109,7 @@ public sealed class JourneyChestPanel : MonoBehaviour
     private void Refresh()
     {
         if (!owner) return;
+        if (cartoonView) cartoonView.RefreshState(question, finishing);
         Write(titleText, JourneyLocalization.Choose("صندوق سؤال ", "Question Chest ", "صندوق الأسئلة ") + owner.chestNumber);
         Write(progressText, Mathf.Min(question + 1, 10) + " / 10");
         Write(scoreText, JourneyLocalization.Choose("امتیاز: ", "Score: ", "النتيجة: ") + (score * PointsPerCorrectAnswer) + " / " + (10 * PointsPerCorrectAnswer));
@@ -127,6 +133,7 @@ public sealed class JourneyChestPanel : MonoBehaviour
         if (answerButtons != null)
             for (int i = 0; i < Mathf.Min(4, answerButtons.Length); i++)
                 if (answerButtons[i] && handlers[i] != null) answerButtons[i].onClick.RemoveListener(handlers[i]);
+        if (cartoonView) cartoonView.ResetFeedback();
         if (panel) panel.SetActive(false);
         if (ownsPause) { Time.timeScale = savedTimeScale; ownsPause = false; }
         owner = null;

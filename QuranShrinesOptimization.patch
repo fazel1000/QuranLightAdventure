@@ -1,0 +1,212 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyQuranShrineSetup.cs b/Assets/Game/Scripts/Editor/JourneyQuranShrineSetup.cs
+index 71e27e7..6b1385d 100644
+--- a/Assets/Game/Scripts/Editor/JourneyQuranShrineSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyQuranShrineSetup.cs
+@@ -89,7 +89,7 @@ public static class JourneyQuranShrineSetup
+             shrine.name = "Shrine - " + book.name.Trim();
+             shrine.reader = book;
+             shrine.transform.SetPositionAndRotation(fits[i].ground, Quaternion.identity);
+-            shrine.transform.localScale = Vector3.one;
++            // Preserve the artist's per-shrine Scale when realigning existing copies.
+             shrine.stoneRoot.localScale = new Vector3(fits[i].radius, fits[i].height, fits[i].radius);
+             shrine.effectsRoot.localPosition = new Vector3(0f, fits[i].height + 0.015f, 0f);
+             shrine.effectsRoot.localScale = new Vector3(fits[i].radius, 1f, fits[i].radius);
+diff --git a/Assets/Game/Scripts/JourneyOldManGuide.cs b/Assets/Game/Scripts/JourneyOldManGuide.cs
+index 1f9f83d..c33425d 100644
+--- a/Assets/Game/Scripts/JourneyOldManGuide.cs
++++ b/Assets/Game/Scripts/JourneyOldManGuide.cs
+@@ -23,8 +23,9 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+ 
+     [Header("Wandering")]
+     [Min(0.1f)] public float walkSpeed = 0.95f;
+-    [Tooltip("Walk 1 playback and movement multiplier. Idle and conversation remain at normal speed.")]
+-    [Min(0.1f)] public float walkAnimationSpeed = 1.75f;
++    [Tooltip("Movement over the ground only. Walk 1, Idle 2 and conversation animation playback stay at normal speed.")]
++    [UnityEngine.Serialization.FormerlySerializedAs("walkAnimationSpeed")]
++    [Min(0.1f)] public float walkMovementMultiplier = 1.75f;
+     [Min(1f)] public float turnSpeed = 180f;
+     public Vector2 walkSeconds = new Vector2(5f, 10f);
+     public Vector2 idleSeconds = new Vector2(2f, 5f);
+@@ -63,7 +64,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+     private static readonly int WalkBool = Animator.StringToHash("Walk 1");
+     private static readonly int RestBool = Animator.StringToHash("Idle 2");
+ 
+-    private float WalkRate => Mathf.Max(0.1f, walkAnimationSpeed);
++    private float MovementRate => Mathf.Max(0.1f, walkMovementMultiplier);
+ 
+     private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
+         (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
+@@ -147,7 +148,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+             EnterRest(true);
+         }
+ 
+-        oldManAnimator.speed = mode == Mode.Walking ? WalkRate : 1f;
++        oldManAnimator.speed = 1f;
+         if (mode == Mode.Greeting && distance > Mathf.Max(tapDistance, resumeDistance))
+         {
+             StopVoice();
+@@ -235,7 +236,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+         Face(heading);
+         // Do not slide sideways while turning around.
+         if (Vector3.Angle(Flat(transform.forward), heading) > 30f) return true;
+-        float step = Mathf.Min(remaining, Mathf.Min(walkSpeed * WalkRate * Time.deltaTime, 0.18f));
++        float step = Mathf.Min(remaining, Mathf.Min(walkSpeed * MovementRate * Time.deltaTime, 0.18f));
+         if (step <= 0f) return true;
+         Vector3 next = transform.position + heading * step;
+         if (Flat(next - home).sqrMagnitude > wanderRadius * wanderRadius) return false;
+@@ -299,7 +300,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+     {
+         if (!immediate && pose == currentPose) return;
+         currentPose = pose;
+-        oldManAnimator.speed = pose == Pose.Walk ? WalkRate : 1f;
++        oldManAnimator.speed = 1f;
+         // Match the controller's authored bool transitions as well as setting
+         // the exact state, otherwise Walk/Idle 2 immediately exit back to Idle.
+         oldManAnimator.SetBool(WalkBool, pose == Pose.Walk);
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index ef36c21..6f0ba45 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -19,7 +19,11 @@ public sealed class JourneyQuranReader : MonoBehaviour
+     }
+ 
+     [SerializeField, Min(0f)] private float interactionDistance = 10f;
+-    private Character player;
++    // Shared by the four readers and four shrines, so no scene-wide lookup
++    // is repeated per frame or separately for every decorative object.
++    public const float AnimationDistance = 70f;
++    private static Character distancePlayer;
++    private static float nextPlayerLookup;
+     [SerializeField] private float degreesPerSecond = 15f;
+     [SerializeField] private GameObject panel, chapterPage, versePage;
+     [SerializeField] private Button back, previous, next;
+@@ -243,23 +247,42 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         suspended = false;
+     }
+ 
+-    private bool PlayerInRange()
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++    private static void ResetDistancePlayer()
+     {
+-        // Resolve only on a hit, and reacquire if Game Creator switches players.
+-        if (!player || !player.isActiveAndEnabled || !player.IsPlayer)
++        distancePlayer = null;
++        nextPlayerLookup = 0f;
++    }
++
++    public static bool TryGetPlayerPosition(out Vector3 position)
++    {
++        if (!distancePlayer || !distancePlayer.isActiveAndEnabled || !distancePlayer.IsPlayer)
+         {
+-            player = null;
+-            foreach (var candidate in FindObjectsByType<Character>(FindObjectsSortMode.None))
++            distancePlayer = null;
++            if (Time.unscaledTime >= nextPlayerLookup)
+             {
+-                if (!candidate.isActiveAndEnabled || !candidate.IsPlayer) continue;
+-                player = candidate;
+-                break;
++                nextPlayerLookup = Time.unscaledTime + .5f;
++                foreach (var candidate in FindObjectsByType<Character>(FindObjectsSortMode.None))
++                {
++                    if (!candidate.isActiveAndEnabled || !candidate.IsPlayer) continue;
++                    distancePlayer = candidate;
++                    break;
++                }
+             }
+         }
+-        return player && (player.transform.position - transform.position).sqrMagnitude
+-            < interactionDistance * interactionDistance;
++        if (distancePlayer)
++        {
++            position = distancePlayer.transform.position;
++            return true;
++        }
++        position = default;
++        return false;
+     }
+ 
++    public static bool IsWithinAnimationDistance(Vector3 position) =>
++        TryGetPlayerPosition(out Vector3 playerPosition) &&
++        (playerPosition - position).sqrMagnitude <= AnimationDistance * AnimationDistance;
++
+     private void Update()
+     {
+         if (IsOpen)
+@@ -269,8 +292,15 @@ public sealed class JourneyQuranReader : MonoBehaviour
+             else if (activeReader == this) UpdateRecording();
+             return;
+         }
+-        transform.Rotate(Vector3.up, degreesPerSecond * Time.deltaTime, Space.World);
+-        if (panel.activeSelf || JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen) return;
++        if (!TryGetPlayerPosition(out Vector3 playerPosition)) return;
++        float playerDistanceSqr = (playerPosition - transform.position).sqrMagnitude;
++        if (playerDistanceSqr <= AnimationDistance * AnimationDistance)
++            transform.Rotate(Vector3.up, degreesPerSecond * Time.deltaTime, Space.World);
++
++        // No input/raycast work at a distance where interaction cannot succeed.
++        // Keep the original interaction distance independent of animation LOD.
++        if (playerDistanceSqr >= interactionDistance * interactionDistance ||
++            panel.activeSelf || JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen) return;
+         Vector2 point;
+         if (Input.touchCount > 0)
+         {
+@@ -285,7 +315,6 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         }
+         Camera cam = Camera.main;
+         if (!cam || !Physics.Raycast(cam.ScreenPointToRay(point), out var hit) || hit.transform != transform) return;
+-        if (!PlayerInRange()) return;
+         if (EventSystem.current)
+         {
+             hits.Clear();
+diff --git a/Assets/Game/Scripts/JourneyQuranShrine.cs b/Assets/Game/Scripts/JourneyQuranShrine.cs
+index 41ad296..3854ec9 100644
+--- a/Assets/Game/Scripts/JourneyQuranShrine.cs
++++ b/Assets/Game/Scripts/JourneyQuranShrine.cs
+@@ -15,31 +15,31 @@ public sealed class JourneyQuranShrine : MonoBehaviour
+     public ParticleSystem sparks;
+ 
+     [Header("Mobile performance")]
+-    [Min(5f)] public float effectsDistance = 65f;
++    // Shares the exact 70 m player distance with JourneyQuranReader.
+     [Range(-45f, 45f)] public float outerRevolutionsDegrees = 8f;
+     [Range(-45f, 45f)] public float innerRevolutionsDegrees = -13f;
+ 
+-    private Camera view;
+-    private float nextCheck;
+-
+     private void OnEnable()
+     {
+-        nextCheck = 0f;
+-        if (effectsRoot) effectsRoot.gameObject.SetActive(true);
++        RefreshEffects();
++    }
++
++    private void RefreshEffects()
++    {
++        if (!effectsRoot) return;
++        // Use the book position (not the camera or the lower pedestal pivot)
++        // so the book and its light effects cross the same 70 m boundary.
++        Vector3 anchor = reader ? reader.transform.position : transform.position;
++        bool show = (!reader || reader.gameObject.activeInHierarchy) &&
++            JourneyQuranReader.IsWithinAnimationDistance(anchor);
++        if (effectsRoot.gameObject.activeSelf != show)
++            effectsRoot.gameObject.SetActive(show);
+     }
+ 
+     private void Update()
+     {
+         if (!effectsRoot) return;
+-        if (Time.unscaledTime >= nextCheck)
+-        {
+-            nextCheck = Time.unscaledTime + 0.35f;
+-            if (!view || !view.isActiveAndEnabled) view = Camera.main;
+-            bool near = !view || (view.transform.position - transform.position).sqrMagnitude <=
+-                effectsDistance * effectsDistance;
+-            bool show = near && (!reader || reader.gameObject.activeInHierarchy);
+-            if (effectsRoot.gameObject.activeSelf != show) effectsRoot.gameObject.SetActive(show);
+-        }
++        RefreshEffects();
+         if (!effectsRoot.gameObject.activeSelf) return;
+         if (outerHalo) outerHalo.Rotate(Vector3.up, outerRevolutionsDegrees * Time.deltaTime, Space.Self);
+         if (innerHalo) innerHalo.Rotate(Vector3.up, innerRevolutionsDegrees * Time.deltaTime, Space.Self);

@@ -100,7 +100,7 @@ public sealed class JourneyMenuController : MonoBehaviour
     private bool poseDirty;
     private float nextSave;
     public bool HasStartedGame { get; private set; }
-    public bool IsGameplayActive => HasStartedGame && !IsMenuOpen;
+    public bool IsGameplayActive => HasStartedGame && !IsMenuOpen && !JourneyPlayerCombat.IsRespawning;
 
     public enum GameLanguage { Persian = 0, English = 1, Arabic = 2 }
     [Header("Language Buttons")]

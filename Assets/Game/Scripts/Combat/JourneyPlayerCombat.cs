@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using GameCreator.Runtime.Characters;
 using RTLTMPro;
@@ -94,6 +95,12 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     [Min(1)] public int maximumHealth = 100;
     [Min(0f)] public float hitInvulnerability = 0.45f;
     [Min(0f)] public float respawnInvulnerability = 2f;
+    [Header("Cinematic revival")]
+    [Min(5f)] public float nearbyRespawnDistance = 35f;
+    [Min(.2f)] public float fallSeconds = 1.15f;
+    [Min(.1f)] public float blackoutSeconds = 1.4f;
+    [Min(.1f)] public float getUpSeconds = 2.35f;
+    [Min(.1f)] public float revealSeconds = 0.85f;
     [Header("Sword - hit timing is normalized clip time")]
     [Min(0.1f)] public float attackSpeed = 1f;
     [Range(0f, 1f)] public float hitWindowStart = 0.3f;
@@ -114,14 +121,23 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     public int CurrentHealth { get; private set; }
     public bool IsAttacking { get; private set; }
     // World simulation must not depend on the on-foot combat component being enabled.
-    public bool WorldGameplayActive => ready && focused && !paused &&
+    public bool WorldGameplayActive => ready && !respawning && focused && !paused &&
         menu != null && menu.IsGameplayActive && Time.timeScale > 0f;
-    public bool GameplayActive => ready && isActiveAndEnabled && focused && !paused && !JourneyRadialMenu.IsOpen &&
+    public bool GameplayActive => ready && !respawning && isActiveAndEnabled && focused && !paused && !JourneyRadialMenu.IsOpen &&
         menu != null && menu.IsGameplayActive && Time.timeScale > 0f;
     public Vector3 BodyPoint => player.transform.position;
     public Vector3 HitPoint => player.transform.position + Vector3.up * hitHeight;
     public Transform PlayerTransform => player.transform;
-    public static bool IsMovementBlocked => activeAttacker != null && (activeAttacker.IsAttacking || activeAttacker.IsDefending);
+    public static bool IsMovementBlocked => IsRespawning || (activeAttacker != null && (activeAttacker.IsAttacking || activeAttacker.IsDefending));
+    public static bool IsRespawning => activeRespawn != null;
+    private static JourneyPlayerCombat activeRespawn;
+    private bool respawning, savedRespawnControl, savedRespawnJump;
+    private Coroutine reviveRoutine;
+    private JourneyRespawnPresentation revival;
+    private Animator revivalAnimator;
+    private int revivalLayer = -1;
+    public const string RevivalLayer = "Journey Revival";
+    public const string RevivalState = "Journey Revival.Fall";
     private static JourneyPlayerCombat activeAttacker;
     private readonly HashSet<JourneySkeletonEnemy> hitThisSwing = new HashSet<JourneySkeletonEnemy>();
     private readonly RaycastHit[] sightHits = new RaycastHit[64];
@@ -134,7 +150,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     private JourneyEquipmentInventory equipment;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() { activeAttacker = null; }
+    private static void ResetStatics() { activeAttacker = activeRespawn = null; }
 
     private void OnEnable()
     {
@@ -201,6 +217,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     private void Update()
     {
         if (!ready) return;
+        if (respawning) { if (attackButton) attackButton.interactable = false; if (defendButton) defendButton.interactable = false; return; }
         if (JourneyPlayerSwimming.IsSwimming) { EndDefense(); EndAttack(); }
         if (equipment != null && equipment.HasSwordItems && !equipment.HasVisibleSword) EndAttack();
         if (attackButton != null) attackButton.interactable = CanAttack();
@@ -421,25 +438,168 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
         if (CurrentHealth == 0) Respawn(drowningRespawnPoint);
     }
 
+    public void TryRespawnFromPit(JourneyPitHazard pit)
+    {
+        if (!pit || !WorldGameplayActive || respawning || CurrentHealth <= 0) return;
+        CurrentHealth = 0;
+        RefreshHealth();
+        // Use the exact same fade, recovery animation, health restoration
+        // and respawn callbacks as an ordinary combat death.
+        Respawn(pit.escapePoint);
+    }
+
     private void Respawn(Transform respawnOverride = null)
     {
-        EndDefense();
-        EndAttack();
-        if (stoneController != null) stoneController.CancelForRespawn();
+        if (respawning) return;
+        respawning = true;
+        activeRespawn = this;
+        EndDefense(); EndAttack();
+        if (stoneController) stoneController.CancelForRespawn();
         var swimming = player.GetComponent<JourneyPlayerSwimming>();
-        if (swimming != null) swimming.ResetForRespawn();
+        if (swimming) swimming.ResetForRespawn();
+        savedRespawnControl = player.Player.IsControllable;
+        savedRespawnJump = player.Motion.CanJump;
+        player.Player.IsControllable = false;
+        player.Motion.CanJump = false;
+        player.Motion.StopToDirection(1);
+        player.Driver.ResetVerticalVelocity();
+        RightScreenDragArea.ClearInput();
+        JourneyMovementSettings.RefreshPuzzleInput();
+        revival = new JourneyRespawnPresentation(transform);
+        revivalAnimator = playerAnimator;
+        revivalLayer = revivalAnimator ? revivalAnimator.GetLayerIndex(RevivalLayer) : -1;
+        if (revivalLayer >= 0 && !revivalAnimator.HasState(revivalLayer, Animator.StringToHash(RevivalState))) revivalLayer = -1;
+        if (revivalLayer < 0) Debug.LogWarning("Run Quran Kids > Player > Install Cinematic Revival and Chest Contrast.", this);
+        reviveRoutine = StartCoroutine(RevivalSequence(player.Feet, player.transform.rotation, respawnOverride));
+    }
+
+    private IEnumerator RevivalSequence(Vector3 deathFeet, Quaternion facing, Transform respawnOverride)
+    {
+        float duration = Mathf.Max(.2f, fallSeconds);
+        // Hold the full-body layer in a sampled, non-looping fall pose.
+        for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+        {
+            float p = Mathf.Clamp01(t / duration);
+            RevivalPose(Mathf.SmoothStep(0f, .999f, p), Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p * 6f)));
+            revival.Fade(Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((p - .2f) / .8f)));
+            yield return null;
+        }
+        RevivalPose(.999f, 1f); revival.Fade(1f);
+
+        // Move only after the screen is fully black. Prefer dry, clear ground
+        // in a 30–40 m ring; keep the authored shoreline/start as last-resort fallbacks.
+        Vector3 destination;
+        Quaternion rotation = facing;
+        var pit = JourneyPitHazard.FindBlocking(deathFeet, gameObject.scene);
+        Vector3 searchOrigin = deathFeet;
+        float distance = nearbyRespawnDistance;
+        if (pit)
+        {
+            searchOrigin = pit.Center;
+            searchOrigin.y = pit.rimHeight + 1f;
+            distance = Mathf.Max(distance, pit.ExclusionRadius + 6f);
+        }
+        if (!JourneyRespawnPresentation.TryNearby(player, searchOrigin, distance, gameObject.scene, out destination))
+        {
+            // The pit's authored exit is preferred over the ordinary start.
+            Transform fallback = pit && pit.escapePoint ? pit.escapePoint : respawnOverride;
+            if (!fallback || JourneyPitHazard.FindBlocking(fallback.position, gameObject.scene)) fallback = startPoint;
+            // Validate the exit again at runtime (the terrain or props may
+            // have changed). If no local exit is valid, use the original start.
+            if (fallback && fallback != startPoint && pit &&
+                !JourneyRespawnPresentation.TryNearby(player, fallback.position, 5f, gameObject.scene, out destination))
+                fallback = startPoint;
+            else if (fallback && fallback != startPoint && pit)
+            {
+                rotation = fallback.rotation;
+                fallback = null; // validated nearby point is already assigned
+            }
+            if (fallback)
+            {
+                destination = fallback.position; rotation = fallback.rotation;
+            }
+        }
+        if (JourneyPitHazard.FindBlocking(destination, gameObject.scene))
+        {
+            // An authored fallback inside a pit is invalid, even if manually
+            // moved there. Search a much wider ring before restoring control.
+            var blocked = JourneyPitHazard.FindBlocking(destination, gameObject.scene);
+            Vector3 center = blocked.Center; center.y = blocked.rimHeight + 1f;
+            if (!JourneyRespawnPresentation.TryNearby(player, center,
+                blocked.ExclusionRadius + 35f, gameObject.scene, out destination))
+            {
+                // The original start in this scene is outside the pit.
+                destination = startPoint.position; rotation = startPoint.rotation;
+            }
+        }
         foreach (JourneySkeletonEnemy enemy in JourneySkeletonEnemy.ActiveEnemies)
             if (enemy != null) enemy.ReturnHome();
-        Transform destination = respawnOverride != null ? respawnOverride : startPoint;
-        player.Driver.SetPosition(destination.position);
-        player.Driver.SetRotation(destination.rotation);
+        var swimming = player.GetComponent<JourneyPlayerSwimming>();
+        if (swimming) swimming.ResetForRespawn();
+        player.Driver.SetPosition(destination);
+        player.Driver.SetRotation(rotation);
+        player.Driver.ResetVerticalVelocity();
+        CurrentHealth = Mathf.Max(1, maximumHealth);
+        RefreshHealth();
+        onRespawn?.Invoke();
+        // Keep the camera's relocation hidden and the player on the ground.
+        float hold = Mathf.Max(.1f, blackoutSeconds);
+        for (float t = 0f; t < hold; t += Time.unscaledDeltaTime)
+        {
+            RevivalPose(.999f, 1f);
+            yield return null;
+        }
+
+        float rise = Mathf.Max(.1f, getUpSeconds);
+        float reveal = Mathf.Max(.1f, revealSeconds);
+        // A brief view of the resting pose before the character rises.
+        for (float t = 0f; t < .3f; t += Time.unscaledDeltaTime)
+        {
+            revival.Fade(1f - .25f * Mathf.SmoothStep(0f, 1f, t / .3f));
+            RevivalPose(.999f, 1f);
+            yield return null;
+        }
+        for (float t = 0f; t < rise; t += Time.unscaledDeltaTime)
+        {
+            float p = Mathf.Clamp01(t / rise);
+            revival.Fade(.75f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / reveal))));
+            RevivalPose(Mathf.Lerp(.999f, 0f, Mathf.SmoothStep(0f, 1f, p)), 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((p - .83f) / .17f)));
+            yield return null;
+        }
+        reviveRoutine = null;
+        FinishRevival();
+    }
+
+    private void RevivalPose(float normalized, float weight)
+    {
+        if (!revivalAnimator || revivalLayer < 0 || !revivalAnimator.isActiveAndEnabled || revivalLayer >= revivalAnimator.layerCount) return;
+        // The layer's state speed is zero, so sampling it also works during frame stalls.
+        revivalAnimator.Play(RevivalState, revivalLayer, normalized);
+        revivalAnimator.SetLayerWeight(revivalLayer, weight);
+    }
+
+    private void FinishRevival()
+    {
+        if (!respawning) return;
+        if (revivalAnimator && revivalLayer >= 0 && revivalLayer < revivalAnimator.layerCount)
+            revivalAnimator.SetLayerWeight(revivalLayer, 0f);
+        revivalAnimator = null; revivalLayer = -1;
+        revival?.Dispose(); revival = null;
+        respawning = false;
+        if (activeRespawn == this) activeRespawn = null;
+        if (player)
+        {
+            player.Motion.CanJump = savedRespawnJump;
+            player.Player.IsControllable = savedRespawnControl && (!menu || menu.IsGameplayActive);
+            player.Motion.StopToDirection(1);
+            player.Driver.ResetVerticalVelocity();
+        }
         CurrentHealth = Mathf.Max(1, maximumHealth);
         invulnerableUntil = Time.time + Mathf.Max(0f, respawnInvulnerability);
         environmentalProtectionUntil = invulnerableUntil;
         RightScreenDragArea.ClearInput();
         JourneyMovementSettings.RefreshPuzzleInput();
         RefreshHealth();
-        onRespawn?.Invoke();
     }
 
     public void RestoreAtVine()
@@ -470,6 +630,8 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     private void Fail(string message) { Debug.LogError("JourneyPlayerCombat: " + message, this); enabled = false; }
     private void OnDisable()
     {
+        if (reviveRoutine != null) { StopCoroutine(reviveRoutine); reviveRoutine = null; }
+        FinishRevival();
         RestoreStoneButtons();
         if (attackButton != null) { attackButton.onClick.RemoveListener(TryAttack); attackButton.interactable = false; }
         if (defendButton != null) { defendButton.onClick.RemoveListener(TryDefend); defendButton.interactable = false; }
