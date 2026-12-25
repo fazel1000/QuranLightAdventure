@@ -13,6 +13,7 @@ internal sealed class JourneyBallFlight
     private readonly RaycastHit[] hits = new RaycastHit[48];
     private readonly Collider[] overlaps = new Collider[24];
     private JourneySkeletonEnemy target;
+    internal JourneyReef.Animal SeaLock;
     private Vector3 origin, destination, contact;
     private float elapsed, duration, arc;
     private bool impacted, precise;
@@ -104,6 +105,14 @@ internal sealed class JourneyBallFlight
             destination = Vector3.MoveTowards(destination, target.HitPoint, dt * 7f);
         Vector3 next = Vector3.Lerp(origin, destination, u) + Vector3.up * (4f * arc * u * (1f - u));
         Vector3 pos = ball.transform.position;
+        if(SeaLock!=null)
+        {
+            // Keep the normal wall sweep and hit test. Never award just for locking.
+            if(!SeaLock.Available || elapsed>3f) { Impact(null); return; }
+            destination=SeaLock.Pos;
+            next=Vector3.MoveTowards(pos,destination,24f*dt);
+            u=(next-destination).sqrMagnitude<.000001f?1f:0f;
+        }
         Vector3 delta = next - pos;
         float distance = delta.magnitude;
         Collider first = null;
@@ -117,6 +126,14 @@ internal sealed class JourneyBallFlight
                 if (hits[i].collider.transform.IsChildOf(owner.transform) || hits[i].distance >= nearest) continue;
                 first = hits[i].collider;
                 nearest = hits[i].distance;
+            }
+            float travel = Mathf.Min(distance, nearest);
+            var animal = JourneyReef.Trace(owner.gameObject.scene, new Ray(pos, delta / distance), ref travel, Radius);
+            if (animal != null && animal.Strike())
+            {
+                ball.transform.position = pos + delta * (travel / distance);
+                Impact(null);
+                return;
             }
             if (first) next = pos + delta * (nearest / distance);
         }

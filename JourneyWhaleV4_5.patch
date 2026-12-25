@@ -1,0 +1,181 @@
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleRecitation.cs b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleRecitation.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..33c872decc6b401c0c1456374a71a3eeed7c9981
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleRecitation.cs
+@@ -0,0 +1,124 @@
++using UnityEngine;
++
++public sealed partial class JourneyReef
++{
++    [Header("Whale recitation")]
++    [SerializeField] bool playWhaleRecitation=true;
++    [Range(0,1)] [SerializeField] float recitationVolume=.9f;
++    [Tooltip("Optional combined reading of 37:142-144. Takes priority over the next three clips.")]
++    [SerializeField] AudioClip saffat142To144;
++    [SerializeField] AudioClip saffat142, saffat143, saffat144;
++    [Tooltip("Only the prayer beginning La ilaha illa anta, through the end of 21:87.")]
++    [SerializeField] AudioClip anbiya87Prayer;
++    [SerializeField] AudioClip saffat145, saffat146;
++
++    // Times are on the original V4.4 story clock. Only hold a fully visible card.
++    static readonly float[] ReadAt={2.1f,7.25f,15.9f,22.1f};
++    static readonly float[] HoldAt={6.33f,10.12f,18.02f,25.32f};
++    readonly AudioClip[] readings=new AudioClip[6];
++    AudioSource reciter;
++    int nextCard, nextReading, readingEnd;
++    float loadWait, gap, playedFor;
++    bool playingVerse;
++    float growthClock;
++
++    static AudioClip Reading(AudioClip custom,string id)
++    {
++        return custom ? custom : Resources.Load<AudioClip>("WhaleRecitation/"+id);
++    }
++    void PrepareReadings()
++    {
++        StopReadings();
++        growthClock=0;
++        if(!playWhaleRecitation || recitationVolume<=0)return;
++        readings[0]=Reading(saffat142,"037142");
++        readings[1]=Reading(saffat143,"037143");
++        readings[2]=Reading(saffat144,"037144");
++        if(saffat142To144 || (!saffat142 && !saffat143 && !saffat144))
++        {
++            var combined=Reading(saffat142To144,"037142-144");
++            if(combined)
++            {
++                readings[0]=combined;
++                readings[1]=readings[2]=null;
++            }
++        }
++        readings[3]=Reading(anbiya87Prayer,"021087-Prayer");
++        readings[4]=Reading(saffat145,"037145");
++        readings[5]=Reading(saffat146,"037146");
++        foreach(var clip in readings)
++        {
++            if(!clip)continue;
++            if(clip.loadState==AudioDataLoadState.Unloaded)clip.LoadAudioData();
++            if(reciter)continue;
++            reciter=gameObject.AddComponent<AudioSource>();
++            reciter.playOnAwake=false;
++            reciter.loop=false;
++            reciter.spatialBlend=0;
++            reciter.dopplerLevel=0;
++            reciter.priority=8;
++        }
++        if(reciter)nextCard=0;
++    }
++    void StopReadings()
++    {
++        if(reciter){reciter.Stop();reciter.clip=null;}
++        nextCard=4;
++        nextReading=readingEnd=0;
++        playingVerse=false;
++        loadWait=gap=playedFor=0;
++    }
++
++    void UpdateReading(float dt)
++    {
++        reciter.volume=recitationVolume;
++        if(playingVerse)
++        {
++            playedFor+=dt;
++            if(reciter.isPlaying)return;
++            // Give Unity a short start-up window on slower devices.
++            if(playedFor<.2f)return;
++            playingVerse=false;
++            gap=.32f;
++        }
++        if(gap>0){gap=Mathf.Max(0,gap-dt);return;}
++        while(nextReading<readingEnd)
++        {
++            var clip=readings[nextReading];
++            if(!clip){nextReading++;continue;}
++            if(clip.loadState!=AudioDataLoadState.Loaded)
++            {
++                loadWait+=dt;
++                if(clip.loadState!=AudioDataLoadState.Failed && loadWait<4)return;
++                Debug.LogWarning("Unable to load whale recitation: "+clip.name,this);
++                nextReading++;loadWait=0;continue;
++            }
++            nextReading++;
++            reciter.clip=clip;
++            reciter.Play();
++            playingVerse=true;
++            playedFor=loadWait=0;
++            return;
++        }
++    }
++    float AdvanceReading(float clock,float dt)
++    {
++        if(!playWhaleRecitation || recitationVolume<=0 || !reciter)
++        {
++            if(nextCard<4 || playingVerse || nextReading<readingEnd)StopReadings();
++            return clock+dt;
++        }
++        if(nextCard<4 && clock+dt>=ReadAt[nextCard])
++        {
++            nextReading=nextCard==0?0:nextCard+2;
++            readingEnd=nextCard+3;
++            nextCard++;
++        }
++        if(nextCard==0)return clock+dt;
++        if(AudioListener.pause)return clock;
++        UpdateReading(dt);
++        if(playingVerse || nextReading<readingEnd || gap>0)
++            return Mathf.Min(clock+dt,HoldAt[nextCard-1]);
++        return clock+dt;
++    }
++}
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleRecitation.cs.meta b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleRecitation.cs.meta
+new file mode 100644
+index 0000000000000000000000000000000000000000..41fc1023dc917701cfa8cb5e5fb65012d8d15029
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleRecitation.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 18f9e1415a464e0fa475dada6a3ffade
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
+index fc6e27f757882b12e2c6e92edc81cb157a397737..2b3878e1bd3f434e39db426550aff149d3a10718 100644
+--- a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
+@@ -99,6 +99,7 @@ public sealed partial class JourneyReef
+         landed=false; story=true;
+         try
+         {
++            PrepareReadings();
+             actor.Player.IsControllable=false;
+             actor.Motion.StopToDirection(1);
+             Time.timeScale=0;
+@@ -117,7 +118,8 @@ public sealed partial class JourneyReef
+             if(!swimmer || !swimmer.player || swimmer.player.IsDead || !menu || !menu.IsGameplayActive)
+             {FinishStory();return;}
+             var actor=swimmer.player;
+-            elapsed+=Mathf.Min(.08f,Time.unscaledDeltaTime);
++            float dt=Mathf.Min(.08f,Time.unscaledDeltaTime);
++            elapsed=AdvanceReading(elapsed,dt);
+             float t=elapsed;
+             float black=Ease(.72f,1.55f,t)*(1-Ease(10.6f,12,t));
+             curtain.color=new Color(0,0,0,black);
+@@ -147,8 +149,10 @@ public sealed partial class JourneyReef
+             else if(t<18.65f)ShowCard("Shore",Ease(15.4f,15.9f,t)*(1-Ease(18.1f,18.65f,t)),.81f);
+             else if(t<21.6f)ShowCard(null,0);
+             else ShowCard("Vine",Ease(21.6f,22.1f,t)*(1-Ease(25.4f,26,t)),.76f);
+-            if(t>=16.2f && vine!=null)vine.Grow(t-16.2f);
+-            if(t>=20.85f && !healed)
++            // Let the plant blossom naturally even during a long verse.
++            if(t>=16.2f && !AudioListener.pause)growthClock+=dt;
++            if(growthClock>0 && vine!=null)vine.Grow(growthClock);
++            if(growthClock>=4.65f && !healed)
+             {
+                 healed=true;
+                 var combat=Local<JourneyPlayerCombat>();
+@@ -187,6 +191,7 @@ public sealed partial class JourneyReef
+         if(!story)return;
+         story=false;
+         Time.timeScale=previousScale;
++        StopReadings();
+         cooldown=Time.time;
+         if(curtain)curtain.raycastTarget=false;
+         if(swimmer && swimmer.player)

@@ -17,6 +17,12 @@ public static class JourneyEmberwingSetup
             .SelectMany(g=>g.GetComponentsInChildren<JourneyPlayerCombat>(true)).FirstOrDefault();
         var shader=Shader.Find("Journey/Ember Plumage");
         if(!player || !shader) {Debug.LogError("Open the gameplay scene and check Ember Plumage shader import.");return;}
+        // Use the Terrain surface itself, never a ray hit on a roof, tree,
+        // another enemy or the water plane. The new bird's home is +3 m.
+        Vector3 p=SceneView.lastActiveSceneView ? SceneView.lastActiveSceneView.pivot : player.transform.position+Vector3.forward*8;
+        if(!TryTerrainHeight(SceneManager.GetActiveScene(),p,out float terrainY))
+        {Debug.LogWarning("No active Terrain under the Scene view pivot. Move the view onto the map and try again.");return;}
+        p.y=terrainY+3f;
         if(!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/Game","EmberwingArt");
         var mat=MaterialFor("Plumage",shader,0);
         var glow=MaterialFor("Fire",shader,.58f);
@@ -24,9 +30,7 @@ public static class JourneyEmberwingSetup
         root.SetActive(false);
         try
         {
-            Vector3 p=SceneView.lastActiveSceneView ? SceneView.lastActiveSceneView.pivot : player.transform.position+Vector3.forward*8;
-            if(Physics.Raycast(p+Vector3.up*40,Vector3.down,out var h,120,~0,QueryTriggerInteraction.Ignore)) p=h.point;
-            root.transform.position=p+Vector3.up*5;
+            root.transform.position=p;
             root.AddComponent<NavMeshAgent>().enabled=false;
             root.AddComponent<SphereCollider>().radius=.7f;
             var target=root.AddComponent<JourneySkeletonEnemy>();
@@ -130,6 +134,20 @@ public static class JourneyEmberwingSetup
             Selection.activeGameObject=root;
         }
         catch {Object.DestroyImmediate(root);throw;}
+    }
+    static bool TryTerrainHeight(Scene scene, Vector3 position, out float height)
+    {
+        height=float.NegativeInfinity;
+        foreach(var root in scene.GetRootGameObjects())
+            foreach(var terrain in root.GetComponentsInChildren<Terrain>(false))
+            {
+                if(!terrain.enabled || !terrain.terrainData) continue;
+                Vector3 origin=terrain.transform.position, size=terrain.terrainData.size;
+                Vector3 local=position-origin;
+                if(local.x<0 || local.z<0 || local.x>size.x || local.z>size.z) continue;
+                height=Mathf.Max(height,terrain.SampleHeight(position)+origin.y);
+            }
+        return !float.IsNegativeInfinity(height);
     }
     static Material MaterialFor(string name, Shader shader, float glow)
     {

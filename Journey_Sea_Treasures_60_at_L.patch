@@ -1,0 +1,128 @@
+diff --git a/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
+index 510f9bb..9153900 100644
+--- a/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
++++ b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
+@@ -40,6 +40,123 @@ public static class JourneySeaTreasureSetup
+     [MenuItem("Quran Kids/Sea Treasures/Place Noor Crystal")]
+     private static void PlaceCrystal() => Place(2);
+ 
++    private const string BatchName = "Sea Treasures - L (60)";
++    private const int BatchColumns = 10;
++    private const int BatchRows = 6;
++    private const float BatchSpacing = 2f;
++
++    [MenuItem("Quran Kids/Sea Treasures/Place 60 at L")]
++    private static void PlaceSixtyAtL()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode)
++        { Debug.LogWarning("Exit Play Mode before placing Sea Treasures."); return; }
++
++        Scene scene = SceneManager.GetActiveScene();
++        if (!scene.isLoaded || scene.name != SceneName)
++        { Debug.LogWarning("Open the First Grade of Elementary School scene first."); return; }
++
++        // L is a designer-created scene object. Never edit its transform or
++        // parent the prizes to its possibly scaled or inactive hierarchy.
++        var anchors = new List<Transform>();
++        var volumes = new List<JourneyWaterVolume>();
++        foreach (GameObject root in scene.GetRootGameObjects())
++        {
++            if (root.name == BatchName)
++            {
++                Selection.activeGameObject = root;
++                Debug.LogWarning("The L treasure batch already exists; no duplicates created.", root);
++                return;
++            }
++            foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
++                if (child.name == "L") anchors.Add(child);
++            foreach (var volume in root.GetComponentsInChildren<JourneyWaterVolume>(true))
++                if (volume.IsUsable) volumes.Add(volume);
++        }
++
++        Transform anchor = null;
++        if (anchors.Count == 1) anchor = anchors[0];
++        else if (Selection.activeTransform != null && anchors.Contains(Selection.activeTransform))
++            anchor = Selection.activeTransform;
++        if (anchor == null)
++        {
++            Debug.LogWarning(anchors.Count == 0
++                ? "No GameObject named L was found in the active scene."
++                : "Multiple GameObjects named L were found. Select the intended L and run the command again.");
++            return;
++        }
++
++        // Build or reuse exactly the same three prefabs as the single-item
++        // placement commands. All instances retain independent claim IDs.
++        EnsureFolder(Root);
++        var prefabs = new GameObject[Names.Length];
++        for (int kind = 0; kind < Names.Length; kind++)
++        {
++            prefabs[kind] = GetPrefab(kind);
++            if (!prefabs[kind] || !prefabs[kind].GetComponent<JourneySeaTreasure>())
++            { Debug.LogError("Sea Treasures: required prefab is missing or invalid: " + Names[kind]); return; }
++        }
++        AssetDatabase.SaveAssets();
++
++        Undo.IncrementCurrentGroup();
++        int undoGroup = Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName("Place 60 Sea Treasures at L");
++        GameObject batch = null;
++        int outsideWater = 0;
++        var counts = new int[Names.Length];
++        try
++        {
++            batch = new GameObject(BatchName);
++            Undo.RegisterCreatedObjectUndo(batch, "Create L treasure batch");
++            SceneManager.MoveGameObjectToScene(batch, scene);
++            batch.transform.position = anchor.position;
++
++            // Interleaved 10 x 6 formation, centered exactly on L at its Y.
++            // Two-metre spacing avoids overlap between the pickup colliders.
++            for (int row = 0; row < BatchRows; row++)
++                for (int column = 0; column < BatchColumns; column++)
++                {
++                    int kind = (row * BatchColumns + column) % Names.Length;
++                    var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefabs[kind], scene);
++                    if (!instance) throw new InvalidOperationException("Failed to instantiate " + Names[kind]);
++                    Undo.RegisterCreatedObjectUndo(instance, "Create Sea Treasure");
++                    Undo.SetTransformParent(instance.transform, batch.transform, "Group Sea Treasure");
++                    instance.name = Names[kind] + " " + (++counts[kind]).ToString("00");
++                    instance.transform.localPosition = new Vector3(
++                        (column - (BatchColumns - 1) * .5f) * BatchSpacing,
++                        0f, (row - (BatchRows - 1) * .5f) * BatchSpacing);
++                    instance.transform.localRotation = Quaternion.identity;
++                    var treasure = instance.GetComponent<JourneySeaTreasure>();
++                    Undo.RecordObject(treasure, "Assign unique treasure ID");
++                    treasure.SetEditorId(Guid.NewGuid().ToString("N"));
++                    PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
++                    PrefabUtility.RecordPrefabInstancePropertyModifications(instance.transform);
++                    PrefabUtility.RecordPrefabInstancePropertyModifications(instance);
++                    EditorUtility.SetDirty(treasure);
++
++                    bool wet = false;
++                    foreach (var volume in volumes)
++                        if (volume.ContainsWaterAt(instance.transform.position)) { wet = true; break; }
++                    if (!wet) outsideWater++;
++                }
++            Undo.CollapseUndoOperations(undoGroup);
++        }
++        catch (Exception exception)
++        {
++            Undo.RevertAllDownToGroup(undoGroup);
++            Debug.LogException(exception);
++            return;
++        }
++
++        EditorSceneManager.MarkSceneDirty(scene);
++        Selection.activeGameObject = batch;
++        if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected();
++        Debug.Log("Created 60 Sea Treasures at L: 20 Pearl of Light, 20 Ocean Star, 20 Noor Crystal. "
++            + "Move the entire batch or its individual children, then save the scene.", batch);
++        if (outsideWater > 0)
++            Debug.LogWarning(outsideWater + " of the 60 treasures are outside a configured water volume. "
++                + "Move the batch or individual children underwater before playing. Treasures on land cannot award points.", batch);
++    }
++
+     private static void Place(int kind)
+     {
+         if (EditorApplication.isPlayingOrWillChangePlaymode) return;

@@ -198,7 +198,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
 
     private bool BusyWithStone => combat && combat.stoneController && combat.stoneController.IsUsingStone;
     private bool FootGameplay => initialized && combat && combat.isActiveAndEnabled && combat.WorldGameplayActive &&
-        combat.player && !combat.player.IsDead && !JourneyRideSession.IsOccupied && !JourneyPlayerSwimming.IsSwimming &&
+        combat.player && !combat.player.IsDead && !JourneyRideSession.IsOccupied && JourneyReef.RangedAllowed(gameObject.scene) &&
         !BusyWithStone && !JourneyQuranReader.WorldSuspended && (!wardrobe || !wardrobe.IsOpen);
     private bool CanAim => Equipped && FootGameplay && combat.GameplayActive && !combat.IsAttacking && !combat.IsDefending &&
         !LightBrushPuzzle.IsMovementBlocked && !JourneyVoiceBoard.IsPointerCaptured && !JourneyChestQuiz.IsBusy &&
@@ -346,6 +346,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
     }
 
     private readonly RaycastHit[] gameHits = new RaycastHit[64];
+    private JourneyReef.Animal seaTarget;
     private JourneySkeletonEnemy GetGameTarget(Vector2 cursor, out Vector3 end, out bool obstruction)
     {
         end = transform.position; obstruction = false;
@@ -361,7 +362,15 @@ public sealed class JourneyNoorPulse : MonoBehaviour
             if (!hit.collider || hit.collider.transform.IsChildOf(combat.PlayerTransform) || hit.distance >= distance) continue;
             closest = hit.collider; distance = hit.distance; end = hit.point;
         }
+        seaTarget = null;
         if (hitCount == gameHits.Length) { obstruction = true; return null; }
+        seaTarget = JourneyReef.Trace(gameObject.scene, ray, ref distance, 0f);
+        if (seaTarget != null)
+        {
+            end = ray.GetPoint(distance);
+            obstruction = true;
+            return null;
+        }
         if (closest)
         {
             obstruction = true;
@@ -399,6 +408,16 @@ public sealed class JourneyNoorPulse : MonoBehaviour
         if (!view) return;
         JourneySkeletonEnemy enemy = GetGameTarget(point, out Vector3 end, out bool contact);
         Vector3 start = hand.position;
+        var assisted=JourneyReef.LockOn(gameObject.scene,view,start,end,0f);
+        if(assisted!=null)
+        {
+            enemy=null;
+            end=assisted.Pos;
+            float reach=Vector3.Distance(start,end);
+            seaTarget=JourneyReef.Trace(gameObject.scene,new Ray(start,(end-start).normalized),ref reach,0f);
+            contact=seaTarget!=null;
+            if(contact)end=start+(end-start).normalized*reach;
+        }
         if (enemy && !combat.HasClearLine(start, enemy.HitPoint, enemy.transform))
         { enemy = null; contact = false; end = Vector3.Lerp(combat.HitPoint, start, .3f); }
         poseDirection = (end - start).normalized;
@@ -408,6 +427,8 @@ public sealed class JourneyNoorPulse : MonoBehaviour
         energy--; nextUse = Time.time + Cooldown; rechargeAt = Time.time + RechargeDelay; actionAt = Time.time;
         UpdateEnergyUI(); Play(pulseClip, 1f);
         bool hit = enemy && enemy.ReceiveBallHit(combat, false);
+        if (contact && seaTarget != null && JourneyReef.ClearPath(start, end, combat.PlayerTransform))
+            hit = seaTarget.Strike();
         if (hit) { preview = enemy; Play(contactClip, .48f); }
         visual.Pulse(start, end, hit || contact);
     }

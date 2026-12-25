@@ -38,7 +38,7 @@ public sealed class JourneySeaTreasureInput : MonoBehaviour
                 if (s.gameObject.scene == gameObject.scene && s.player && s.player.IsPlayer) { swimmer = s; break; }
         }
         return menu && menu.IsGameplayActive && Time.timeScale > 0f && swimmer &&
-            swimmer.IsSwimmingNow && swimmer.player && !swimmer.player.IsDead &&
+            swimmer.player && !swimmer.player.IsDead &&
             !JourneyRideSession.IsOccupied && !JourneyRadialMenu.IsOpen && !JourneyQuranReader.IsOpen &&
             !LightBrushPuzzle.IsMovementBlocked && View;
     }
@@ -92,19 +92,33 @@ public sealed class JourneySeaTreasureInput : MonoBehaviour
         if (OverUi(point) || !View) return null;
         var ray = View.ScreenPointToRay(point);
         var hits = Physics.RaycastAll(ray, 100f, ~0, QueryTriggerInteraction.Collide);
-        System.Array.Sort(hits, (a,b) => a.distance.CompareTo(b.distance));
+        float obstacleDistance = 100f;
         foreach (var hit in hits)
         {
             var col = hit.collider;
-            if (!col || col.transform.IsChildOf(swimmer.player.transform)) continue;
-            var treasure = col.GetComponentInParent<JourneySeaTreasure>();
-            if (treasure) return treasure.InRange(swimmer) ? treasure : null;
-            // Underwater volumes and unrelated interaction triggers are transparent
-            // to picking. Solid rocks, walls and terrain still occlude treasures.
-            if (col.isTrigger) continue;
-            return null;
+            if (!col || col.transform.IsChildOf(swimmer.player.transform) || col.isTrigger) continue;
+            obstacleDistance = Mathf.Min(obstacleDistance, hit.distance);
         }
-        return null;
+
+        // A 5x trigger can overlap neighbours or contain the camera. Unity
+        // does not report Raycast hits for rays starting inside a collider.
+        // On press/release only, use the rendered parts' bounds for an
+        // accurate visible target while respecting the nearest solid obstacle.
+        JourneySeaTreasure nearest = null;
+        float nearestDistance = obstacleDistance;
+        foreach (var treasure in FindObjectsByType<JourneySeaTreasure>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            if (!treasure || treasure.Collected || !treasure.isActiveAndEnabled ||
+                treasure.gameObject.scene != gameObject.scene || !treasure.visual) continue;
+            foreach (var renderer in treasure.visual.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!renderer.enabled || !renderer.bounds.IntersectRay(ray, out float distance) ||
+                    distance < 0f || distance >= nearestDistance) continue;
+                nearestDistance = distance; nearest = treasure;
+            }
+        }
+        // The visual pick does not enlarge the strict player-to-root range.
+        return nearest && nearest.InRange(swimmer) ? nearest : null;
     }
 
     private bool OverUi(Vector2 point)

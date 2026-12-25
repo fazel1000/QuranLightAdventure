@@ -1,0 +1,852 @@
+diff --git a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+--- a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
++++ b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+@@ -200,3 +200,3 @@
+     private bool FootGameplay => initialized && combat && combat.isActiveAndEnabled && combat.WorldGameplayActive &&
+-        combat.player && !combat.player.IsDead && !JourneyRideSession.IsOccupied && !JourneyPlayerSwimming.IsSwimming &&
++        combat.player && !combat.player.IsDead && !JourneyRideSession.IsOccupied && JourneyReef.RangedAllowed(gameObject.scene) &&
+         !BusyWithStone && !JourneyQuranReader.WorldSuspended && (!wardrobe || !wardrobe.IsOpen);
+@@ -348,2 +348,3 @@
+     private readonly RaycastHit[] gameHits = new RaycastHit[64];
++    private JourneyReef.Animal seaTarget;
+     private JourneySkeletonEnemy GetGameTarget(Vector2 cursor, out Vector3 end, out bool obstruction)
+@@ -363,3 +364,11 @@
+         }
++        seaTarget = null;
+         if (hitCount == gameHits.Length) { obstruction = true; return null; }
++        seaTarget = JourneyReef.Trace(gameObject.scene, ray, ref distance, 0f);
++        if (seaTarget != null)
++        {
++            end = ray.GetPoint(distance);
++            obstruction = true;
++            return null;
++        }
+         if (closest)
+@@ -410,2 +419,4 @@
+         bool hit = enemy && enemy.ReceiveBallHit(combat, false);
++        if (contact && seaTarget != null && JourneyReef.ClearPath(start, end, combat.PlayerTransform))
++            hit = seaTarget.Strike();
+         if (hit) { preview = enemy; Play(contactClip, .48f); }
+diff --git a/Assets/Game/Scripts/Combat/JourneyBallFlight.cs b/Assets/Game/Scripts/Combat/JourneyBallFlight.cs
+--- a/Assets/Game/Scripts/Combat/JourneyBallFlight.cs
++++ b/Assets/Game/Scripts/Combat/JourneyBallFlight.cs
+@@ -118,4 +118,12 @@
+                 first = hits[i].collider;
+                 nearest = hits[i].distance;
++            }
++            float travel = Mathf.Min(distance, nearest);
++            var animal = JourneyReef.Trace(owner.gameObject.scene, new Ray(pos, delta / distance), ref travel, Radius);
++            if (animal != null && animal.Strike())
++            {
++                ball.transform.position = pos + delta * (travel / distance);
++                Impact(null);
++                return;
+             }
+             if (first) next = pos + delta * (nearest / distance);
+diff --git a/Assets/Game/Scripts/Combat/JourneyStarBall.cs b/Assets/Game/Scripts/Combat/JourneyStarBall.cs
+--- a/Assets/Game/Scripts/Combat/JourneyStarBall.cs
++++ b/Assets/Game/Scripts/Combat/JourneyStarBall.cs
+@@ -121,5 +121,5 @@
+     private bool CanThrow => Equipped && ammo > 0 && !Throwing && combat.GameplayActive &&
+         !combat.IsAttacking && !combat.IsDefending && !UsingStone && !JourneyRideSession.IsOccupied &&
+-        !JourneyPlayerSwimming.IsSwimming && !JourneyVoiceBoard.IsPointerCaptured &&
++        JourneyReef.RangedAllowed(gameObject.scene) && !JourneyVoiceBoard.IsPointerCaptured &&
+         !LightBrushPuzzle.IsMovementBlocked && !JourneyChestQuiz.IsBusy && combat.player.Player.IsControllable;
+ 
+@@ -144,5 +144,5 @@
+             return;
+         }
+-        if (UsingStone || JourneyPlayerSwimming.IsSwimming || !combat.GameplayActive) return;
++        if (UsingStone || !JourneyReef.RangedAllowed(gameObject.scene) || !combat.GameplayActive) return;
+         equippedFrame = Time.frameCount;
+         equippedFrameTime = Time.time;
+@@ -254,4 +254,5 @@
+             touched=hit.collider;
+         }
++        if (JourneyReef.Trace(gameObject.scene, ray, ref nearest, 0f) != null) return null;
+         if (touched)
+         {
+@@ -311,5 +312,5 @@
+         if (!Equipped) return;
+         if (!combat.isActiveAndEnabled || !combat.WorldGameplayActive || UsingStone ||
+-            JourneyPlayerSwimming.IsSwimming || JourneyRideSession.IsOccupied || combat.player.IsDead)
++            !JourneyReef.RangedAllowed(gameObject.scene) || JourneyRideSession.IsOccupied || combat.player.IsDead)
+         { Holster(); return; }
+         fire.interactable = CanThrow;
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs
+--- a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs
+@@ -7,5 +7,5 @@
+ public sealed class JourneySeaTreasure : MonoBehaviour
+ {
+-    public const float InteractionDistance = 2f;
++    public const float InteractionDistance = 6f;
+     public const int Reward = 100;
+     [SerializeField, HideInInspector] private string collectibleId;
+@@ -73,4 +73,5 @@
+     {
+         if (collected || visual == null) return;
++        if (!JourneySeaPoints.AnimateNearPlayer(transform)) return;
+         float t = Time.time + phase;
+         visual.localPosition = homePosition + Vector3.up * (Mathf.Sin(t * 1.8f) * bobHeight);
+@@ -83,8 +84,8 @@
+         if (collected || !isActiveAndEnabled || !pickCollider || !pickCollider.enabled ||
+             !swimmer || !swimmer.isActiveAndEnabled || !swimmer.player || swimmer.player.IsDead ||
+-            !swimmer.IsSwimmingNow || JourneyRideSession.IsOccupied ||
++            JourneyRideSession.IsOccupied ||
+             swimmer.gameObject.scene != gameObject.scene) return false;
+ 
+-        // Strictly less than 2 metres in world-space 3D, not screen distance.
++        // Strictly less than 6 metres in world-space 3D, not screen distance.
+         if ((swimmer.player.transform.position - transform.position).sqrMagnitude >=
+             InteractionDistance * InteractionDistance) return false;
+@@ -93,6 +94,5 @@
+         foreach (var water in JourneyWaterVolume.Active)
+             if (water && water.gameObject.scene == gameObject.scene &&
+-                water.ContainsWaterAt(transform.position) &&
+-                water.ContainsHorizontal(swimmer.player.transform.position)) return true;
++                water.ContainsWaterAt(transform.position)) return true;
+         return false;
+     }
+@@ -115,4 +115,5 @@
+         if (receiver != null) receiver.AddCoins(Reward);
+         else JourneyCoinWallet.Add(Reward);
++        JourneySeaPoints.Show(swimmer.player.transform, view, Reward);
+         PlayChime();
+         StartCoroutine(PickupEffect(view));
+@@ -160,4 +161,5 @@
+         label.fontStyle = FontStyle.Bold; label.color = new Color(1f, .88f, .33f, 1f);
+         label.text = "+100";
++        labelObject.SetActive(false); // The player HUD now shows this reward.
+         var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+         if (font) { label.font = font; label.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs
+--- a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs
+@@ -39,5 +39,5 @@
+         }
+         return menu && menu.IsGameplayActive && Time.timeScale > 0f && swimmer &&
+-            swimmer.IsSwimmingNow && swimmer.player && !swimmer.player.IsDead &&
++            swimmer.player && !swimmer.player.IsDead &&
+             !JourneyRideSession.IsOccupied && !JourneyRadialMenu.IsOpen && !JourneyQuranReader.IsOpen &&
+             !LightBrushPuzzle.IsMovementBlocked && View;
+diff --git a/Assets/Game/Resources/JourneyReefSkin.shader b/Assets/Game/Resources/JourneyReefSkin.shader
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Resources/JourneyReefSkin.shader
+@@ -0,0 +1,48 @@
++Shader "Journey/ReefSkin" {
++ Properties { [HideInInspector] _Motion ("Tail motion", Vector) = (0,0,0,0) }
++ SubShader {
++  Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
++  Pass {
++   Tags { "LightMode"="SRPDefaultUnlit" }
++   Cull Off
++   HLSLPROGRAM
++   #pragma vertex vert
++   #pragma fragment frag
++   #pragma multi_compile_fog
++   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
++   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
++   CBUFFER_START(UnityPerMaterial)
++    float4 _Motion;
++   CBUFFER_END
++   struct V { float4 p:POSITION; float3 n:NORMAL; float4 color:COLOR; };
++   struct F { float4 p:SV_POSITION; float3 world:TEXCOORD0; half3 normal:TEXCOORD1; half4 tint:COLOR; half fog:TEXCOORD2; };
++   F vert(V v) {
++    F f;
++    float tail = saturate(.45-v.p.z);
++    float theta = _Motion.x - 5.7*tail;
++    float swing = sin(theta)*_Motion.y + _Motion.z;
++    v.p.x += swing*tail*tail;
++    v.n.z += v.n.x*(2*tail*swing-5.7*tail*tail*cos(theta)*_Motion.y);
++    f.world = TransformObjectToWorld(v.p.xyz);
++    f.p = TransformWorldToHClip(f.world);
++    f.normal = TransformObjectToWorldNormal(v.n);
++    f.tint = v.color;
++    f.fog = ComputeFogFactor(f.p.z);
++    return f;
++   }
++   half4 frag(F i, FRONT_FACE_TYPE side : FRONT_FACE_SEMANTIC):SV_Target {
++    float3 n = normalize(i.normal)*IS_FRONT_VFACE(side,1,-1);
++    Light sun=GetMainLight();
++    half3 view=GetWorldSpaceNormalizeViewDir(i.world);
++    float2 p=i.world.xz*3.6;
++    half wave=pow(saturate(.5+.25*sin(p.x+sin(p.y+_Time.y))+.25*cos(p.y*1.3-_Time.y)),8);
++    half edge=pow(1-saturate(dot(n,view)),3);
++    half sunlit=saturate(dot(n,sun.direction));
++    half3 lit=i.tint.rgb*(half3(.38,.52,.61)+sun.color*sunlit*.62+wave*saturate(n.y)*.42);
++    lit+=half3(.08,.24,.31)*edge + .28*pow(saturate(dot(reflect(-sun.direction,n),view)),34);
++    return half4(MixFog(lit,i.fog),1);
++   }
++   ENDHLSL
++  }
++ }
++}
+diff --git a/Assets/Game/Resources/JourneyReefSkin.shader.meta b/Assets/Game/Resources/JourneyReefSkin.shader.meta
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Resources/JourneyReefSkin.shader.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: c03da492e39058758934f214b7c26c16
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyReef.cs b/Assets/Game/Scripts/SeaTreasures/JourneyReef.cs
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyReef.cs
+@@ -0,0 +1,312 @@
++using System.Collections.Generic;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++// Spawn in the active play area. No rigid bodies, NavMesh or changes to the collision matrix.
++public sealed class JourneyReef : MonoBehaviour
++{
++    const string Grade = "First Grade of Elementary School";
++    [Range(1,40)] public int fishCount=16;
++    [Range(1,6)] public int sharkCount=2;
++    public static bool RangedAllowed(Scene scene) => !JourneyPlayerSwimming.IsSwimming || scene.name==Grade;
++    static readonly List<JourneyReef> reefs=new List<JourneyReef>();
++    static readonly int Motion=Shader.PropertyToID("_Motion");
++    readonly List<Animal> group=new List<Animal>();
++    readonly Mesh[] shapes=new Mesh[3];
++    JourneyPlayerSwimming swimmer;
++    JourneyMenuController menu;
++    JourneyWaterVolume sea;
++    LightBrushPuzzle scores;
++    Material skin;
++    float nextSpawn;
++    int spawnedFish, spawnedSharks;
++    Transform Player => swimmer.player.transform;
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++    static void ResetReefs() { reefs.Clear(); SceneManager.sceneLoaded-=Loaded; }
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
++    static void Listen() { SceneManager.sceneLoaded+=Loaded; }
++    static void Loaded(Scene scene,LoadSceneMode mode)
++    {
++        if(scene.name!=Grade) return;
++        foreach(var reef in Object.FindObjectsByType<JourneyReef>(FindObjectsInactive.Include,FindObjectsSortMode.None))
++            if(reef.gameObject.scene==scene) return;
++        var root=new GameObject("Journey Reef");
++        SceneManager.MoveGameObjectToScene(root,scene);
++        root.AddComponent<JourneyReef>();
++    }
++    void OnEnable(){if(!reefs.Contains(this)) reefs.Add(this);}
++    bool inWater;
++    bool InWaterNow => swimmer && swimmer.isActiveAndEnabled && swimmer.player &&
++        !swimmer.player.IsDead && swimmer.IsSwimmingNow && !JourneyRideSession.IsOccupied;
++    void SetWaterState(bool value)
++    {
++        if(inWater==value) return;
++        inWater=value;
++        for(int i=group.Count-1;i>=0;i--)
++        {
++            var a=group[i];
++            if(!a.live || !a.root)
++            {
++                if(a.root) Destroy(a.root.gameObject);
++                group.RemoveAt(i);
++                continue;
++            }
++            a.root.gameObject.SetActive(value);
++        }
++    }
++    void OnDisable(){SetWaterState(false);reefs.Remove(this);}
++    void OnDestroy()
++    {
++        if(skin) Destroy(skin);
++        foreach(var mesh in shapes) if(mesh) Destroy(mesh);
++    }
++    T Local<T>() where T:Component
++    {
++        foreach(var x in Object.FindObjectsByType<T>(FindObjectsInactive.Include,FindObjectsSortMode.None))
++            if(x.gameObject.scene==gameObject.scene) return x;
++        return null;
++    }
++    void Start()
++    {
++        menu=Local<JourneyMenuController>(); scores=Local<LightBrushPuzzle>();
++        foreach(var s in Object.FindObjectsByType<JourneyPlayerSwimming>(FindObjectsInactive.Include,FindObjectsSortMode.None))
++            if(s.gameObject.scene==gameObject.scene && s.player && s.player.IsPlayer) {swimmer=s;break;}
++        if(!swimmer || !menu)
++        {
++            Debug.LogError("Journey Reef needs the player swimmer and menu.",this);
++            enabled=false;
++        }
++    }
++    void PrepareVisuals()
++    {
++        Shader shader=Resources.Load<Shader>("JourneyReefSkin");
++        if(!shader || !shader.isSupported)
++        {
++            Debug.LogError("Journey Reef needs its URP shader, player swimmer and menu.",this);
++            enabled=false;return;
++        }
++        skin=new Material(shader);
++        for(int i=0;i<3;i++) shapes[i]=new JourneyReefMesh().Build(i);
++    }
++    static bool Space(JourneyWaterVolume water,Vector3 p,float r)
++    {
++        return water && water.ContainsHorizontal(p,r) && p.y+r<water.SurfaceY &&
++            water.ContainsWaterAt(p-Vector3.up*r) &&
++            !Physics.CheckSphere(p,r,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
++    }
++    bool Spawn(bool shark)
++    {
++        float length=shark?Random.Range(2.65f,3.4f):Random.Range(.76f,1.24f);
++        float r=length*.57f;
++        Vector3 origin=Player.position;
++        Vector3 heading=Vector3.ProjectOnPlane(Player.forward,Vector3.up).normalized;
++        if(heading.sqrMagnitude<.01f) heading=Vector3.forward;
++        for(int j=0;j<8;j++)
++        {
++            float angle=Random.Range(-1f,1f)*(j<4?62f:180f);
++            Vector3 p=origin+Quaternion.Euler(0,angle,0)*heading*Random.Range(shark?9f:4f,shark?17f:12f);
++            if(!shark && group.Count>1 && j<4)
++            {
++                var leader=group[Random.Range(0,group.Count)];
++                if(leader.live && !leader.shark && (leader.Pos-origin).sqrMagnitude<225)
++                    p=leader.Pos+Random.insideUnitSphere*3f;
++            }
++            p.y=Mathf.Min(sea.SurfaceY-r-.45f,origin.y+Random.Range(-4f,1.5f));
++            if(!Space(sea,p,r)) continue;
++            // Reject points buried below the terrain, including inside a closed collider.
++            Vector3 top=new Vector3(p.x,sea.SurfaceY+.1f,p.z);
++            if(Physics.Linecast(top,p,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
++            bool near=false;
++            foreach(var a in group) if(a.live && (a.Pos-p).sqrMagnitude<Mathf.Pow(r+a.length*.52f,2)){near=true;break;}
++            if(near || (p-origin).sqrMagnitude<9f)continue;
++            int type=shark?2:spawnedFish%2;
++            var go=new GameObject(shark?"Reef Shark":type==0?"Turquoise Butterfly":"Amber Butterfly",typeof(MeshFilter),typeof(MeshRenderer));
++            go.transform.SetParent(transform,false);
++            go.transform.position=p;
++            go.transform.localScale=Vector3.one*length;
++            go.transform.rotation=Quaternion.LookRotation(Quaternion.Euler(0,Random.Range(-105f,105f),0)*heading);
++            go.GetComponent<MeshFilter>().sharedMesh=shapes[type];
++            var renderer=go.GetComponent<MeshRenderer>();
++            renderer.sharedMaterial=skin;
++            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
++            group.Add(new Animal(this,renderer,shark,length));
++            return true;
++        }
++        return false;
++    }
++    void Update()
++    {
++        if(!InWaterNow)
++        {
++            SetWaterState(false);
++            return;
++        }
++        if(!menu || !menu.IsGameplayActive || Time.timeScale<=0f) return;
++        if(!sea || !sea.ContainsHorizontal(Player.position))
++            sea=JourneyWaterVolume.FindAt(Player.position,gameObject.scene);
++        if(!sea || !sea.IsUsable) { SetWaterState(false); return; }
++        if(!skin) PrepareVisuals();
++        if(!skin) return;
++        SetWaterState(true);
++        if(Time.time>=nextSpawn && sea.ContainsHorizontal(Player.position) && Player.position.y<sea.SurfaceY+3f)
++        {
++            nextSpawn=Time.time+.22f;
++            if(spawnedFish<fishCount && Spawn(false)) spawnedFish++;
++            if(spawnedSharks<sharkCount && Spawn(true)) spawnedSharks++;
++            for(int index=group.Count-1;index>=0;index--)
++            {
++                var a=group[index];
++                if(!a.live || (a.Pos-Player.position).sqrMagnitude<=50*50) continue;
++                // Recycle a distant living individual only, never a defeated one.
++                if(a.shark)spawnedSharks--;else spawnedFish--;
++                a.live=false;Destroy(a.root.gameObject);group.RemoveAt(index);break;
++            }
++        }
++        float dt=Mathf.Min(.06f,Time.deltaTime);
++        for(int i=group.Count-1;i>=0;i--)
++            if(!group[i].Step(dt)) group.RemoveAt(i);
++    }
++    internal static bool ClearPath(Vector3 start,Vector3 end,Transform owner)
++    {
++        Vector3 d=end-start;
++        foreach(var h in Physics.RaycastAll(start,d.normalized,d.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
++            if(!h.transform.IsChildOf(owner)) return false;
++        return true;
++    }
++    // Swept projectile vs three body sections. The caller clips the distance at the first solid obstacle.
++    internal static Animal Trace(Scene scene,Ray ray,ref float limit,float radius)
++    {
++        Animal best=null;
++        foreach(var reef in reefs)
++        {
++            if(!reef || reef.gameObject.scene!=scene || !reef.isActiveAndEnabled || !reef.inWater || !reef.InWaterNow) continue;
++            foreach(var a in reef.group)
++            {
++                if(!a.live || !a.root) continue;
++                Vector3 center=a.Pos-ray.origin;
++                if(center.sqrMagnitude>(limit+a.length)*(limit+a.length)) continue;
++                for(int i=-1;i<=1;i++)
++                {
++                    var rel=center+a.root.forward*((.06f+i*.235f)*a.length);
++                    float r=radius+a.length*(a.shark? 0.142f:.184f)*(i==0?1f:.86f);
++                    float along=Vector3.Dot(ray.direction,rel);
++                    float disc=r*r-rel.sqrMagnitude+along*along;
++                    if(disc<0) continue;
++                    float half=Mathf.Sqrt(disc);
++                    if(along+half<0)continue;
++                    float d=Mathf.Max(0,along-half);
++                    if(d>=limit)continue;
++                    limit=d;best=a;
++                }
++            }
++        }
++        return best;
++    }
++    internal sealed class Animal
++    {
++        readonly JourneyReef reef;
++        readonly Renderer model;
++        readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
++        internal readonly Transform root;
++        internal readonly bool shark;
++        internal readonly float length;
++        internal bool live=true;
++        internal Vector3 Pos=>root.position;
++        Vector3 desired;
++        float phase,speed,think,bank,death,seed;
++        public Animal(JourneyReef owner,Renderer mr,bool big,float size)
++        {
++            reef=owner;model=mr;root=mr.transform;shark=big;length=size;
++            phase=seed=Random.value*6.28f;speed=big?1.7f:1f;
++            desired=root.forward;think=Random.value*.16f;
++        }
++        internal bool Strike()
++        {
++            if(!live || !root || !reef || !reef.inWater || !reef.InWaterNow) return false;
++            live=false;
++            if(reef.scores) reef.scores.AddCoins(200);
++            else JourneyCoinWallet.Add(200);
++            JourneySeaPoints.Show(reef.Player,reef.swimmer.viewCamera,200);
++            return true;
++        }
++        float pace=1;
++        void Steer()
++        {
++            Vector3 p=Pos,f=root.forward,cohesion=Vector3.zero,align=Vector3.zero,avoid=Vector3.zero;
++            int count=0;
++            foreach(var b in reef.group)
++            {
++                if(b==this || !b.live)continue;
++                Vector3 d=b.Pos-p;float sq=d.sqrMagnitude;
++                if(sq>49f)continue;
++                if(sq<Mathf.Pow(.85f*(length+b.length),2) || (!shark && b.shark && sq<25))
++                    avoid-=d/(.14f+sq)*(b.shark?4f:1.6f);
++                if(shark || b.shark) continue;
++                cohesion+=d;align+=b.root.forward;count++;
++            }
++            Vector3 toPlayer=reef.Player.position-p;
++            float dist=toPlayer.magnitude;
++            bool flee=dist<(shark?2.8f:2.4f);
++            pace=(shark?1.78f:1.02f)*(.84f+.32f*Mathf.PerlinNoise(seed,Time.time*.45f))*(flee?2.15f:1f);
++            float yaw=(Mathf.PerlinNoise(seed,Time.time*.32f)-.5f)*92f;
++            Vector3 dir=Quaternion.Euler(0,yaw,0)*f;
++            dir.y=.4f*Mathf.Sin(Time.time*.63f+seed);
++            if(count>0)dir+=align/count*.69f+cohesion/count*.145f;
++            dir+=avoid;
++            if(flee) dir-=toPlayer.normalized*3f;
++            if(dist>15f)dir+=toPlayer.normalized*Mathf.Min(3,(dist-15)*.32f);
++            float r=length*.55f;
++            if(p.y>reef.sea.SurfaceY-r-.7f)dir.y-=1.7f;
++            float look=r+pace*1.3f;
++            if(!Space(reef.sea,p+f*look,r) || Physics.SphereCast(p,r*.8f,f,out _,look,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
++            {
++                float best=float.NegativeInfinity;Vector3 escape=-f;
++                for(int i=0;i<10;i++)
++                {
++                    Vector3 option=Quaternion.Euler(0,(i%2==0?1:-1)*(40f+32f*(i/2)),0)*f;
++                    option.y=i%3==0? 0.38f:-.24f;option.Normalize();
++                    if(!Space(reef.sea,p+option*look,r))continue;
++                    float score=Vector3.Dot(option,dir.normalized)+Vector3.Dot(option,f);
++                    if(score>best){best=score;escape=option;}
++                }
++                dir=escape;
++            }
++            dir.y=Mathf.Clamp(dir.y,-.46f,.46f);
++            desired=dir.sqrMagnitude>.001f?dir.normalized:f;
++        }
++        internal bool Step(float dt)
++        {
++            if(!root)return false;
++            if(!live)
++            {
++                death+=dt;
++                root.Rotate(0,0,dt*240f);
++                root.localScale=Vector3.one*length*(1-Mathf.SmoothStep(0,1,death/.48f));
++                if(death>=.48f){Object.Destroy(root.gameObject);return false;}
++                return true;
++            }
++            think-=dt;
++            if(think<=0){think=.14f+seed*.013f;Steer();}
++            float turn=Vector3.Dot(root.right,desired);
++            if(Vector3.Dot(root.forward,desired)<-.96f)
++                desired=(desired+.4f*root.right).normalized;
++            bank=Mathf.Lerp(bank,-turn*23f,dt*5);
++            Vector3 dir=Vector3.RotateTowards(root.forward,desired,dt*(shark?1.04f:2.6f),0);
++            dir.y=Mathf.Clamp(dir.y,-.52f,.52f);dir.Normalize();
++            root.rotation=Quaternion.LookRotation(dir,Vector3.up)*Quaternion.Euler(0,0,bank);
++            speed=Mathf.MoveTowards(speed,pace,dt*2.5f);
++            Vector3 next=Pos+dir*(speed*dt);
++            if(Space(reef.sea,next,length*.54f))root.position=next;
++            else
++            {
++                speed*=.8f;
++                if(think<.05f) think=0;
++                desired=Quaternion.AngleAxis(seed>3.14f?105f:-105f,Vector3.up)*dir;
++            }
++            phase+=dt*(shark?3.6f:5.2f)*(1f+speed/length);
++            block.SetVector(Motion,new Vector4(phase,shark? 0.112f:.154f,-turn*.12f,0));
++            model.SetPropertyBlock(block);
++            return true;
++        }
++    }
++}
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyReef.cs.meta b/Assets/Game/Scripts/SeaTreasures/JourneyReef.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyReef.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a095675807f854d3ab0c840a4aab2d42
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyReefMesh.cs b/Assets/Game/Scripts/SeaTreasures/JourneyReefMesh.cs
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyReefMesh.cs
+@@ -0,0 +1,86 @@
++using System.Collections.Generic;
++using UnityEngine;
++
++// +Z is the nose. Vertices are expressed in body lengths.
++internal sealed class JourneyReefMesh
++{
++    readonly List<Vector3> v = new List<Vector3>();
++    readonly List<Color> colors = new List<Color>();
++    readonly List<int> tri = new List<int>();
++    int Add(Vector3 p, Color c) { v.Add(p); colors.Add(c.linear); return v.Count-1; }
++    void Face(int a,int b,int c) { tri.Add(a);tri.Add(b);tri.Add(c); }
++    void Fin(Vector3 a, Vector3 b, Vector3 c, Color root, Color tip)
++    {
++        int i=Add(a,root); Add(b,root); Add(c,tip);
++        Face(i,i+1,i+2);
++    }
++    void Eye(Vector3 o, Vector3 size, Color c)
++    {
++        for(int j=0;j<=6;j++)
++        {
++            float lat=(j/6f-.5f)*Mathf.PI;
++            for(int i=0;i<10;i++)
++            {
++                float a=i*Mathf.PI*.2f;
++                int k=Add(o+Vector3.Scale(size,new Vector3(Mathf.Cos(a)*Mathf.Cos(lat),Mathf.Sin(lat),Mathf.Sin(a)*Mathf.Cos(lat))),c);
++                if(j==0) continue;
++                int next=i==9?k-9:k+1;
++                Face(k-10,k,next); Face(k-10,next,next-10);
++            }
++        }
++    }
++    public Mesh Build(int type)
++    {
++        bool shark=type==2;
++        Color back=shark?new Color(.11f,.24f,.34f):type==0?new Color(.03f,.29f,.64f):new Color(.89f,.21f,.045f);
++        Color flank=shark?new Color(.43f,.61f,.69f):type==0?new Color(.05f,.85f,.83f):new Color(1,.64f,.09f);
++        Color belly=new Color(.89f,.97f,.91f);
++        Color fin=shark?back:new Color(1,.67f,.075f);
++        float[] z={-.39f,-.33f,-.26f,-.17f,-.09f,0,.07f,.13f,.18f,.23f,.28f,.32f,.36f,.39f,.42f,.45f,.47f};
++        float[] width={.006f,.022f,.035f,.05f,.068f,.082f,.09f,.096f,.098f,.096f,.09f,.082f,.073f,.063f,.048f,.028f,.002f};
++        float high=shark?1.04f:1.92f;
++        const int sides=16;
++        for(int j=0;j<z.Length;j++)
++        for(int i=0;i<sides;i++)
++        {
++            float angle=i*2*Mathf.PI/sides, y=Mathf.Sin(angle), x=Mathf.Cos(angle);
++            float w=width[j];
++            Color c=Color.Lerp(flank,back,Mathf.SmoothStep(0,1,Mathf.Clamp01(y*1.3f)));
++            c=Color.Lerp(c,belly,Mathf.Clamp01((-y-.13f)*2.25f));
++            if(!shark && (j==3 || j==6 || j==9) && y>-.42f) c=Color.Lerp(c,type==0?back:belly,.88f);
++            if(shark && i%8==0 && j>=13) c=back;
++            int k=Add(new Vector3(w*x,w*y*high,z[j]),c);
++            if(j==0) continue;
++            int next=i==sides-1?k-sides+1:k+1;
++            Face(k-sides,next-sides,k); Face(k,next-sides,next);
++        }
++        for(int i=1;i<sides-1;i++)
++        {
++            Face(0,i+1,i);int k=v.Count-sides;Face(k,k+i,k+i+1);
++        }
++        // Swept dorsal, rear stabilizer and two tails with different lobe lengths.
++        Fin(new Vector3(0,.044f,-.12f),new Vector3(0,.08f*high,.14f),new Vector3(0,shark? 0.242f:.258f,-.105f),back,fin);
++        Fin(new Vector3(0,.02f,-.29f),new Vector3(0,.04f,-.19f),new Vector3(0,.084f,-.29f),back,fin);
++        for(int s=-1;s<=1;s+=2)
++        {
++            Fin(new Vector3(0,0,-.432f),new Vector3(0,s*.019f,-.30f),new Vector3(0,s*(shark && s<0? 0.114f:.171f),-.53f),flank,fin);
++            Fin(new Vector3(.065f*s,-.028f,.2f),new Vector3(.05f*s,-.035f,.01f),new Vector3((shark? 0.286f:.182f)*s,-.085f,-.101f),flank,back);
++            Fin(new Vector3(.045f*s,-.035f,-.08f),new Vector3(0,-.032f,-.20f),new Vector3(.098f*s,-.088f,-.22f),flank,fin);
++            float r=shark? 0.014f:.028f;
++            Vector3 eye=new Vector3(.071f*s,.017f,.355f);
++            Eye(eye,Vector3.one*r,belly);
++            Eye(eye+new Vector3(s*r*.54f,0,r*.22f),Vector3.one*r*.8f,new Color(.01f,.04f,.08f));
++            Eye(eye+new Vector3(s*r*1.22f,r*.32f,r*.36f),Vector3.one*r*.2f,Color.white);
++            if(shark) for(int j=0;j<5;j++)
++            {
++                float a=.16f+j*.015f;
++                Fin(new Vector3(.099f*s,0,a),new Vector3(.098f*s,0,a+.007f),new Vector3(.089f*s,.046f,a-.009f),back,back);
++                Fin(new Vector3(.099f*s,0,a),new Vector3(.098f*s,0,a+.007f),new Vector3(.093f*s,-.03f,a+.003f),back,back);
++            }
++        }
++        var mesh=new Mesh {name=shark?"Reef shark":"Butterfly fish"};
++        mesh.SetVertices(v);mesh.SetColors(colors);mesh.SetTriangles(tri,0);mesh.RecalculateNormals();
++        mesh.bounds=new Bounds(Vector3.zero,new Vector3(1.2f,.65f,1.2f));
++        return mesh;
++    }
++}
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyReefMesh.cs.meta b/Assets/Game/Scripts/SeaTreasures/JourneyReefMesh.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyReefMesh.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 375422aef91a593db2e780bd7f9f1e93
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyReefSetup.cs b/Assets/Game/Scripts/SeaTreasures/JourneyReefSetup.cs
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyReefSetup.cs
+@@ -0,0 +1,111 @@
++#if UNITY_EDITOR
++using UnityEditor;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++internal static class JourneyReefSetup
++{
++    [MenuItem("Quran Kids/Sea/Validate Reef")]
++    static void Validate()
++    {
++        var shader=Resources.Load<Shader>("JourneyReefSkin");
++        if(!shader || ShaderUtil.ShaderHasError(shader) || !shader.isSupported)
++        { Debug.LogError("Check the JourneyReefSkin shader and active URP renderer."); return; }
++        for(int i=0;i<3;i++)
++        {
++            Mesh mesh=new JourneyReefMesh().Build(i);
++            try
++            {
++                if(mesh.vertexCount<250 || mesh.normals.Length!=mesh.vertexCount || mesh.colors.Length!=mesh.vertexCount)
++                    throw new System.InvalidOperationException("Invalid reef mesh");
++                foreach(var v in mesh.vertices)
++                    if(!mesh.bounds.Contains(v)) throw new System.InvalidOperationException("Reef mesh bounds");
++                foreach(int index in mesh.triangles)
++                    if(index<0 || index>=mesh.vertexCount)throw new System.InvalidOperationException("Reef mesh index");
++            }
++            finally { Object.DestroyImmediate(mesh); }
++        }
++        int count=0;
++        var ids=new System.Collections.Generic.HashSet<string>();
++        foreach(var gem in Object.FindObjectsByType<JourneySeaTreasure>(FindObjectsInactive.Include,FindObjectsSortMode.None))
++        {
++            if(gem.gameObject.scene!=SceneManager.GetActiveScene()) continue;
++            count++;
++            if(!gem.visual || !gem.isActiveAndEnabled || !gem.TryGetComponent<SphereCollider>(out var pick) || !pick.enabled)
++                Debug.LogWarning("Check this treasure's visual, collider and enabled state.",gem);
++            if(!string.IsNullOrEmpty(gem.CollectibleId) && !ids.Add(gem.CollectibleId))
++                Debug.LogWarning("Duplicate treasure ID. This pair shares saved progress.",gem);
++            bool wet=false;
++            foreach(var w in Object.FindObjectsByType<JourneyWaterVolume>(FindObjectsSortMode.None))
++                if(w.gameObject.scene==gem.gameObject.scene && w.ContainsWaterAt(gem.transform.position)) wet=true;
++            if(!wet)Debug.LogWarning("Treasure center outside the water volume.",gem);
++        }
++        if(count==0)Debug.LogWarning("Run Setup First Grade Reef or place treasure prefabs.");
++        Debug.Log($"Reef geometry and shader checked. Treasures in scene: {count}. Check Console warnings.");
++    }
++
++    [MenuItem("Quran Kids/Sea/Setup First Grade Reef")]
++    static void Setup()
++    {
++        var scene=SceneManager.GetActiveScene();
++        if(Application.isPlaying || scene.name!="First Grade of Elementary School")
++        {
++            Debug.LogWarning("Open First Grade of Elementary School outside Play Mode.");return;
++        }
++        JourneyWaterVolume sea=null;
++        JourneyReef reef=null;
++        int gems=0;
++        foreach(var root in scene.GetRootGameObjects())
++        {
++            if(!sea)sea=root.GetComponentInChildren<JourneyWaterVolume>(true);
++            if(!reef)reef=root.GetComponentInChildren<JourneyReef>(true);
++            gems+=root.GetComponentsInChildren<JourneySeaTreasure>(true).Length;
++        }
++        if(!sea || !sea.IsUsable){Debug.LogError("A usable JourneyWaterVolume is required.");return;}
++        if(!reef)
++        {
++            var g=new GameObject("Journey Reef");
++            Undo.RegisterCreatedObjectUndo(g,"Create reef");
++            reef=Undo.AddComponent<JourneyReef>(g);
++        }
++        Selection.activeObject=reef;
++        if(gems>0){Debug.Log($"Kept all {gems} existing treasures. Save the scene.");return;}
++        string[] names={"Pearl of Light","Ocean Star","Noor Crystal"};
++        var prefabs=new GameObject[3];
++        for(int i=0;i<3;i++)
++        {
++            prefabs[i]=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Game/SeaTreasures/"+names[i]+".prefab");
++            if(!prefabs[i] || !prefabs[i].GetComponent<JourneySeaTreasure>())
++            {Debug.LogError("Missing treasure prefab "+names[i]);return;}
++        }
++        Physics.SyncTransforms();
++        var box=sea.Region;
++        var rng=new System.Random(7296);
++        var positions=new System.Collections.Generic.List<Vector3>();
++        for(int i=0;i<600 && positions.Count<18;i++)
++        {
++            Vector3 p=box.transform.TransformPoint(box.center+new Vector3(
++                ((float)rng.NextDouble()-.5f)*box.size.x*.94f,0,((float)rng.NextDouble()-.5f)*box.size.z*.94f));
++            p.y=sea.SurfaceY-.15f;
++            if(!Physics.Raycast(p,Vector3.down,out var hit,p.y-box.bounds.min.y,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
++            if(hit.normal.y<.66f || hit.distance<2f || hit.rigidbody) continue;
++            p=hit.point+Vector3.up*.82f;
++            if(!sea.ContainsWaterAt(p) || Physics.CheckSphere(p,.59f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
++            if(positions.Exists(other=>(other-p).sqrMagnitude<25f)) continue;
++            int type=positions.Count%3;
++            var g=(GameObject)PrefabUtility.InstantiatePrefab(prefabs[type],scene);
++            Undo.RegisterCreatedObjectUndo(g,"Place sea treasure");
++            g.transform.position=p;
++            var gem=g.GetComponent<JourneySeaTreasure>();
++            gem.SetEditorId(System.Guid.NewGuid().ToString("N"));
++            PrefabUtility.RecordPrefabInstancePropertyModifications(gem);
++            PrefabUtility.RecordPrefabInstancePropertyModifications(g.transform);
++            positions.Add(p);
++        }
++        EditorSceneManager.MarkSceneDirty(scene);
++        Debug.Log($"Placed {positions.Count} treasures. Inspect positions and save the scene.");
++        if(positions.Count<3)Debug.LogWarning("Too few clear seabed positions. Place the missing prefabs manually.");
++    }
++}
++#endif
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyReefSetup.cs.meta b/Assets/Game/Scripts/SeaTreasures/JourneyReefSetup.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyReefSetup.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 06b71a3cf94457a2a6a350aa86a21108
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaPoints.cs b/Assets/Game/Scripts/SeaTreasures/JourneySeaPoints.cs
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaPoints.cs
+@@ -0,0 +1,103 @@
++using UnityEngine;
++using UnityEngine.UI;
++using UnityEngine.SceneManagement;
++
++public sealed class JourneySeaPoints : MonoBehaviour
++{
++    Transform player, head;
++    RectTransform panel;
++    Camera view;
++    CanvasGroup fade;
++    float elapsed;
++    static float last;
++    static int lane;
++    // Resolve just once per scene, even with many treasures. Test squared distance
++    // each frame for a hard 15 m cutoff, without disabling the pickup or its collider.
++    const float AnimationRadius = 15f;
++    static Transform cachedPlayer;
++    static int lookupFrame = -1;
++    static int lookupScene = -1;
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++    static void ResetCache()
++    {
++        cachedPlayer = null;
++        lookupFrame = lookupScene = -1;
++        last = -10f;
++        lane = 0;
++    }
++    internal static bool AnimateNearPlayer(Transform gem)
++    {
++        Scene scene = gem.gameObject.scene;
++        if (!cachedPlayer || cachedPlayer.gameObject.scene != scene || !cachedPlayer.gameObject.activeInHierarchy)
++        {
++            if (lookupScene == scene.handle && Time.frameCount < lookupFrame) return false;
++            lookupScene = scene.handle;
++            lookupFrame = Time.frameCount + 30;
++            cachedPlayer = null;
++            foreach (var swimmer in Object.FindObjectsByType<JourneyPlayerSwimming>(FindObjectsSortMode.None))
++            {
++                if (swimmer.gameObject.scene != scene || !swimmer.player || !swimmer.player.IsPlayer) continue;
++                cachedPlayer = swimmer.player.transform;
++                lookupFrame = -1;
++                break;
++            }
++        }
++        return cachedPlayer && (cachedPlayer.position - gem.position).sqrMagnitude <= AnimationRadius * AnimationRadius;
++    }
++    public static void Show(Transform player, Camera view, int amount)
++    {
++        if(!player) return;
++        var root=new GameObject("Sea reward",typeof(RectTransform),typeof(Canvas),typeof(CanvasGroup));
++        SceneManager.MoveGameObjectToScene(root,player.gameObject.scene);
++        var canvas=root.GetComponent<Canvas>();
++        canvas.renderMode=RenderMode.ScreenSpaceOverlay;
++        canvas.sortingOrder=29000;
++        var points=root.AddComponent<JourneySeaPoints>();
++        points.fade=root.GetComponent<CanvasGroup>();
++        points.fade.blocksRaycasts=false;
++        points.fade.interactable=false;
++        points.player=player;points.view=view;
++        foreach(var a in player.GetComponentsInChildren<Animator>())
++        {
++            if(!a.isHuman || !a.avatar || !a.avatar.isValid)continue;
++            points.head=a.GetBoneTransform(HumanBodyBones.Head);
++            if(points.head)break;
++        }
++        var go=new GameObject("Points",typeof(RectTransform),typeof(Text),typeof(Outline));
++        points.panel=go.GetComponent<RectTransform>();
++        points.panel.SetParent(root.transform,false);
++        points.panel.anchorMin=points.panel.anchorMax=Vector2.zero;
++        points.panel.sizeDelta=new Vector2(380,112);
++        var text=go.GetComponent<Text>();
++        text.raycastTarget=false;
++        text.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
++        text.fontSize=68;text.fontStyle=FontStyle.Bold;
++        text.alignment=TextAnchor.MiddleCenter;
++        text.text="+"+amount;
++        text.color=amount==200?new Color(.33f,1,.94f):new Color(1,.87f,.19f);
++        var outline=go.GetComponent<Outline>();
++        outline.effectDistance=new Vector2(3,-3);
++        outline.effectColor=new Color(.035f,.088f,.18f,.96f);
++        lane=Time.unscaledTime-last<.45f?(lane+1)%3:0;
++        last=Time.unscaledTime;points.slot=lane;
++        points.fade.alpha=0;
++    }
++    int slot;
++    void LateUpdate()
++    {
++        elapsed+=Time.unscaledDeltaTime;
++        float t=elapsed/1.25f;
++        if(!player || t>=1){Destroy(gameObject);return;}
++        if(!view || !view.isActiveAndEnabled)view=Camera.main;
++        if(!view){fade.alpha=0;return;}
++        var pos=view.WorldToScreenPoint(head?head.position:player.position+Vector3.up*.94f);
++        float k=Mathf.Clamp(Screen.height/1050f,.48f,1.7f);
++        if(pos.z<=0){fade.alpha=0;return;}
++        float x=slot==0?0:slot==1?-98:98;
++        float y=65+100*t+(slot==0?0:49);
++        panel.anchoredPosition=new Vector2(Mathf.Clamp(pos.x+x*k,95*k,Screen.width-95*k),
++            Mathf.Clamp(pos.y+y*k,40*k,Screen.height-40*k));
++        panel.localScale=Vector3.one*k*(.82f+.39f*Mathf.Sin(Mathf.Min(1,t*3.8f)*Mathf.PI));
++        fade.alpha=Mathf.Clamp01(t*22)*Mathf.Clamp01((1-t)*3.6f);
++    }
++}
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaPoints.cs.meta b/Assets/Game/Scripts/SeaTreasures/JourneySeaPoints.cs.meta
+new file mode 100644
+--- /dev/null
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaPoints.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a68252a62a56570dbeefd8dcf8adbcc2

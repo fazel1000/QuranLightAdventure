@@ -47,7 +47,7 @@ public sealed class JourneyVehicle : MonoBehaviour
     [Min(0f)] public float coastBrakeResponse = 180f;
     public float Throttle01 => IsOccupied && !frozen ? effectiveThrottle : 0f;
     public float Brake01 => IsOccupied && !frozen ? effectiveBrake : 0f;
-    public bool EffectsActive => Ready && IsOccupied && !frozen && isActiveAndEnabled && Time.timeScale > 0f;
+    public bool EffectsActive => Ready && IsOccupied && !frozen && !IsInWater && isActiveAndEnabled && Time.timeScale > 0f;
     public bool IsBoosting { get; private set; }
     private float coastingTorque;
     [Header("Nitro")]
@@ -66,6 +66,26 @@ public sealed class JourneyVehicle : MonoBehaviour
     private void CancelNitro()
     {
         nitroRequested = false; nitroBurstRemaining = 0f; IsBoosting = false;
+    }
+    [Header("Water and recovery")]
+    [Min(0.1f)] public float tiltedExitDelay = 2.5f;
+    [Min(0.01f)] public float stationarySpeed = 0.25f; // m/s
+    [Min(0.01f)] public float stationaryAngularSpeed = 0.18f; // rad/s
+    [Range(0f, 1f)] public float uprightDot = 0.65f;
+    [Min(0.2f)] public float underwaterSinkSpeed = 1.4f;
+    [Min(0f)] public float underwaterHorizontalDrag = 2.2f;
+    [Min(0f)] public float underwaterAngularDrag = 3f;
+    private float stationaryTime;
+    public JourneyWaterVolume CurrentWater { get; private set; }
+    public bool IsInWater => CurrentWater != null;
+    public bool IsTilted => Vector3.Dot(transform.up, Vector3.up) < uprightDot;
+    public bool CanExit(float maximumSpeedKph)
+    {
+        if (!Ready || Body == null || !IsOccupied) return false;
+        if (IsInWater) return true;
+        if (IsTilted) return stationaryTime >= tiltedExitDelay;
+        return SpeedKph <= maximumSpeedKph &&
+            Body.angularVelocity.sqrMagnitude <= stationaryAngularSpeed * stationaryAngularSpeed;
     }
     [Header("Camera")]
     [Min(1f)] public float cameraDistance = 5f;
@@ -127,13 +147,14 @@ public sealed class JourneyVehicle : MonoBehaviour
     public void SetOccupied(bool occupied)
     {
         IsOccupied = occupied;
+        stationaryTime = 0f;
         ApplyParkingMass();
         CancelNitro();
         reversePedal = false; effectiveThrottle = 0f; effectiveBrake = 0f;
         brake = 1f; // Synthetic parking input must not count as a reverse-button press.
         SetInput(0f, 0f, 1f, false);
         if (engineSource == null) return;
-        if (occupied && engineLoop != null)
+        if (occupied && !IsInWater && engineLoop != null)
         { engineSource.clip = engineLoop; engineSource.loop = true; engineSource.Play(); }
         else engineSource.Stop();
     }
@@ -175,7 +196,14 @@ public sealed class JourneyVehicle : MonoBehaviour
     private void FixedUpdate()
     {
         if (!Ready || frozen || Body.isKinematic) { CancelNitro(); return; }
+        float dt = Time.fixedDeltaTime;
+        bool still = Body.linearVelocity.sqrMagnitude <= stationarySpeed * stationarySpeed &&
+            Body.angularVelocity.sqrMagnitude <= stationaryAngularSpeed * stationaryAngularSpeed;
+        stationaryTime = IsOccupied && still ? stationaryTime + dt : 0f;
         if (parkingApplied == IsOccupied || !IsOccupied && Mathf.Abs(Body.mass - drivingMass * parkedMassMultiplier) > 0.01f) ApplyParkingMass();
+        // Detect the waterline from the actual chassis bounds, not a trigger enter
+        // or a teleport. The collider and wheel suspension remain solid at the seabed.
+        if (ApplyWaterResistance(dt)) return;
         float signedSpeed = Vector3.Dot(Body.linearVelocity, transform.forward) * 3.6f;
         bool grounded = false;
         foreach (Wheel wheel in wheels) if (wheel.collider.isGrounded) { grounded = true; break; }
@@ -249,6 +277,47 @@ public sealed class JourneyVehicle : MonoBehaviour
             Body.AddForce(direction * acceleration, ForceMode.Acceleration);
         }
         if (engineSource != null && IsOccupied) engineSource.pitch = Mathf.Lerp(0.8f, 1.8f, Mathf.Clamp01(speed / maxSpeedKph));
+    }
+    private bool ApplyWaterResistance(float dt)
+    {
+        Bounds hull = bodyCollider.bounds;
+        JourneyWaterVolume volume = JourneyWaterVolume.FindAt(hull.center, gameObject.scene);
+        float immersion = volume != null
+            ? Mathf.Clamp01((volume.SurfaceY - hull.min.y) / Mathf.Max(0.1f, hull.size.y))
+            : 0f;
+        bool wasInWater = IsInWater;
+        CurrentWater = immersion > 0.02f ? volume : null;
+        if (wasInWater != IsInWater && engineSource != null)
+        {
+            if (IsInWater) engineSource.Stop();
+            else if (IsOccupied && engineLoop != null)
+            { engineSource.clip = engineLoop; engineSource.loop = true; engineSource.Play(); }
+        }
+        if (!IsInWater) return false;
+
+        // Gravity is never disabled. Increasing resistance smoothly reduces
+        // momentum and limits free-water fall to a gentle terminal speed.
+        float blend = Mathf.SmoothStep(0f, 1f, immersion);
+        Vector3 velocity = Body.linearVelocity;
+        float verticalDrag = Mathf.Abs(Physics.gravity.y) / Mathf.Max(0.2f, underwaterSinkSpeed);
+        Vector3 planar = Vector3.ProjectOnPlane(velocity, Vector3.up);
+        Body.AddForce(-planar * Mathf.Min(underwaterHorizontalDrag * blend, 1f / dt) -
+            Vector3.up * velocity.y * Mathf.Min(verticalDrag * blend, 1f / dt), ForceMode.Acceleration);
+        Body.AddTorque(-Body.angularVelocity * Mathf.Min(underwaterAngularDrag * blend, 1f / dt), ForceMode.Acceleration);
+
+        // Wheels can still drive through a very shallow shoreline. Once the
+        // hull is sufficiently wet the motor stops; the car sinks even after exit.
+        CancelNitro();
+        if (immersion < 0.25f) return false;
+        reversePedal = false;
+        effectiveThrottle = effectiveBrake = 0f;
+        coastingTorque = 0f;
+        foreach (Wheel wheel in wheels)
+        {
+            wheel.collider.motorTorque = 0f;
+            wheel.collider.brakeTorque = brakeTorque;
+        }
+        return true;
     }
     private void LateUpdate()
     {

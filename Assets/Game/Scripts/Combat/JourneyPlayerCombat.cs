@@ -442,6 +442,13 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
         onRespawn?.Invoke();
     }
 
+    public void RestoreAtVine()
+    {
+        if (CurrentHealth <= 0 || CurrentHealth >= maximumHealth) return;
+        CurrentHealth = maximumHealth;
+        RefreshHealth();
+    }
+
     private void RefreshHealth()
     {
         float ratio = CurrentHealth / (float)Mathf.Max(1, maximumHealth);

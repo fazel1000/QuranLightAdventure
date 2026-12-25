@@ -1,0 +1,32 @@
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
+index 5bfacae..d13d220 100644
+--- a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
+@@ -2,6 +2,12 @@ using UnityEngine;
+ 
+ public sealed partial class JourneyReef
+ {
++    [Header("Whale wake-up")]
++    [Tooltip("Override Whale Shore Point and automatic shore selection.")]
++    [SerializeField] private bool useWhaleWakePosition;
++    [Tooltip("Exact world coordinates of the player's feet. Choose clear, dry ground. No ground snapping.")]
++    [SerializeField] private Vector3 whaleWakePosition;
++
+     bool story, landed, previousControl;
+     float elapsed, previousScale;
+     Vector3 shore, startFeet, destination, forward, cameraOffset;
+@@ -25,6 +31,14 @@ public sealed partial class JourneyReef
+     }
+     bool FindShore()
+     {
++        if(useWhaleWakePosition && float.IsFinite(whaleWakePosition.sqrMagnitude))
++        {
++            shore=whaleWakePosition;
++            forward=whaleShorePoint ? Vector3.ProjectOnPlane(whaleShorePoint.forward,Vector3.up).normalized : Vector3.forward;
++            if(forward.sqrMagnitude<.1f)forward=Vector3.forward;
++            return true;
++        }
++
+         Transform point=whaleShorePoint;
+         if(!point)
+         {

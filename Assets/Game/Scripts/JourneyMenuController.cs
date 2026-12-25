@@ -40,6 +40,52 @@ public sealed class JourneyMenuController : MonoBehaviour
 
     // Kept for the combat setup editor to recover its respawn marker.
     [SerializeField, HideInInspector] private Transform startPoint;
+
+    [Header("First install spawn")]
+    [Tooltip("Use world coordinates for the player's feet on the first start of this installation. Saved progress takes precedence.")]
+    [SerializeField] private bool useFirstInstallPosition;
+    [SerializeField] private Vector3 firstInstallPosition;
+
+#if UNITY_EDITOR
+    [Tooltip("Preview the actual first launch in Play Mode. Untick to return. Position saving pauses during preview.")]
+    [SerializeField] private bool previewFirstInstallSpawn;
+    [SerializeField, HideInInspector] private bool spawnPreviewActive;
+    [SerializeField, HideInInspector] private Vector3 previewReturnFeet;
+    [SerializeField, HideInInspector] private Quaternion previewReturnRotation;
+
+    private Vector3 FirstLaunchFeet => useFirstInstallPosition && float.IsFinite(firstInstallPosition.sqrMagnitude)
+        ? firstInstallPosition : sceneStartPosition;
+
+    private void UpdateSpawnPreview()
+    {
+        if (previewFirstInstallSpawn == spawnPreviewActive || !IsGameplayActive ||
+            !player || !player.isActiveAndEnabled || player.IsDead || player.Driver == null ||
+            Time.timeScale <= 0f || JourneyRideSession.IsOccupied || JourneyPlayerSwimming.IsSwimming ||
+            !player.Player.IsControllable) return;
+
+        if (previewFirstInstallSpawn)
+        {
+            previewReturnFeet = player.Feet;
+            previewReturnRotation = player.transform.rotation;
+        }
+        player.Driver.SetPosition(previewFirstInstallSpawn ? FirstLaunchFeet : previewReturnFeet);
+        player.Driver.SetRotation(previewFirstInstallSpawn ? sceneStartRotation : previewReturnRotation);
+        player.Driver.ResetVerticalVelocity();
+        spawnPreviewActive = previewFirstInstallSpawn;
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        if (!previewFirstInstallSpawn || !useFirstInstallPosition ||
+            !float.IsFinite(firstInstallPosition.sqrMagnitude)) return;
+        Color previous = Gizmos.color;
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireSphere(firstInstallPosition, 0.24f);
+        Gizmos.DrawLine(firstInstallPosition, firstInstallPosition + Vector3.up * 1.6f);
+        Gizmos.color = previous;
+    }
+#endif
+
     private Vector3 sceneStartPosition;
     private Quaternion sceneStartRotation;
     private bool capturedScenePose;
@@ -132,6 +178,9 @@ public sealed class JourneyMenuController : MonoBehaviour
 
     private void LateUpdate()
     {
+#if UNITY_EDITOR
+        UpdateSpawnPreview();
+#endif
         RememberGroundedPose();
         if (poseDirty && Time.unscaledTime >= nextSave) SavePose();
         // Gameplay also uses absolute UI positions for the joystick, camera drag
@@ -182,6 +231,9 @@ public sealed class JourneyMenuController : MonoBehaviour
 
     private void RememberGroundedPose()
     {
+#if UNITY_EDITOR
+        if (spawnPreviewActive) return;
+#endif
         if (!IsGameplayActive || !player || !player.isActiveAndEnabled || player.IsDead ||
             JourneyRideSession.IsOccupied || JourneyPlayerSwimming.IsSwimming ||
             player.Driver == null || !player.Driver.IsGrounded) return;
@@ -198,6 +250,9 @@ public sealed class JourneyMenuController : MonoBehaviour
 
     private void SavePose()
     {
+#if UNITY_EDITOR
+        if (spawnPreviewActive) return;
+#endif
         if (!poseDirty || string.IsNullOrEmpty(resumeKey)) return;
         PlayerPrefs.SetString(resumeKey, JsonUtility.ToJson(lastGrounded));
         PlayerPrefs.Save();
@@ -238,7 +293,29 @@ public sealed class JourneyMenuController : MonoBehaviour
             if (!capturedScenePose) CaptureScenePose();
             var saved = LoadPose();
             Quaternion facing = saved == null ? sceneStartRotation : Quaternion.Euler(0f, saved.yaw, 0f);
-            player.Driver.SetPosition(saved == null ? sceneStartPosition : saved.feet);
+            bool firstStart = saved == null && !PlayerPrefs.HasKey(resumeKey);
+            Vector3 startFeet = saved != null ? saved.feet : sceneStartPosition;
+#if UNITY_EDITOR
+            spawnPreviewActive = previewFirstInstallSpawn;
+            if (spawnPreviewActive)
+            {
+                previewReturnFeet = saved != null ? saved.feet : FirstLaunchFeet;
+                previewReturnRotation = facing;
+                startFeet = FirstLaunchFeet;
+                facing = sceneStartRotation;
+            }
+            else
+#endif
+            if (firstStart && useFirstInstallPosition && float.IsFinite(firstInstallPosition.sqrMagnitude))
+            {
+                startFeet = firstInstallPosition;
+                // Seed the existing save even if the game closes before the first grounded frame.
+                lastGrounded.feet = startFeet;
+                lastGrounded.yaw = facing.eulerAngles.y;
+                poseDirty = true;
+                SavePose();
+            }
+            player.Driver.SetPosition(startFeet);
             player.Driver.SetRotation(facing);
             player.Driver.ResetVerticalVelocity();
             var presets = FindFirstObjectByType<JourneyCameraPresets>(FindObjectsInactive.Include);

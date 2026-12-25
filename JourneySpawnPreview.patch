@@ -1,0 +1,88 @@
+diff --git a/Assets/Game/Scripts/JourneyMenuController.cs b/Assets/Game/Scripts/JourneyMenuController.cs
+--- a/Assets/Game/Scripts/JourneyMenuController.cs
++++ b/Assets/Game/Scripts/JourneyMenuController.cs
+@@ -45,4 +45,44 @@
+     [SerializeField] private Vector3 firstInstallPosition;
+ 
++#if UNITY_EDITOR
++    [Tooltip("Preview the actual first launch in Play Mode. Untick to return. Position saving pauses during preview.")]
++    [SerializeField] private bool previewFirstInstallSpawn;
++    [SerializeField, HideInInspector] private bool spawnPreviewActive;
++    [SerializeField, HideInInspector] private Vector3 previewReturnFeet;
++    [SerializeField, HideInInspector] private Quaternion previewReturnRotation;
++
++    private Vector3 FirstLaunchFeet => useFirstInstallPosition && float.IsFinite(firstInstallPosition.sqrMagnitude)
++        ? firstInstallPosition : sceneStartPosition;
++
++    private void UpdateSpawnPreview()
++    {
++        if (previewFirstInstallSpawn == spawnPreviewActive || !IsGameplayActive ||
++            !player || !player.isActiveAndEnabled || player.IsDead || player.Driver == null ||
++            Time.timeScale <= 0f || JourneyRideSession.IsOccupied || JourneyPlayerSwimming.IsSwimming ||
++            !player.Player.IsControllable) return;
++
++        if (previewFirstInstallSpawn)
++        {
++            previewReturnFeet = player.Feet;
++            previewReturnRotation = player.transform.rotation;
++        }
++        player.Driver.SetPosition(previewFirstInstallSpawn ? FirstLaunchFeet : previewReturnFeet);
++        player.Driver.SetRotation(previewFirstInstallSpawn ? sceneStartRotation : previewReturnRotation);
++        player.Driver.ResetVerticalVelocity();
++        spawnPreviewActive = previewFirstInstallSpawn;
++    }
++
++    private void OnDrawGizmosSelected()
++    {
++        if (!previewFirstInstallSpawn || !useFirstInstallPosition ||
++            !float.IsFinite(firstInstallPosition.sqrMagnitude)) return;
++        Color previous = Gizmos.color;
++        Gizmos.color = Color.cyan;
++        Gizmos.DrawWireSphere(firstInstallPosition, 0.24f);
++        Gizmos.DrawLine(firstInstallPosition, firstInstallPosition + Vector3.up * 1.6f);
++        Gizmos.color = previous;
++    }
++#endif
++
+     private Vector3 sceneStartPosition;
+     private Quaternion sceneStartRotation;
+@@ -139,4 +179,7 @@
+     private void LateUpdate()
+     {
++#if UNITY_EDITOR
++        UpdateSpawnPreview();
++#endif
+         RememberGroundedPose();
+         if (poseDirty && Time.unscaledTime >= nextSave) SavePose();
+@@ -189,4 +232,7 @@
+     private void RememberGroundedPose()
+     {
++#if UNITY_EDITOR
++        if (spawnPreviewActive) return;
++#endif
+         if (!IsGameplayActive || !player || !player.isActiveAndEnabled || player.IsDead ||
+             JourneyRideSession.IsOccupied || JourneyPlayerSwimming.IsSwimming ||
+@@ -205,4 +251,7 @@
+     private void SavePose()
+     {
++#if UNITY_EDITOR
++        if (spawnPreviewActive) return;
++#endif
+         if (!poseDirty || string.IsNullOrEmpty(resumeKey)) return;
+         PlayerPrefs.SetString(resumeKey, JsonUtility.ToJson(lastGrounded));
+@@ -247,4 +296,15 @@
+             bool firstStart = saved == null && !PlayerPrefs.HasKey(resumeKey);
+             Vector3 startFeet = saved != null ? saved.feet : sceneStartPosition;
++#if UNITY_EDITOR
++            spawnPreviewActive = previewFirstInstallSpawn;
++            if (spawnPreviewActive)
++            {
++                previewReturnFeet = saved != null ? saved.feet : FirstLaunchFeet;
++                previewReturnRotation = facing;
++                startFeet = FirstLaunchFeet;
++                facing = sceneStartRotation;
++            }
++            else
++#endif
+             if (firstStart && useFirstInstallPosition && float.IsFinite(firstInstallPosition.sqrMagnitude))
+             {

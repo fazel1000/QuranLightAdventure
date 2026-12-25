@@ -89,6 +89,22 @@ public sealed class JourneyBearGuide : MonoBehaviour
     }
     private bool HasSettledIn(string name) => bearAnimator && !bearAnimator.IsInTransition(0) &&
         bearAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash("Base Layer." + name);
+    private void LateUpdate()
+    {
+        if (!player || !GameplayAllowed) return;
+        if (!awakeBear && !waking && !speaking && !celebrating) return;
+
+        Vector3 direction = player.position - transform.position;
+        direction.y = 0f;
+        if (direction.sqrMagnitude <= 0.0001f) return;
+
+        Quaternion facing = Quaternion.LookRotation(direction, Vector3.up);
+        transform.rotation = waking
+            ? Quaternion.RotateTowards(transform.rotation, facing,
+                180f * Time.deltaTime / Mathf.Max(0.1f, wakeBlendSeconds))
+            : facing;
+    }
+
     private void Update()
     {
         if (!GameplayAllowed)

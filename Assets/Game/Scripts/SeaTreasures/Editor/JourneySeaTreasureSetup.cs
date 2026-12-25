@@ -40,6 +40,314 @@ public static class JourneySeaTreasureSetup
     [MenuItem("Quran Kids/Sea Treasures/Place Noor Crystal")]
     private static void PlaceCrystal() => Place(2);
 
+    private const float LargeSizeMultiplier = 5f;
+    private const float GroundClearance = .025f;
+    private const float LargeSpacing = 6f;
+
+    [MenuItem("Quran Kids/Sea Treasures/Make All 5x and Snap to Terrain")]
+    private static void UpgradeAndGroundAll()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        { Debug.LogWarning("Exit Play Mode before changing Sea Treasures."); return; }
+        Scene scene = SceneManager.GetActiveScene();
+        if (!scene.isLoaded || scene.name != SceneName)
+        { Debug.LogWarning("Open the First Grade of Elementary School scene first."); return; }
+
+        var treasures = new List<JourneySeaTreasure>();
+        foreach (var root in scene.GetRootGameObjects())
+            treasures.AddRange(root.GetComponentsInChildren<JourneySeaTreasure>(true));
+        var terrains = FindTerrains(scene);
+        int scaled = 0, grounded = 0, missing = 0, dry = 0, crowded = 0;
+        Undo.IncrementCurrentGroup();
+        int group = Undo.GetCurrentGroup();
+        Undo.SetCurrentGroupName("Enlarge and ground sea treasures");
+        // Upgrade scene instances first, before their source prefabs. Existing
+        // per-instance scales are preserved and multiplied only once.
+        foreach (var treasure in treasures)
+        {
+            if (Enlarge(treasure, true)) scaled++;
+            if (SnapToTerrain(treasure, terrains, true))
+            {
+                grounded++;
+                if (!IsUnderwaterPlacement(treasure.transform.position, scene)) dry++;
+            }
+            else missing++;
+        }
+        // Keep X/Z coordinates and claim IDs intact, even if an old grid is
+        // now tight. Report rather than move or delete the user's treasures.
+        for (int i = 0; i < treasures.Count; i++)
+        {
+            bool nearAnother = false;
+            for (int j = 0; j < treasures.Count; j++)
+            {
+                if (i == j) continue;
+                Vector3 d = treasures[i].transform.position - treasures[j].transform.position;
+                if (d.x*d.x + d.z*d.z < LargeSpacing*LargeSpacing)
+                { nearAnother = true; break; }
+            }
+            if (nearAnother) crowded++;
+        }
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(scene);
+
+        // Update the three reusable prefab assets too, so subsequent drags
+        // are large. SavePrefabAsset via prefab contents preserves asset IDs,
+        // definitions, custom materials, and scene prefab links.
+        EnsureFolder(Root);
+        for (int i = 0; i < Names.Length; i++)
+        {
+            string path = PrefabPath(i);
+            GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (!asset) { GetPrefab(i); continue; }
+            var assetTreasure = asset.GetComponent<JourneySeaTreasure>();
+            if (!assetTreasure || assetTreasure.LargeSizeApplied) continue;
+            GameObject contents = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var item = contents.GetComponent<JourneySeaTreasure>();
+                if (Enlarge(item, false)) PrefabUtility.SaveAsPrefabAsset(contents, path);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(contents); }
+        }
+        AssetDatabase.SaveAssets();
+        Debug.Log("Sea Treasures: " + scaled + " newly upgraded to 5x; " +
+            grounded + " positioned on Terrain. All existing X/Z positions and collection IDs retained.");
+        if (missing > 0) Debug.LogWarning(missing + " treasures have no Terrain under their existing X/Z. Their Y was left unchanged.");
+        if (dry > 0) Debug.LogWarning(dry + " grounded treasures are not in deep enough water at their existing X/Z. They may need manual repositioning.");
+        if (crowded > 0) Debug.LogWarning(crowded + " treasures are closer than 6 m to another treasure after resizing. Spread them manually if models overlap. No X/Z positions were modified.");
+    }
+
+    private static List<Terrain> FindTerrains(Scene scene)
+    {
+        var result = new List<Terrain>();
+        foreach (var root in scene.GetRootGameObjects())
+            foreach (var terrain in root.GetComponentsInChildren<Terrain>(false))
+                if (terrain.enabled && terrain.terrainData) result.Add(terrain);
+        return result;
+    }
+
+    private static bool TerrainHeightAt(Vector3 position, List<Terrain> terrains, out float height)
+    {
+        height = float.NegativeInfinity;
+        foreach (var terrain in terrains)
+        {
+            Vector3 origin = terrain.transform.position;
+            Vector3 size = terrain.terrainData.size;
+            if (position.x < origin.x || position.x > origin.x + size.x ||
+                position.z < origin.z || position.z > origin.z + size.z) continue;
+            height = Mathf.Max(height, terrain.SampleHeight(position) + origin.y);
+        }
+        return !float.IsNegativeInfinity(height);
+    }
+
+    private static bool IsUnderwaterPlacement(Vector3 position, Scene scene)
+    {
+        foreach (var root in scene.GetRootGameObjects())
+            foreach (var water in root.GetComponentsInChildren<JourneyWaterVolume>(true))
+                if (water.IsUsable && water.ContainsWaterAt(position) &&
+                    water.SurfaceY - position.y >= 3.1f) return true;
+        return false;
+    }
+
+    private static bool Enlarge(JourneySeaTreasure item, bool recordUndo)
+    {
+        if (!item || item.LargeSizeApplied || !item.visual) return false;
+        var trigger = item.GetComponent<SphereCollider>();
+        if (recordUndo)
+        {
+            Undo.RecordObject(item, "Enlarge Sea Treasure");
+            Undo.RecordObject(item.visual, "Enlarge Treasure Visual");
+            if (trigger) Undo.RecordObject(trigger, "Enlarge Treasure Click Collider");
+        }
+        // Enlarge the artwork and its actual picking volume, not the root:
+        // the root remains the same fixed 2-metre interaction origin and the
+        // +100 reward effect retains normal readable scale.
+        item.visual.localScale *= LargeSizeMultiplier;
+        if (trigger)
+        {
+            trigger.radius *= LargeSizeMultiplier;
+            trigger.center *= LargeSizeMultiplier;
+            trigger.isTrigger = true;
+        }
+        item.bobHeight = 0f;
+        item.MarkLargeSizeApplied();
+        Record(item);
+        Record(item.visual);
+        if (trigger) Record(trigger);
+        return true;
+    }
+
+    private static void Record(UnityEngine.Object target)
+    {
+        PrefabUtility.RecordPrefabInstancePropertyModifications(target);
+        EditorUtility.SetDirty(target);
+    }
+
+    private static bool SnapToTerrain(JourneySeaTreasure item, List<Terrain> terrains, bool recordUndo)
+    {
+        if (!item || !item.visual || !TerrainHeightAt(item.transform.position, terrains, out float ground)) return false;
+        Vector3 position = item.transform.position;
+        // Never change X or Z, nor any scale or identity during grounding.
+        if (recordUndo) { Undo.RecordObject(item.transform, "Ground Sea Treasure"); Undo.RecordObject(item.visual, "Ground Treasure Art"); }
+        position.y = ground;
+        item.transform.position = position;
+        float bottom = float.PositiveInfinity;
+        foreach (var renderer in item.visual.GetComponentsInChildren<Renderer>(true))
+            bottom = Mathf.Min(bottom, renderer.bounds.min.y);
+        if (!float.IsPositiveInfinity(bottom))
+        {
+            // Place the model's lowest rendered point just above the sampled
+            // surface, including designs whose local origin is above the base.
+            // World-space delta is converted by Transform.position and remains
+            // correct under a scaled batch parent. Repeating is idempotent.
+            Vector3 visualPosition = item.visual.position;
+            visualPosition.y += ground + GroundClearance - bottom;
+            item.visual.position = visualPosition;
+        }
+        Record(item.transform);
+        Record(item.visual);
+        return true;
+    }
+
+    private static bool PlaceLargeOnTerrain(JourneySeaTreasure item, List<Terrain> terrains)
+    {
+        Enlarge(item, true);
+        return SnapToTerrain(item, terrains, true);
+    }
+
+    private const string BatchName = "Sea Treasures - L (60)";
+    private const int BatchColumns = 10;
+    private const int BatchRows = 6;
+    private const float BatchSpacing = LargeSpacing;
+
+    [MenuItem("Quran Kids/Sea Treasures/Place 60 at L")]
+    private static void PlaceSixtyAtL()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        { Debug.LogWarning("Exit Play Mode before placing Sea Treasures."); return; }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (!scene.isLoaded || scene.name != SceneName)
+        { Debug.LogWarning("Open the First Grade of Elementary School scene first."); return; }
+
+        // L is a designer-created scene object. Never edit its transform or
+        // parent the prizes to its possibly scaled or inactive hierarchy.
+        var anchors = new List<Transform>();
+        var volumes = new List<JourneyWaterVolume>();
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name == BatchName)
+            {
+                Selection.activeGameObject = root;
+                Debug.LogWarning("The L treasure batch already exists; no duplicates created.", root);
+                return;
+            }
+            foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
+                if (child.name == "L") anchors.Add(child);
+            foreach (var volume in root.GetComponentsInChildren<JourneyWaterVolume>(true))
+                if (volume.IsUsable) volumes.Add(volume);
+        }
+
+        Transform anchor = null;
+        if (anchors.Count == 1) anchor = anchors[0];
+        else if (Selection.activeTransform != null && anchors.Contains(Selection.activeTransform))
+            anchor = Selection.activeTransform;
+        if (anchor == null)
+        {
+            Debug.LogWarning(anchors.Count == 0
+                ? "No GameObject named L was found in the active scene."
+                : "Multiple GameObjects named L were found. Select the intended L and run the command again.");
+            return;
+        }
+
+        var terrains = FindTerrains(scene);
+        // Preflight all 60 grounded positions before creating anything.
+        for (int row = 0; row < BatchRows; row++)
+            for (int column = 0; column < BatchColumns; column++)
+            {
+                Vector3 p = anchor.position + new Vector3(
+                    (column - (BatchColumns - 1) * .5f) * BatchSpacing, 0,
+                    (row - (BatchRows - 1) * .5f) * BatchSpacing);
+                if (!TerrainHeightAt(p, terrains, out float ground))
+                { Debug.LogWarning("The larger 6 m grid needs Terrain at each position. Move L, then try again.", anchor); return; }
+                p.y = ground;
+                if (!IsUnderwaterPlacement(p, scene))
+                { Debug.LogWarning("The larger grid requires at least 3.1 m of sea depth at every position. Move L to deeper open water.", anchor); return; }
+            }
+
+        // Build or reuse exactly the same three prefabs as the single-item
+        // placement commands. All instances retain independent claim IDs.
+        EnsureFolder(Root);
+        var prefabs = new GameObject[Names.Length];
+        for (int kind = 0; kind < Names.Length; kind++)
+        {
+            prefabs[kind] = GetPrefab(kind);
+            if (!prefabs[kind] || !prefabs[kind].GetComponent<JourneySeaTreasure>())
+            { Debug.LogError("Sea Treasures: required prefab is missing or invalid: " + Names[kind]); return; }
+        }
+        AssetDatabase.SaveAssets();
+
+        Undo.IncrementCurrentGroup();
+        int undoGroup = Undo.GetCurrentGroup();
+        Undo.SetCurrentGroupName("Place 60 Sea Treasures at L");
+        GameObject batch = null;
+        int outsideWater = 0;
+        var counts = new int[Names.Length];
+        try
+        {
+            batch = new GameObject(BatchName);
+            Undo.RegisterCreatedObjectUndo(batch, "Create L treasure batch");
+            SceneManager.MoveGameObjectToScene(batch, scene);
+            batch.transform.position = anchor.position;
+
+            // Interleaved 10 x 6 formation, centered on L's X/Z and grounded.
+            // Six-metre spacing suits the enlarged geometry and triggers.
+            for (int row = 0; row < BatchRows; row++)
+                for (int column = 0; column < BatchColumns; column++)
+                {
+                    int kind = (row * BatchColumns + column) % Names.Length;
+                    var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefabs[kind], scene);
+                    if (!instance) throw new InvalidOperationException("Failed to instantiate " + Names[kind]);
+                    Undo.RegisterCreatedObjectUndo(instance, "Create Sea Treasure");
+                    Undo.SetTransformParent(instance.transform, batch.transform, "Group Sea Treasure");
+                    instance.name = Names[kind] + " " + (++counts[kind]).ToString("00");
+                    instance.transform.localPosition = new Vector3(
+                        (column - (BatchColumns - 1) * .5f) * BatchSpacing,
+                        0f, (row - (BatchRows - 1) * .5f) * BatchSpacing);
+                    instance.transform.localRotation = Quaternion.identity;
+                    var treasure = instance.GetComponent<JourneySeaTreasure>();
+                    if (!PlaceLargeOnTerrain(treasure, terrains)) throw new InvalidOperationException("No Terrain beneath grid treasure.");
+                    Undo.RecordObject(treasure, "Assign unique treasure ID");
+                    treasure.SetEditorId(Guid.NewGuid().ToString("N"));
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(instance.transform);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(instance);
+                    EditorUtility.SetDirty(treasure);
+
+                    bool wet = false;
+                    foreach (var volume in volumes)
+                        if (volume.ContainsWaterAt(instance.transform.position)) { wet = true; break; }
+                    if (!wet) outsideWater++;
+                }
+            Undo.CollapseUndoOperations(undoGroup);
+        }
+        catch (Exception exception)
+        {
+            Undo.RevertAllDownToGroup(undoGroup);
+            Debug.LogException(exception);
+            return;
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        Selection.activeGameObject = batch;
+        if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected();
+        Debug.Log("Created 60 Sea Treasures at L: 20 Pearl of Light, 20 Ocean Star, 20 Noor Crystal. "
+            + "Move the entire batch or its individual children, then save the scene.", batch);
+        if (outsideWater > 0)
+            Debug.LogWarning(outsideWater + " of the 60 treasures are outside a configured water volume. "
+                + "Move the batch or individual children underwater before playing. Treasures on land cannot award points.", batch);
+    }
+
     private static void Place(int kind)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -79,6 +387,13 @@ public static class JourneySeaTreasureSetup
             }
         instance.transform.position = inside ? position : candidate;
         var treasure = instance.GetComponent<JourneySeaTreasure>();
+        if (!PlaceLargeOnTerrain(treasure, FindTerrains(scene)))
+        {
+            Debug.LogWarning("No Terrain beneath this placement. Move the Scene pivot over the seabed, then retry.");
+            Undo.DestroyObjectImmediate(instance); return;
+        }
+        if (!IsUnderwaterPlacement(instance.transform.position, scene))
+            Debug.LogWarning("The selected Terrain point is dry or shallow; move the treasure to a deeper seabed location.", instance);
         treasure.SetEditorId(Guid.NewGuid().ToString("N"));
         PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
         EditorUtility.SetDirty(treasure);
@@ -87,6 +402,165 @@ public static class JourneySeaTreasureSetup
         Selection.activeGameObject = instance;
         if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected();
         Debug.Log("Sea Treasure placed. Move it underwater with the Transform position; save the scene. The cyan gizmo is its strict 2 metre collection radius.", instance);
+    }
+
+    private const string ScatterName = "Sea Treasures - L (30 Random)";
+    private const int ScatterCount = 30;
+    private const float ScatterRadius = 29.8f; // Strictly less than 30 m in 3D.
+    private const float ScatterSeparation = LargeSpacing;
+
+    [MenuItem("Quran Kids/Sea Treasures/Scatter 30 Random near L")]
+    private static void ScatterThirtyAtL()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        { Debug.LogWarning("Exit Play Mode before scattering Sea Treasures."); return; }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (!scene.isLoaded || scene.name != SceneName)
+        { Debug.LogWarning("Open the First Grade of Elementary School scene first."); return; }
+
+        var anchors = new List<Transform>();
+        var volumes = new List<JourneyWaterVolume>();
+        var occupied = new List<Vector3>();
+        var terrains = new List<Terrain>();
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name == ScatterName)
+            {
+                Selection.activeGameObject = root;
+                Debug.LogWarning("The random L batch already exists; no duplicates created.", root);
+                return;
+            }
+            foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
+                if (child.name == "L") anchors.Add(child);
+            foreach (var volume in root.GetComponentsInChildren<JourneyWaterVolume>(true))
+                if (volume.IsUsable) volumes.Add(volume);
+            foreach (var treasure in root.GetComponentsInChildren<JourneySeaTreasure>(true))
+                occupied.Add(treasure.transform.position);
+            foreach (var terrain in root.GetComponentsInChildren<Terrain>(false))
+                if (terrain.enabled && terrain.terrainData) terrains.Add(terrain);
+        }
+
+        Transform anchor = anchors.Count == 1 ? anchors[0] :
+            anchors.Contains(Selection.activeTransform) ? Selection.activeTransform : null;
+        if (!anchor)
+        {
+            Debug.LogWarning(anchors.Count == 0 ? "No GameObject named L found." :
+                "Select the intended GameObject named L and run the command again.");
+            return;
+        }
+        if (volumes.Count == 0)
+        { Debug.LogError("No active JourneyWaterVolume is configured in this scene."); return; }
+
+        // Uniform-area random samples in the XZ disk, with small depth
+        // variation. Reject points beyond the 3D radius, on land, intersecting
+        // solid colliders, or too close to any earlier/new treasure.
+        var random = new System.Random();
+        var positions = new List<Vector3>(ScatterCount);
+        Vector3 center = anchor.position;
+        Physics.SyncTransforms();
+        const int maxAttempts = 18000;
+        for (int attempt = 0; attempt < maxAttempts && positions.Count < ScatterCount; attempt++)
+        {
+            float angle = (float)(random.NextDouble() * 2.0 * Math.PI);
+            float radius = ScatterRadius * Mathf.Sqrt((float)random.NextDouble());
+            Vector3 point = center + new Vector3(Mathf.Cos(angle) * radius,
+                0f, Mathf.Sin(angle) * radius);
+            if (!TerrainHeightAt(point, terrains, out float ground)) continue;
+            point.y = ground;
+            foreach (var volume in volumes)
+            {
+                if (!volume.ContainsHorizontal(point, 2.9f)) continue;
+                if (!volume.ContainsWaterAt(point) || volume.SurfaceY - ground < 3.1f) continue;
+                Vector3 candidate = point;
+                if ((candidate - center).sqrMagnitude >= ScatterRadius * ScatterRadius ||
+                    !volume.ContainsWaterAt(candidate)) continue;
+                bool tooClose = false;
+                foreach (Vector3 other in occupied)
+                {
+                    float dx = candidate.x - other.x, dz = candidate.z - other.z;
+                    if (dx * dx + dz * dz < ScatterSeparation * ScatterSeparation)
+                    { tooClose = true; break; }
+                }
+                // Do not test a sphere through the seabed: grounding is deliberate.
+                // Clearance above terrain still avoids solid obstacles.
+                if (tooClose || Physics.CheckSphere(candidate + Vector3.up * 3.1f, 2.55f,
+                    ~0, QueryTriggerInteraction.Ignore)) continue;
+                positions.Add(candidate);
+                occupied.Add(candidate);
+                break;
+            }
+        }
+        if (positions.Count != ScatterCount)
+        {
+            Debug.LogWarning("Only " + positions.Count + " safe positions were found near L. "
+                + "No partial batch was created. Move L toward open water and try again.", anchor);
+            return;
+        }
+
+        EnsureFolder(Root);
+        var prefabs = new GameObject[Names.Length];
+        for (int kind = 0; kind < Names.Length; kind++)
+        {
+            prefabs[kind] = GetPrefab(kind);
+            if (!prefabs[kind] || !prefabs[kind].GetComponent<JourneySeaTreasure>())
+            { Debug.LogError("Missing or invalid sea treasure prefab: " + Names[kind]); return; }
+        }
+        AssetDatabase.SaveAssets();
+
+        // Exactly 10 of each model; shuffle their assignment independently
+        // of the random positions so the three kinds are intermingled.
+        var kinds = new List<int>(ScatterCount);
+        for (int i = 0; i < ScatterCount; i++) kinds.Add(i % Names.Length);
+        for (int i = kinds.Count - 1; i > 0; i--)
+        {
+            int j = random.Next(i + 1);
+            int kind = kinds[i]; kinds[i] = kinds[j]; kinds[j] = kind;
+        }
+
+        Undo.IncrementCurrentGroup();
+        int undoGroup = Undo.GetCurrentGroup();
+        Undo.SetCurrentGroupName("Scatter 30 Sea Treasures near L");
+        GameObject batch = null;
+        var counts = new int[Names.Length];
+        try
+        {
+            batch = new GameObject(ScatterName);
+            Undo.RegisterCreatedObjectUndo(batch, "Create random sea treasure group");
+            SceneManager.MoveGameObjectToScene(batch, scene);
+            batch.transform.position = center;
+            for (int i = 0; i < ScatterCount; i++)
+            {
+                int kind = kinds[i];
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefabs[kind], scene);
+                if (!instance) throw new InvalidOperationException("Failed to instantiate " + Names[kind]);
+                Undo.RegisterCreatedObjectUndo(instance, "Create random sea treasure");
+                Undo.SetTransformParent(instance.transform, batch.transform, "Group random sea treasure");
+                instance.name = Names[kind] + " " + (++counts[kind]).ToString("00");
+                instance.transform.position = positions[i];
+                instance.transform.rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
+                var treasure = instance.GetComponent<JourneySeaTreasure>();
+                if (!PlaceLargeOnTerrain(treasure, terrains)) throw new InvalidOperationException("No Terrain beneath scatter treasure.");
+                Undo.RecordObject(treasure, "Assign unique treasure ID");
+                treasure.SetEditorId(Guid.NewGuid().ToString("N"));
+                PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(instance.transform);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(instance);
+                EditorUtility.SetDirty(treasure);
+            }
+            Undo.CollapseUndoOperations(undoGroup);
+        }
+        catch (Exception exception)
+        {
+            Undo.RevertAllDownToGroup(undoGroup);
+            Debug.LogException(exception);
+            return;
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+        Selection.activeGameObject = batch;
+        if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected();
+        Debug.Log("Scattered 30 sea treasures near L: 10 of each model, strictly within 30 m. "
+            + "Previous treasures are unchanged. Save the scene to keep the layout.", batch);
     }
 
     private static void EnsurePlayModeIds(PlayModeStateChange change)
@@ -107,6 +581,9 @@ public static class JourneySeaTreasureSetup
             foreach (var treasure in root.GetComponentsInChildren<JourneySeaTreasure>(true))
             {
                 if (!string.IsNullOrEmpty(treasure.CollectibleId) && used.Add(treasure.CollectibleId)) continue;
+                Enlarge(treasure, false);
+                if (!SnapToTerrain(treasure, FindTerrains(scene), false))
+                    Debug.LogWarning("No Terrain under this new Sea Treasure; move it over the seabed and rerun Make All 5x and Snap to Terrain.", treasure);
                 string id = Guid.NewGuid().ToString("N");
                 treasure.SetEditorId(id); used.Add(id);
                 PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
@@ -205,6 +682,7 @@ public static class JourneySeaTreasureSetup
                     r*new Vector3(.16f,.21f,0),new Vector3(.50f,.59f,.50f),r*Quaternion.Euler(0,0,-23));
             }
         }
+        Enlarge(component, false);
         var prefab = PrefabUtility.SaveAsPrefabAsset(root,path);
         UnityEngine.Object.DestroyImmediate(root);
         return prefab;

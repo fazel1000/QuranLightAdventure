@@ -95,6 +95,22 @@ public sealed class JourneyRabbitGuide : MonoBehaviour
         SaveFlag(RecordingKey); // Keep the pending celebration if the player leaves or closes the app.
     }
     private static void SaveFlag(string key) { PlayerPrefs.SetInt(key, 1); PlayerPrefs.Save(); }
+    private void LateUpdate()
+    {
+        if (!player || !GameplayAllowed) return;
+        if (hidden || phase == Phase.Sleeping) return;
+
+        Vector3 direction = player.position - transform.position;
+        direction.y = 0f;
+        if (direction.sqrMagnitude <= 0.0001f) return;
+
+        Quaternion facing = Quaternion.LookRotation(direction, Vector3.up);
+        transform.rotation = phase == Phase.Waking
+            ? Quaternion.RotateTowards(transform.rotation, facing,
+                180f * Time.deltaTime / Mathf.Max(0.1f, wakeBlendSeconds))
+            : facing;
+    }
+
     private void Update()
     {
         if (Time.unscaledTime >= nextDistanceCheck)

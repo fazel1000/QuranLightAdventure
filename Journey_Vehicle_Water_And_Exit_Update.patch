@@ -1,0 +1,552 @@
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyVehicle.cs b/Assets/Game/Scripts/Vehicles/JourneyVehicle.cs
+index 9d816c9..d0f9deb 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyVehicle.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyVehicle.cs
+@@ -47,7 +47,7 @@ public sealed class JourneyVehicle : MonoBehaviour
+     [Min(0f)] public float coastBrakeResponse = 180f;
+     public float Throttle01 => IsOccupied && !frozen ? effectiveThrottle : 0f;
+     public float Brake01 => IsOccupied && !frozen ? effectiveBrake : 0f;
+-    public bool EffectsActive => Ready && IsOccupied && !frozen && isActiveAndEnabled && Time.timeScale > 0f;
++    public bool EffectsActive => Ready && IsOccupied && !frozen && !IsInWater && isActiveAndEnabled && Time.timeScale > 0f;
+     public bool IsBoosting { get; private set; }
+     private float coastingTorque;
+     [Header("Nitro")]
+@@ -67,6 +67,26 @@ public sealed class JourneyVehicle : MonoBehaviour
+     {
+         nitroRequested = false; nitroBurstRemaining = 0f; IsBoosting = false;
+     }
++    [Header("Water and recovery")]
++    [Min(0.1f)] public float tiltedExitDelay = 2.5f;
++    [Min(0.01f)] public float stationarySpeed = 0.25f; // m/s
++    [Min(0.01f)] public float stationaryAngularSpeed = 0.18f; // rad/s
++    [Range(0f, 1f)] public float uprightDot = 0.65f;
++    [Min(0.2f)] public float underwaterSinkSpeed = 1.4f;
++    [Min(0f)] public float underwaterHorizontalDrag = 2.2f;
++    [Min(0f)] public float underwaterAngularDrag = 3f;
++    private float stationaryTime;
++    public JourneyWaterVolume CurrentWater { get; private set; }
++    public bool IsInWater => CurrentWater != null;
++    public bool IsTilted => Vector3.Dot(transform.up, Vector3.up) < uprightDot;
++    public bool CanExit(float maximumSpeedKph)
++    {
++        if (!Ready || Body == null || !IsOccupied) return false;
++        if (IsInWater) return true;
++        if (IsTilted) return stationaryTime >= tiltedExitDelay;
++        return SpeedKph <= maximumSpeedKph &&
++            Body.angularVelocity.sqrMagnitude <= stationaryAngularSpeed * stationaryAngularSpeed;
++    }
+     [Header("Camera")]
+     [Min(1f)] public float cameraDistance = 5f;
+     [Min(0.1f)] public float cameraHeight = 2f;
+@@ -127,13 +147,14 @@ public sealed class JourneyVehicle : MonoBehaviour
+     public void SetOccupied(bool occupied)
+     {
+         IsOccupied = occupied;
++        stationaryTime = 0f;
+         ApplyParkingMass();
+         CancelNitro();
+         reversePedal = false; effectiveThrottle = 0f; effectiveBrake = 0f;
+         brake = 1f; // Synthetic parking input must not count as a reverse-button press.
+         SetInput(0f, 0f, 1f, false);
+         if (engineSource == null) return;
+-        if (occupied && engineLoop != null)
++        if (occupied && !IsInWater && engineLoop != null)
+         { engineSource.clip = engineLoop; engineSource.loop = true; engineSource.Play(); }
+         else engineSource.Stop();
+     }
+@@ -175,7 +196,14 @@ public sealed class JourneyVehicle : MonoBehaviour
+     private void FixedUpdate()
+     {
+         if (!Ready || frozen || Body.isKinematic) { CancelNitro(); return; }
++        float dt = Time.fixedDeltaTime;
++        bool still = Body.linearVelocity.sqrMagnitude <= stationarySpeed * stationarySpeed &&
++            Body.angularVelocity.sqrMagnitude <= stationaryAngularSpeed * stationaryAngularSpeed;
++        stationaryTime = IsOccupied && still ? stationaryTime + dt : 0f;
+         if (parkingApplied == IsOccupied || !IsOccupied && Mathf.Abs(Body.mass - drivingMass * parkedMassMultiplier) > 0.01f) ApplyParkingMass();
++        // Detect the waterline from the actual chassis bounds, not a trigger enter
++        // or a teleport. The collider and wheel suspension remain solid at the seabed.
++        if (ApplyWaterResistance(dt)) return;
+         float signedSpeed = Vector3.Dot(Body.linearVelocity, transform.forward) * 3.6f;
+         bool grounded = false;
+         foreach (Wheel wheel in wheels) if (wheel.collider.isGrounded) { grounded = true; break; }
+@@ -250,6 +278,47 @@ public sealed class JourneyVehicle : MonoBehaviour
+         }
+         if (engineSource != null && IsOccupied) engineSource.pitch = Mathf.Lerp(0.8f, 1.8f, Mathf.Clamp01(speed / maxSpeedKph));
+     }
++    private bool ApplyWaterResistance(float dt)
++    {
++        Bounds hull = bodyCollider.bounds;
++        JourneyWaterVolume volume = JourneyWaterVolume.FindAt(hull.center, gameObject.scene);
++        float immersion = volume != null
++            ? Mathf.Clamp01((volume.SurfaceY - hull.min.y) / Mathf.Max(0.1f, hull.size.y))
++            : 0f;
++        bool wasInWater = IsInWater;
++        CurrentWater = immersion > 0.02f ? volume : null;
++        if (wasInWater != IsInWater && engineSource != null)
++        {
++            if (IsInWater) engineSource.Stop();
++            else if (IsOccupied && engineLoop != null)
++            { engineSource.clip = engineLoop; engineSource.loop = true; engineSource.Play(); }
++        }
++        if (!IsInWater) return false;
++
++        // Gravity is never disabled. Increasing resistance smoothly reduces
++        // momentum and limits free-water fall to a gentle terminal speed.
++        float blend = Mathf.SmoothStep(0f, 1f, immersion);
++        Vector3 velocity = Body.linearVelocity;
++        float verticalDrag = Mathf.Abs(Physics.gravity.y) / Mathf.Max(0.2f, underwaterSinkSpeed);
++        Vector3 planar = Vector3.ProjectOnPlane(velocity, Vector3.up);
++        Body.AddForce(-planar * Mathf.Min(underwaterHorizontalDrag * blend, 1f / dt) -
++            Vector3.up * velocity.y * Mathf.Min(verticalDrag * blend, 1f / dt), ForceMode.Acceleration);
++        Body.AddTorque(-Body.angularVelocity * Mathf.Min(underwaterAngularDrag * blend, 1f / dt), ForceMode.Acceleration);
++
++        // Wheels can still drive through a very shallow shoreline. Once the
++        // hull is sufficiently wet the motor stops; the car sinks even after exit.
++        CancelNitro();
++        if (immersion < 0.25f) return false;
++        reversePedal = false;
++        effectiveThrottle = effectiveBrake = 0f;
++        coastingTorque = 0f;
++        foreach (Wheel wheel in wheels)
++        {
++            wheel.collider.motorTorque = 0f;
++            wheel.collider.brakeTorque = brakeTorque;
++        }
++        return true;
++    }
+     private void LateUpdate()
+     {
+         if (!Ready) return;
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+index 1d4e205..a216c8b 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+@@ -41,7 +41,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+     }
+     private void Update()
+     {
+-        if (activeSession && (current == null || !current.isActiveAndEnabled)) Leave(entryPosition, entryRotation);
++        if (activeSession && (current == null || !current.isActiveAndEnabled)) Leave(entryPosition - Vector3.up * (player != null ? player.Motion.Height * 0.5f : 0f), entryRotation);
+         nearest = null;
+         if (!activeSession && Gameplay && player != null && !JourneyRideSession.BusyFor(this) && !JourneyRadialMenu.IsOpen &&
+             !JourneyStoneThrowController.IsMovementBlocked && !LightBrushPuzzle.IsMovementBlocked)
+@@ -49,7 +49,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+             float distance = enterDistance * enterDistance;
+             foreach (JourneyVehicle car in JourneyVehicle.Available)
+             {
+-                if (car == null || !car.Ready || car.IsOccupied || car.SpeedKph > exitMaximumSpeed) continue;
++                if (car == null || !car.Ready || car.IsOccupied || car.IsInWater || car.IsTilted || car.SpeedKph > exitMaximumSpeed) continue;
+                 float next = (car.driverSeat.position - player.transform.position).sqrMagnitude;
+                 if (next < distance) { distance = next; nearest = car; }
+             }
+@@ -59,7 +59,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+         if (!activeSession || current == null) return;
+         current.Freeze(!Gameplay);
+         if (!Gameplay) { ResetInput(); return; }
+-        if (exitButton != null) exitButton.interactable = current.SpeedKph <= exitMaximumSpeed;
++        if (exitButton != null) exitButton.interactable = current.CanExit(exitMaximumSpeed);
+         current.SetInput(JourneyMovementSettings.ReadDrivingSteering(), gas != null && gas.Held ? 1f : 0f,
+             brake != null && brake.Held ? 1f : 0f, false);
+         if (nitro != null && nitro.ConsumePress()) current.RequestNitro();
+@@ -97,33 +97,106 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+     }
+     public void Exit()
+     {
+-        if (!activeSession || current == null || !Gameplay || current.SpeedKph > exitMaximumSpeed) return;
++        if (!activeSession || current == null || !Gameplay || !current.CanExit(exitMaximumSpeed)) return;
+         if (!TryExit(out Vector3 position))
+-        { Debug.LogWarning("Exit blocked: stop where ExitPoint is above clear ground.", current); return; }
+-        Leave(position, Quaternion.Euler(0f, current.transform.eulerAngles.y, 0f));
++        { Debug.LogWarning("Exit blocked: there is no clear ground or water beside the vehicle.", current); return; }
++        Vector3 forward = Vector3.ProjectOnPlane(current.transform.forward, Vector3.up);
++        if (forward.sqrMagnitude < 0.01f) forward = Vector3.ProjectOnPlane(current.transform.up, Vector3.up);
++        Quaternion rotation = forward.sqrMagnitude > 0.01f ? Quaternion.LookRotation(forward, Vector3.up) : entryRotation;
++        Leave(position, rotation);
+     }
++    // All candidate positions represent the feet. Never use the tilted car's
++    // local up vector: an overturned ExitPoint can be underground or inside the hull.
+     private bool TryExit(out Vector3 position)
+     {
+-        position = current.exitPoint.position;
+-        int count = Physics.RaycastNonAlloc(position + Vector3.up * 2f, Vector3.down, hits, 5f, environmentMask, QueryTriggerInteraction.Ignore);
++        float height = Mathf.Max(exitCapsuleHeight, player.Motion.Height);
++        float radius = Mathf.Min(exitCapsuleRadius, height * 0.49f);
++        Bounds hull = current.bodyCollider.bounds;
++        Vector3 authored = current.exitPoint.position;
++        JourneyWaterVolume volume = current.CurrentWater;
++        if (volume != null && TryWaterExit(authored, volume, hull, height, radius, out position)) return true;
++        if (volume == null && TryGroundExit(authored, height, radius, out position)) return true;
++
++        // Test the authored side first, then all sides, a little farther out if
++        // necessary. The body stays wherever physics left it.
++        Vector3 side = Vector3.ProjectOnPlane(authored - hull.center, Vector3.up).normalized;
++        if (side.sqrMagnitude < 0.01f) side = Vector3.right;
++        for (int ring = 0; ring < 3; ring++)
++        {
++            for (int i = 0; i < 8; i++)
++            {
++                Vector3 direction = Quaternion.Euler(0f, i * 45f, 0f) * side;
++                float extent = Mathf.Abs(direction.x) * hull.extents.x + Mathf.Abs(direction.z) * hull.extents.z;
++                Vector3 candidate = hull.center + direction * (extent + radius + 0.35f + ring * 0.8f);
++                if (volume != null && TryWaterExit(candidate, volume, hull, height, radius, out position)) return true;
++                if (TryGroundExit(candidate, height, radius, out position)) return true;
++            }
++        }
++        position = default;
++        return false;
++    }
++
++    private bool TryGroundExit(Vector3 candidate, float height, float radius, out Vector3 feet)
++    {
++        feet = default;
++        float startY = Mathf.Max(candidate.y, current.bodyCollider.bounds.max.y) + 1.25f;
++        Vector3 start = new Vector3(candidate.x, startY, candidate.z);
++        int count = Physics.RaycastNonAlloc(start, Vector3.down, hits, 6f, environmentMask, QueryTriggerInteraction.Ignore);
+         if (count == hits.Length) return false;
+         float distance = float.PositiveInfinity;
+-        bool found = false;
++        RaycastHit floor = default;
+         for (int i = 0; i < count; i++)
+         {
+-            Transform t = hits[i].collider.transform;
+-            if (t.IsChildOf(current.transform) || t.IsChildOf(player.transform)) continue;
+-            if (hits[i].distance >= distance) continue;
+-            distance = hits[i].distance; position = hits[i].point; found = hits[i].normal.y >= 0.65f;
++            if (hits[i].transform.IsChildOf(current.transform) || hits[i].transform.IsChildOf(player.transform)) continue;
++            if (hits[i].distance < distance) { distance = hits[i].distance; floor = hits[i]; }
+         }
+-        if (!found) return false;
+-        position += Vector3.up * 0.06f;
+-        float radius = exitCapsuleRadius;
+-        float height = Mathf.Max(exitCapsuleHeight, radius * 2f);
+-        count = Physics.OverlapCapsuleNonAlloc(position + Vector3.up * radius,
+-            position + Vector3.up * (height - radius), radius, overlaps, environmentMask, QueryTriggerInteraction.Ignore);
++        if (float.IsPositiveInfinity(distance) || floor.normal.y < 0.65f) return false;
++        feet = floor.point + Vector3.up * 0.06f;
++        // Don't choose a submerged floor as a walking exit.
++        JourneyWaterVolume water = JourneyWaterVolume.FindAt(feet, gameObject.scene);
++        if (water != null && water.ContainsWaterAt(feet + Vector3.up * (height * 0.75f))) return false;
++        return IsExitClear(feet, height, radius);
++    }
++
++    private bool TryWaterExit(Vector3 candidate, JourneyWaterVolume water, Bounds hull,
++        float height, float radius, out Vector3 feet)
++    {
++        feet = default;
++        if (!water.IsUsable || !water.ContainsHorizontal(candidate, radius + 0.1f)) return false;
++        float minY = water.Region.bounds.min.y + 0.1f;
++        float maxY = water.SurfaceY - height - 0.15f;
++        if (maxY < minY || hull.max.y < minY - 1f) return false;
++        // Place the complete capsule underwater beside the car so the existing
++        // swimming controller can engage immediately on the next gameplay frame.
++        float baseY = Mathf.Clamp(hull.center.y - height * 0.5f, minY, maxY);
++        for (int i = 0; i < 5; i++)
++        {
++            feet = new Vector3(candidate.x, Mathf.Min(maxY, baseY + i * 0.6f), candidate.z);
++            if (water.ContainsWaterAt(feet) && water.ContainsWaterAt(feet + Vector3.up * height) &&
++                IsExitClear(feet, height, radius)) return true;
++        }
++        return false;
++    }
++
++    private bool IsExitClear(Vector3 feet, float height, float radius)
++    {
++        int count = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * radius,
++            feet + Vector3.up * (height - radius), radius, overlaps, environmentMask, QueryTriggerInteraction.Ignore);
+         if (count == overlaps.Length) return false;
+-        for (int i = 0; i < count; i++) if (!overlaps[i].transform.IsChildOf(player.transform)) return false;
++        for (int i = 0; i < count; i++)
++            if (!overlaps[i].transform.IsChildOf(player.transform)) return false;
++
++        // Block egress through walls, but ignore the car itself and the hidden player.
++        Vector3 target = feet + Vector3.up * (height * 0.5f);
++        Vector3 origin = current.bodyCollider.bounds.center;
++        Vector3 movement = target - origin;
++        if (movement.sqrMagnitude < 0.001f) return false;
++        count = Physics.RaycastNonAlloc(origin, movement.normalized, hits, movement.magnitude,
++            environmentMask, QueryTriggerInteraction.Ignore);
++        if (count == hits.Length) return false;
++        for (int i = 0; i < count; i++)
++            if (!hits[i].transform.IsChildOf(current.transform) && !hits[i].transform.IsChildOf(player.transform))
++                return false;
+         return true;
+     }
+     private void Leave(Vector3 position, Quaternion rotation)
+@@ -131,11 +204,13 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+         if (!activeSession) return;
+         ResetInput();
+         if (current != null) { current.Freeze(false); current.SetOccupied(false); }
++        current = null; activeSession = false; JourneyRideSession.Release(this);
+         JourneyMovementSettings.SetDrivingMode(false);
+         if (player != null)
+         {
+             player.Driver.SetPosition(position);
+             player.Driver.SetRotation(rotation);
++            player.Driver.ResetVerticalVelocity();
+             player.enabled = characterEnabled;
+         }
+         foreach (var pair in colliders) if (pair.Key != null) pair.Key.enabled = pair.Value;
+@@ -152,7 +227,6 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+                 gameCreatorCamera.Sync();
+             }
+         }
+-        current = null; activeSession = false; JourneyRideSession.Release(this);
+         if (drivingPanel != null) drivingPanel.SetActive(false);
+     }
+     private void LateUpdate()
+@@ -190,7 +264,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+     {
+         if (enterButton != null) enterButton.onClick.RemoveListener(Enter);
+         if (exitButton != null) exitButton.onClick.RemoveListener(Exit);
+-        if (activeSession) Leave(entryPosition, entryRotation);
++        if (activeSession) Leave(entryPosition - Vector3.up * (player != null ? player.Motion.Height * 0.5f : 0f), entryRotation);
+         if (enterButton != null) enterButton.gameObject.SetActive(false);
+     }
+ }
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+index 2fe4123..0ea8a9c 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+@@ -62,7 +62,7 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
+             {
+                 if (vehicle == null || !vehicle.Ready || vehicle.IsOccupied || vehicle.Speed > exitMaximumSpeed) continue;
+                 float distance = (vehicle.exitPoint.position - player.transform.position).sqrMagnitude;
+-                if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter && distance < helicopterDistance)
++                if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter && vehicle.IsHelicopterLanded && distance < helicopterDistance)
+                 { helicopterDistance = distance; nearestHelicopter = vehicle; }
+                 if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Submarine && distance < submarineDistance)
+                 { submarineDistance = distance; nearestSubmarine = vehicle; }
+@@ -92,7 +92,7 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
+         bool entering = OnFoot && nearest != null;
+         if (controls.panel != null) controls.panel.SetActive(driving || entering);
+         Active(controls.enter, entering); Active(controls.exit, driving); Active(controls.up, driving); Active(controls.down, driving); Active(controls.nitro, driving);
+-        if (controls.exit != null) controls.exit.interactable = driving && current.Speed <= exitMaximumSpeed;
++        if (controls.exit != null) controls.exit.interactable = driving && CanExitCurrent();
+         if (controls.nitro != null) controls.nitro.interactable = driving && current.CanBoost;
+     }
+     private static void Active(Component item, bool value) { if (item != null && item.gameObject.activeSelf != value) item.gameObject.SetActive(value); }
+@@ -102,6 +102,7 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
+     private void Enter(JourneyAirWaterVehicle vehicle)
+     {
+         if (!OnFoot || vehicle == null || !vehicle.Ready || viewCamera == null) return;
++        if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter && !vehicle.IsHelicopterLanded) return;
+         if (!JourneyMovementSettings.HasSharedJoystick)
+         { Debug.LogWarning("Air/water vehicle: set Player > Input Move to Mobile / Left Stick Or Drag.", this); return; }
+         if (!JourneyRideSession.TryAcquire(this)) return;
+@@ -134,9 +135,19 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
+             item is JourneyMovementSettings || item is JourneySkeletonEnemy || item is JourneyRiderGuard || behaviours.ContainsKey(item)) return;
+         behaviours[item] = item.enabled; item.enabled = false;
+     }
++    private bool CanExitCurrent()
++    {
++        if (!active || current == null || !Gameplay || current.Speed > exitMaximumSpeed) return false;
++        // Submarine behavior is unchanged: its designed underwater exit is
++        // permitted. Helicopters must be supported by dry, solid ground.
++        if (current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter)
++            return current.IsHelicopterLanded && TryExit(out _);
++        return true;
++    }
++
+     public void Exit()
+     {
+-        if (!active || current == null || !Gameplay || current.Speed > exitMaximumSpeed) return;
++        if (!CanExitCurrent()) return;
+         if (!TryExit(out var position)) { Debug.LogWarning("ExitPoint is blocked. Move it outside the vehicle with enough space for the player.", current); return; }
+         Leave(position, Quaternion.Euler(0f, Quaternion.LookRotation(current.Forward).eulerAngles.y, 0f));
+     }
+@@ -144,14 +155,18 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
+     {
+         float height = Mathf.Max(0.6f, player.Motion.Height), radius = Mathf.Min(0.3f, height * 0.4f);
+         position = current.exitPoint.position + Vector3.up * (height * 0.5f + 0.05f);
+-        // Snap to nearby solid ground; underwater/in-air exits retain the authored ExitPoint.
++        bool requireDryGround = current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter;
++        // Submarine exits may retain their underwater ExitPoint. Helicopter
++        // exits require a nearby dry support point and a clear player capsule.
+         int count = Physics.RaycastNonAlloc(current.exitPoint.position + Vector3.up, Vector3.down, hits, 3f, environmentMask, QueryTriggerInteraction.Ignore);
+         float best = float.PositiveInfinity;
+         for (int i = 0; i < count; i++)
+         {
+-            if (hits[i].transform.IsChildOf(current.transform) || hits[i].transform.IsChildOf(player.transform) || hits[i].normal.y < 0.65f) continue;
++            if (hits[i].transform.IsChildOf(current.transform) || hits[i].transform.IsChildOf(player.transform) || hits[i].normal.y < 0.65f ||
++                requireDryGround && !current.IsDryGroundPoint(hits[i].point)) continue;
+             if (hits[i].distance < best) { best = hits[i].distance; position = hits[i].point + Vector3.up * (height * 0.5f + 0.05f); }
+         }
++        if (requireDryGround && (float.IsPositiveInfinity(best) || count == hits.Length)) return false;
+         count = Physics.OverlapCapsuleNonAlloc(position - Vector3.up * (height * 0.5f - radius), position + Vector3.up * (height * 0.5f - radius), radius, overlaps, environmentMask, QueryTriggerInteraction.Ignore);
+         if (count == overlaps.Length) return false;
+         for (int i = 0; i < count; i++) if (!overlaps[i].transform.IsChildOf(player.transform)) return false;
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyAirWaterVehicle.cs b/Assets/Game/Scripts/Vehicles/JourneyAirWaterVehicle.cs
+index 62f9835..08a1b12 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyAirWaterVehicle.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyAirWaterVehicle.cs
+@@ -27,6 +27,11 @@ public sealed class JourneyAirWaterVehicle : MonoBehaviour
+     [Min(0f)] public float hoverDriftSpeed = 0.12f;
+     [Min(0f)] public float parkedWaveAmplitude = 0.08f;
+     [Range(0f, 5f)] public float parkedWaveYaw = 0.8f;
++    [Header("Helicopter safety")]
++    [Min(0.05f), Tooltip("Keep the lowest part of the helicopter hull this far above the sea.")]
++    public float helicopterSeaClearance = 0.25f;
++    [Min(0.01f), Tooltip("Small ground-contact tolerance for parked helicopters.")]
++    public float helicopterLandingTolerance = 0.08f;
+     [Header("Helicopter startup")]
+     public Transform mainRotor, tailRotor;
+     public float mainRotorRpm = 420f, tailRotorRpm = 1600f;
+@@ -75,6 +80,73 @@ public sealed class JourneyAirWaterVehicle : MonoBehaviour
+     private Quaternion parkedRotation, visualRest, mainRest, tailRest;
+     private float verticalInput, simulationAge, parkedAt, engineAge, rotorSpool, mainAngle, tailAngle, boostAge, nextBoostAt;
+     private bool boostActive, externallyFrozen, focused = true, appPaused, audioPaused, warnedVolume;
++    private readonly HashSet<Collider> landingContacts = new HashSet<Collider>();
++    private readonly RaycastHit[] groundHits = new RaycastHit[32];
++
++    // The Exit button must not interpret a stationary mid-air hover as a
++    // landing. A genuine supporting collision or a tiny parked-contact
++    // tolerance is required, and underwater ground never qualifies.
++    public bool IsHelicopterLanded
++    {
++        get
++        {
++            if (kind != VehicleKind.Helicopter || !Ready) return false;
++            if (!Body.isKinematic && Mathf.Abs(Body.linearVelocity.y) > 0.25f) return false;
++            var bounds = hull.bounds;
++            float bottom = bounds.min.y;
++            float tolerance = 0.03f;
++            foreach (var contact in landingContacts)
++                if (contact != null && contact.enabled && contact.gameObject.activeInHierarchy)
++                { tolerance = Mathf.Max(tolerance, helicopterLandingTolerance); break; }
++            // A sleeping or startup-locked helicopter may not send a
++            // collision callback. A near-zero physical gap is also resting.
++            if (Body.isKinematic || Body.IsSleeping()) tolerance = Mathf.Max(tolerance, helicopterLandingTolerance);
++            for (int i = 0; i < 5; i++)
++            {
++                float x = i == 0 ? 0f : ((i & 1) == 1 ? -1f : 1f) * bounds.extents.x * 0.6f;
++                float z = i == 0 ? 0f : ((i & 2) == 2 ? -1f : 1f) * bounds.extents.z * 0.6f;
++                Vector3 origin = new Vector3(bounds.center.x + x, bottom + 0.25f, bounds.center.z + z);
++                int count = Physics.RaycastNonAlloc(origin, Vector3.down, groundHits, 0.25f + tolerance,
++                    ~0, QueryTriggerInteraction.Ignore);
++                if (count == groundHits.Length) continue;
++                for (int j = 0; j < count; j++)
++                {
++                    var hit = groundHits[j];
++                    if (!hit.collider || hit.transform.IsChildOf(transform) || hit.normal.y < 0.65f ||
++                        hit.point.y > bottom + 0.05f || !IsDryGroundPoint(hit.point)) continue;
++                    return true;
++                }
++            }
++            return false;
++        }
++    }
++
++    public bool IsDryGroundPoint(Vector3 point)
++    {
++        if (kind != VehicleKind.Helicopter) return true;
++        foreach (var volume in JourneyWaterVolume.Active)
++            if (volume && volume.gameObject.scene == gameObject.scene && volume.ContainsHorizontal(point) &&
++                point.y < volume.SurfaceY - 0.015f) return false;
++        if (waterVolume != null && waterVolume.IsUsable && waterVolume.ContainsHorizontal(point) &&
++            point.y < waterVolume.SurfaceY - 0.015f) return false;
++        return true;
++    }
++
++    private void OnCollisionEnter(Collision collision) => TrackLanding(collision);
++    private void OnCollisionStay(Collision collision) => TrackLanding(collision);
++    private void OnCollisionExit(Collision collision) => landingContacts.Remove(collision.collider);
++    private void TrackLanding(Collision collision)
++    {
++        if (kind != VehicleKind.Helicopter || !collision.collider) return;
++        for (int i = 0; i < collision.contactCount; i++)
++        {
++            var contact = collision.GetContact(i);
++            if (contact.normal.y >= 0.65f && IsDryGroundPoint(contact.point))
++            { landingContacts.Add(collision.collider); return; }
++        }
++        landingContacts.Remove(collision.collider);
++    }
++
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+     private static void ResetRegistry() { Available.Clear(); }
+     private void OnEnable() { Available.Add(this); if (Body != null) { audioPaused = false; SetEngineClip(); } }
+@@ -199,7 +271,13 @@ public sealed class JourneyAirWaterVehicle : MonoBehaviour
+             Vector3 target = ConstrainSubPosition(parkedPosition + wave, rotation);
+             Body.MovePosition(target); Body.MoveRotation(rotation); return;
+         }
+-        if (!IsOccupied) return;
++        if (!IsOccupied)
++        {
++            // Parked helicopters still obey the water surface constraint if
++            // a scene edit or an unexpected physics collision moves them.
++            if (kind == VehicleKind.Helicopter) ApplyHelicopterVelocity(Vector3.zero, Body.rotation);
++            return;
++        }
+         float multiplier = Mathf.Lerp(1f, boostMultiplier, Boost01);
+         Vector3 targetVelocity = desiredDirection * (EffectiveHorizontalSpeed * multiplier) + Vector3.up * (verticalInput * EffectiveVerticalSpeed);
+         if (desiredDirection.sqrMagnitude < 0.001f && Mathf.Abs(verticalInput) < 0.01f)
+@@ -219,9 +297,61 @@ public sealed class JourneyAirWaterVehicle : MonoBehaviour
+             Vector3 next = ConstrainSubPosition(position + velocity * Time.fixedDeltaTime, nextRotation);
+             Body.linearVelocity = (next - position) / Time.fixedDeltaTime;
+         }
++        else if (kind == VehicleKind.Helicopter) ApplyHelicopterVelocity(force, nextRotation);
+         else Body.AddForce(force, ForceMode.Acceleration);
+         Body.MoveRotation(nextRotation);
+     }
++    private void ApplyHelicopterVelocity(Vector3 accelerationForce, Quaternion rotation)
++    {
++        float dt = Time.fixedDeltaTime;
++        if (dt <= 0f || Body.isKinematic) return;
++        Vector3 position = Body.position;
++        // Correct an already submerged hull first (for old scene positions),
++        // then predict the physics step including gravity when parked.
++        Vector3 corrected = KeepHelicopterAboveWater(position, Body.rotation);
++        if (corrected.y > position.y)
++        {
++            Body.position = corrected;
++            position = corrected;
++            Vector3 velocity = Body.linearVelocity;
++            if (velocity.y < 0f) { velocity.y = 0f; Body.linearVelocity = velocity; }
++        }
++        Vector3 gravityStep = Body.useGravity ? Physics.gravity * dt : Vector3.zero;
++        Vector3 next = position + (Body.linearVelocity + accelerationForce * dt + gravityStep) * dt;
++        Vector3 safe = KeepHelicopterAboveWater(next, rotation);
++        if (safe.y > next.y)
++        {
++            // Limit descent exactly at the sea floor for the whole hull;
++            // horizontal flight and ascent remain controllable.
++            Vector3 allowed = (safe - position) / dt;
++            Body.linearVelocity = allowed - gravityStep;
++        }
++        else if (accelerationForce.sqrMagnitude > 0.000001f) Body.AddForce(accelerationForce, ForceMode.Acceleration);
++    }
++
++    private Vector3 KeepHelicopterAboveWater(Vector3 desired, Quaternion rotation)
++    {
++        Quaternion shiftRotation = rotation * Quaternion.Inverse(transform.rotation);
++        float minimumY = float.NegativeInfinity;
++        // Test the center plus eight hull corners at the predicted position,
++        // accounting for model scale, yaw and the actual collider center.
++        for (int i = 0; i < 9; i++)
++        {
++            Vector3 local = hull.center;
++            if (i < 8) local += Vector3.Scale(hull.size * 0.5f,
++                new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
++            Vector3 offset = shiftRotation * (hull.transform.TransformPoint(local) - transform.position);
++            Vector3 point = desired + offset;
++            foreach (var volume in JourneyWaterVolume.Active)
++                if (volume && volume.gameObject.scene == gameObject.scene && volume.ContainsHorizontal(point))
++                    minimumY = Mathf.Max(minimumY, volume.SurfaceY + helicopterSeaClearance - offset.y);
++            if (waterVolume != null && waterVolume.IsUsable && waterVolume.ContainsHorizontal(point))
++                minimumY = Mathf.Max(minimumY, waterVolume.SurfaceY + helicopterSeaClearance - offset.y);
++        }
++        if (!float.IsNegativeInfinity(minimumY)) desired.y = Mathf.Max(desired.y, minimumY);
++        return desired;
++    }
++
+     private Vector3 ConstrainSubPosition(Vector3 desired, Quaternion rotation)
+     {
+         if (constrainToWater) desired.y = ClampDepth(desired.y);
+@@ -242,6 +372,7 @@ public sealed class JourneyAirWaterVehicle : MonoBehaviour
+     private void OnDisable()
+     {
+         Available.Remove(this);
++        landingContacts.Clear();
+         if (engineSource != null) engineSource.Stop(); if (effectsSource != null) effectsSource.Stop();
+         if (Body != null)
+         {

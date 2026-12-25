@@ -9,7 +9,9 @@ public sealed class JourneyEmberwing : MonoBehaviour
     [Min(.5f)] public float speed = 3.6f;
     [Min(5)] public float sleepBeyond = 50;
     [Header("Attack")]
+    [Tooltip("Base reaction distance; the game adds 2 metres to this value, including existing scene Emberwings.")]
     [Min(2)] public float engage = 13;
+    public float EngagementRadius => engage + 2f;
     [Min(.4f)] public float warning = 1.1f;
     [Min(.5f)] public float cooldown = 3.4f;
     [Min(1)] public float fireSpeed = 8;
@@ -111,7 +113,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
         if (nextSight<=0)
         {
             nextSight=.15f;
-            visible = dist<=engage && ClearShot();
+            visible = dist<=EngagementRadius && ClearShot();
         }
         if (!charging && visible && reload<=0 && rangeLeft<=0)
         {
@@ -122,7 +124,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
         }
         if (charging)
         {
-            if (!visible || dist>engage+1) { ResetAttack(); return; }
+            if (!visible || dist>EngagementRadius+1) { ResetAttack(); return; }
             wind += dt;
             float t = Mathf.Clamp01(wind/warning);
             spark.localScale = Vector3.one*(.05f+.2f*t+.02f*Mathf.Sin(34*clock));
@@ -136,7 +138,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
                     trail.endColor=new Color(1,.04f,.02f);
                     shotPosition = fire.position = beak.position;
                     shot = (aim-fire.position).normalized;
-                    rangeLeft = engage+4;
+                    rangeLeft = EngagementRadius+4;
                     fire.gameObject.SetActive(true);
                     trail.Clear();
                     flash=.115f;
@@ -251,7 +253,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
         if (guard && player.PerfectGuard)
         {
             returning=true;
-            rangeLeft=engage*2+5;
+            rangeLeft=EngagementRadius*2+5;
             Burst(shotPosition);
             trail.Clear();
             trail.startColor=Color.white;
@@ -281,6 +283,6 @@ public sealed class JourneyEmberwing : MonoBehaviour
                     p+Quaternion.Euler(0,(i+1)*7.5f,0)*Vector3.right*radius);
         }
         Gizmos.color=new Color(1,.38f,.06f,.7f);
-        Gizmos.DrawWireSphere(transform.position,engage);
+        Gizmos.DrawWireSphere(transform.position,EngagementRadius);
     }
 }

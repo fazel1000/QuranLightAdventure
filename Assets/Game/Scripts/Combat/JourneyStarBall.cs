@@ -120,7 +120,7 @@ public sealed class JourneyStarBall : MonoBehaviour
     private bool UsingStone => combat.stoneController && combat.stoneController.IsUsingStone;
     private bool CanThrow => Equipped && ammo > 0 && !Throwing && combat.GameplayActive &&
         !combat.IsAttacking && !combat.IsDefending && !UsingStone && !JourneyRideSession.IsOccupied &&
-        !JourneyPlayerSwimming.IsSwimming && !JourneyVoiceBoard.IsPointerCaptured &&
+        JourneyReef.RangedAllowed(gameObject.scene) && !JourneyVoiceBoard.IsPointerCaptured &&
         !LightBrushPuzzle.IsMovementBlocked && !JourneyChestQuiz.IsBusy && combat.player.Player.IsControllable;
 
     private void OnRadialChoice(int index)
@@ -143,7 +143,7 @@ public sealed class JourneyStarBall : MonoBehaviour
             feedback.gameObject.SetActive(true);
             return;
         }
-        if (UsingStone || JourneyPlayerSwimming.IsSwimming || !combat.GameplayActive) return;
+        if (UsingStone || !JourneyReef.RangedAllowed(gameObject.scene) || !combat.GameplayActive) return;
         equippedFrame = Time.frameCount;
         equippedFrameTime = Time.time;
         Equipped = true;
@@ -253,6 +253,7 @@ public sealed class JourneyStarBall : MonoBehaviour
             nearest=hit.distance;
             touched=hit.collider;
         }
+        if (JourneyReef.Trace(gameObject.scene, ray, ref nearest, 0f) != null) return null;
         if (touched)
         {
             reserved=!assist && (touched.GetComponentInParent<JourneyChestQuiz>() ||
@@ -310,7 +311,7 @@ public sealed class JourneyStarBall : MonoBehaviour
             foreach (var flight in flights) flight.Tick(Time.deltaTime);
         if (!Equipped) return;
         if (!combat.isActiveAndEnabled || !combat.WorldGameplayActive || UsingStone ||
-            JourneyPlayerSwimming.IsSwimming || JourneyRideSession.IsOccupied || combat.player.IsDead)
+            !JourneyReef.RangedAllowed(gameObject.scene) || JourneyRideSession.IsOccupied || combat.player.IsDead)
         { Holster(); return; }
         fire.interactable = CanThrow;
         if (!CanThrow) input.Cancel();
@@ -411,7 +412,10 @@ public sealed class JourneyStarBall : MonoBehaviour
         }
         counter.text=(--ammo).ToString();
         if(combat.Hud) combat.Hud.Throw();
-        free.Launch(grip,aim,target,precise);
+        var seaLock=JourneyReef.LockOn(gameObject.scene,Camera.main,grip,aim,JourneyBallFlight.Radius);
+        free.SeaLock=seaLock;
+        if(seaLock!=null) free.Launch(grip,seaLock.Pos,null,false);
+        else free.Launch(grip,aim,target,precise);
     }
 
     internal void Contact(JourneySkeletonEnemy enemy,bool bonus)

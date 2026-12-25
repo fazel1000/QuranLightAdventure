@@ -1,0 +1,170 @@
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs b/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs
+index a7c8f52..f99eca5 100644
+--- a/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs
+@@ -15,8 +15,40 @@ public sealed partial class JourneyReef
+     AudioSource song;
+     float phase, nextTry, nextTurn, open, cooldown, blocked;
+     Vector3 heading;
+-    const float Length=11f;
+-    Vector3 Lip => whale.position+whale.forward*5.15f-Vector3.up*.38f;
++    const float WhaleScale=4f;
++    const float Length=11f*WhaleScale;
++    const float DiveDepth=6.55f;
++    const float PullDistance=1.32f*WhaleScale;
++    Vector3 Lip => whale.position+whale.forward*(.485f*Length)-Vector3.up*1.1f;
++
++    const string ReturnKey="Journey.FirstGrade.Whale.ReturnUtc.v1";
++    long returnTicks;
++    bool readReturn;
++    bool Resting()
++    {
++        if(!readReturn)
++        {
++            long.TryParse(PlayerPrefs.GetString(ReturnKey,""),out returnTicks);
++            readReturn=true;
++        }
++        if(returnTicks<=0)return false;
++        long now=System.DateTime.UtcNow.Ticks;
++        long left=returnTicks-now;
++        if(left>0 && left<=30L*System.TimeSpan.TicksPerMinute)return true;
++        // Expired or invalid timestamp (including a backwards clock change).
++        returnTicks=0;
++        PlayerPrefs.DeleteKey(ReturnKey);
++        return false;
++    }
++
++    void StartWhaleRest()
++    {
++        HideWhale();
++        returnTicks=System.DateTime.UtcNow.AddMinutes(30).Ticks;
++        readReturn=true;
++        PlayerPrefs.SetString(ReturnKey,returnTicks.ToString(System.Globalization.CultureInfo.InvariantCulture));
++        PlayerPrefs.Save();
++    }
+     readonly Collider[] contacts=new Collider[12];
+ 
+     Transform Part(Mesh mesh,Transform parent)
+@@ -51,7 +83,13 @@ public sealed partial class JourneyReef
+     void MixSong(bool listen)
+     {
+         if(!song || !song.isActiveAndEnabled || !song.clip)return;
+-        float d=listen?Vector3.Distance(Player.position,whale.position):50;
++        // Measure from the body axis so the call is audible even at the distant tip of the nose.
++        float d=50;
++        if(listen)
++        {
++            float along=Mathf.Clamp(Vector3.Dot(Player.position-whale.position,whale.forward),-17f,19f);
++            d=Vector3.Distance(Player.position,whale.position+along*whale.forward);
++        }
+         float proximity=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,40,d));
+         float target=whaleVolume*proximity*proximity;
+         song.volume=Mathf.MoveTowards(song.volume,target,Time.unscaledDeltaTime*.32f);
+@@ -77,11 +115,12 @@ public sealed partial class JourneyReef
+ 
+     bool Passage(Vector3 center,Vector3 dir)
+     {
+-        Vector3 a=center-dir*4.45f,b=center+dir*4.25f;
+-        if(!sea.ContainsHorizontal(a,1.45f) || !sea.ContainsHorizontal(b,1.45f) ||
+-           center.y>sea.SurfaceY-1.47f || !sea.ContainsWaterAt(a-Vector3.up*1.25f) ||
+-           !sea.ContainsWaterAt(b-Vector3.up*1.25f))return false;
+-        int count=Physics.OverlapCapsuleNonAlloc(a,b,1.42f,contacts,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
++        Vector3 a=center-dir*(4.45f*WhaleScale),b=center+dir*(4.25f*WhaleScale);
++        const float radius=1.45f*WhaleScale;
++        if(!sea.ContainsHorizontal(a,radius) || !sea.ContainsHorizontal(b,radius) ||
++           center.y>sea.SurfaceY-radius || !sea.ContainsWaterAt(a-Vector3.up*radius) ||
++           !sea.ContainsWaterAt(b-Vector3.up*radius))return false;
++        int count=Physics.OverlapCapsuleNonAlloc(a,b,radius,contacts,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+         if(count==contacts.Length)return false;
+         for(int i=0;i<count;i++)if(!contacts[i].transform.IsChildOf(Player))return false;
+         return true;
+@@ -95,9 +134,9 @@ public sealed partial class JourneyReef
+         for(int i=0;i<12;i++)
+         {
+             Vector3 radial=Quaternion.AngleAxis(i*137.5f+Random.Range(-18f,18f),Vector3.up)*front;
+-            Vector3 pos=Player.position+radial*Random.Range(13f,21f);
+-            pos.y=Mathf.Min(sea.SurfaceY-1.85f,Player.position.y+.25f);
+-            Vector3 dir=Quaternion.AngleAxis(i%2==0?32:-32,Vector3.up)*-radial;
++            Vector3 pos=Player.position+radial*Random.Range(32f,45f);
++            pos.y=Mathf.Min(sea.SurfaceY-DiveDepth,Player.position.y+1.1f);
++            Vector3 dir=Quaternion.AngleAxis(i%2==0?17:-17,Vector3.up)*-radial;
+             if(!Passage(pos,dir) || !ClearPath(Player.position,pos,Player))continue;
+             if(!whale)CreateWhale();
+             whale.SetPositionAndRotation(pos,Quaternion.LookRotation(dir));
+@@ -110,24 +149,25 @@ public sealed partial class JourneyReef
+ 
+     void TickWhale(bool listen)
+     {
++        if(Resting()){HideWhale();return;}
+         if(!whale || !whale.gameObject.activeSelf)
+         {
+             if(listen && Time.time>=nextTry && Time.time>=cooldown)PlaceWhale();
+             return;
+         }
+         float d=Vector3.Distance(Player.position,whale.position);
+-        if(d>47 || !sea.ContainsHorizontal(whale.position) || blocked>5)
++        if(d>80 || !sea.ContainsHorizontal(whale.position) || blocked>5)
+         {HideWhale(); nextTry=Time.time+2; return;}
+         float dt=Time.deltaTime;
+-        phase+=dt*1.32f;
++        phase+=dt*.68f;
+         if(Time.time>=nextTurn)
+         {
+             Vector3 line=Vector3.ProjectOnPlane(Player.position-whale.position,Vector3.up).normalized;
+-            heading=Quaternion.AngleAxis(d>19?28:Random.Range(-35,36),Vector3.up)*(d>19?line:whale.forward);
++            heading=Quaternion.AngleAxis(d>31?18:Random.Range(-35,36),Vector3.up)*(d>31?line:whale.forward);
+             nextTurn=Time.time+6;
+         }
+-        Vector3 dir=Vector3.RotateTowards(whale.forward,heading,.13f*dt,0).normalized;
+-        float depth=Mathf.Min(sea.SurfaceY-1.8f,Player.position.y+.34f)+.16f*Mathf.Sin(phase*.6f);
++        Vector3 dir=Vector3.RotateTowards(whale.forward,heading,.045f*dt,0).normalized;
++        float depth=Mathf.Min(sea.SurfaceY-DiveDepth,Player.position.y+1.1f)+.16f*Mathf.Sin(phase*.6f);
+         Vector3 p=whale.position+dir*(whaleSpeed*dt);
+         p.y=Mathf.MoveTowards(p.y,depth,.18f*dt);
+         if(Passage(p,dir)){whale.SetPositionAndRotation(p,Quaternion.LookRotation(dir));blocked=0;}
+@@ -141,12 +181,12 @@ public sealed partial class JourneyReef
+         wave.SetVector(Motion,new Vector4(phase,.105f,0,1));
+         bodyRenderer.SetPropertyBlock(wave);
+         Vector3 offset=Player.position-Lip;
+-        bool front=Vector3.Dot(offset,whale.forward)>-.55f;
+-        open=Mathf.MoveTowards(open,front?Mathf.InverseLerp(5,1.7f,offset.magnitude):0,dt*1.4f);
++        bool front=Vector3.Dot(offset,whale.forward)>-1.2f;
++        open=Mathf.MoveTowards(open,front?Mathf.InverseLerp(9,2.6f,offset.magnitude):0,dt*1.4f);
+         mandible.localRotation=Quaternion.Euler(24*open,0,0);
+         if(listen && front && offset.sqrMagnitude<mouthDistance*mouthDistance &&
+            Mathf.Abs(Vector3.Dot(offset,whale.right))<1.36f && Time.time>=cooldown &&
+-           swimmer.player.Player.IsControllable && ClearPath(Player.position,Lip-whale.forward,Player)) BeginStory();
++           swimmer.player.Player.IsControllable && ClearPath(Player.position,Lip-whale.forward*PullDistance,Player)) BeginStory();
+     }
+ 
+     Canvas overlay;
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
+index d13d220..b218d04 100644
+--- a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
+@@ -80,7 +80,7 @@ public sealed partial class JourneyReef
+         EnsureCanvas();
+         var actor=swimmer.player;
+         startFeet=actor.Feet;
+-        destination=startFeet+Lip-Player.position-whale.forward*1.32f;
++        destination=startFeet+Lip-Player.position-whale.forward*PullDistance;
+         previousScale=Time.timeScale;
+         previousControl=actor.Player.IsControllable;
+         storyCamera=Camera.main;
+@@ -164,7 +164,7 @@ public sealed partial class JourneyReef
+         if(!story)return;
+         story=false;
+         Time.timeScale=previousScale;
+-        cooldown=Time.time+20;
++        cooldown=Time.time;
+         if(curtain)curtain.raycastTarget=false;
+         if(swimmer && swimmer.player)
+         {
+@@ -174,6 +174,7 @@ public sealed partial class JourneyReef
+         }
+         if(pose!=null)pose.Restore();
+         pose=null;
++        if(landed)StartWhaleRest();
+     }
+ 
+     // Drive actual bones without replacing the current outfit, avatar or controller.

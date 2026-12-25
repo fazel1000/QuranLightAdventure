@@ -1,0 +1,22 @@
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs b/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs
+index f99eca5..adce7d3 100644
+--- a/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs
+@@ -8,6 +8,8 @@ public sealed partial class JourneyReef
+     [Range(.2f,1.2f)] public float whaleSpeed=.58f;
+     [Range(1.2f,3f)] public float mouthDistance=2.25f;
+     [Range(0,.65f)] public float whaleVolume=.38f;
++    [Tooltip("While checked, ignore the 30-minute wait. Uncheck to resume the remaining time since the last wake-up.")]
++    [SerializeField] private bool ignoreWhaleCooldown;
+     Transform whale, mandible;
+     Mesh bodyMesh, jawMesh;
+     MeshRenderer bodyRenderer;
+@@ -149,7 +151,7 @@ public sealed partial class JourneyReef
+ 
+     void TickWhale(bool listen)
+     {
+-        if(Resting()){HideWhale();return;}
++        if(!ignoreWhaleCooldown && Resting()){HideWhale();return;}
+         if(!whale || !whale.gameObject.activeSelf)
+         {
+             if(listen && Time.time>=nextTry && Time.time>=cooldown)PlaceWhale();

@@ -179,7 +179,7 @@ public sealed class JourneyFirstGradeFinale : MonoBehaviour
     private void UpdateBanner(bool visible)
     {
         if(!banner)return;banner.SetActive(visible);if(!visible)return;
-        int step=objectivesFinished?JourneyMinimapQuestGuide.TotalSteps:guide.CurrentStep;
+        int step=objectivesFinished?JourneyMinimapQuestGuide.TotalSteps:guide.CompletedCount;
         if(lastStep==step&&lastChests==chestCount)return;lastStep=step;lastChests=chestCount;
         if(unlocked){Set(heading,"دروازه آسمان‌ها باز شد!","THE GATE OF LIGHT IS OPEN","فُتحت بوابة النور!");Set(subheading,"به دروازه نورانی برو و وارد آسمان‌های دیگر شو","Walk through the luminous gate to continue your journey","اعبر البوابة المضيئة لتتابع رحلتك");}
         else{Set(heading,"دروازه آسمان‌ها","GATE OF THE HEAVENS","بوابة السماوات");Set(subheading,$"مأموریت‌ها: {step}/{JourneyMinimapQuestGuide.TotalSteps}   |   صندوق‌های قرآنی: {chestCount}/10",$"Activities: {step}/{JourneyMinimapQuestGuide.TotalSteps}   |   Quran chests: {chestCount}/10",$"المهام: {step}/{JourneyMinimapQuestGuide.TotalSteps}   |   الصناديق: {chestCount}/10");}

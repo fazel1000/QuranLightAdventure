@@ -153,10 +153,28 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
         renderer.SetPropertyBlock(colorBlock);
     }
 
+    // Hodaart separates the calf mesh from the upper leg. Pants 1 and
+    // the long dress cover the calves in the original authored outfits.
+    // The short trousers and underwear must show the calf mesh again.
+    private void ApplyBoyLowerBody(bool dress, bool longPants)
+    {
+        Set("body _ Leg _ lower", !dress && !longPants);
+        Set("body _ Feet", true);
+    }
+
+    private bool PartActive(string name) =>
+        parts.TryGetValue(name, out var item) && item != null && item.activeSelf;
+
     private void Apply()
     {
         if (isGirl) { ApplyGirl(); return; }
-        if (preserveAuthoredOutfitUntilChoice && !PlayerPrefs.HasKey(Key)) return;
+        if (preserveAuthoredOutfitUntilChoice && !PlayerPrefs.HasKey(Key))
+        {
+            // Fix only the lower-body visibility, preserving the actual
+            // authored clothes on the player's initial scene model.
+            ApplyBoyLowerBody(PartActive("dress"), PartActive("pants1"));
+            return;
+        }
         int top = Mathf.Clamp(GetSelection(0), 0, 5), pants = Mathf.Clamp(GetSelection(1), 0, 4);
         bool dress = top == 5, scarf = GetSelection(5) != 0;
         int hat = Mathf.Clamp(GetSelection(7), 0, hatOptions.Length);
@@ -167,6 +185,7 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
         Set("scarf", scarf); Set("backpack", GetSelection(6) != 0);
         Set("body", false); // Full-body mesh overlaps the segmented body in this package.
         Set("body _ Torso", top == 0); Set("body _ Pelvis", !dress); Set("body _ Leg", !dress);
+        ApplyBoyLowerBody(dress, pants == 1);
         for (int i = 0; i < hatOptions.Length; i++) if (hatOptions[i] != null) hatOptions[i].SetActive(hat == i + 1);
     }
 }

@@ -1,0 +1,507 @@
+diff --git a/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
+index 147c186..ef62d34 100644
+--- a/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
++++ b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
+@@ -40,10 +40,185 @@ public static class JourneySeaTreasureSetup
+     [MenuItem("Quran Kids/Sea Treasures/Place Noor Crystal")]
+     private static void PlaceCrystal() => Place(2);
+ 
++    private const float LargeSizeMultiplier = 5f;
++    private const float GroundClearance = .025f;
++    private const float LargeSpacing = 6f;
++
++    [MenuItem("Quran Kids/Sea Treasures/Make All 5x and Snap to Terrain")]
++    private static void UpgradeAndGroundAll()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode)
++        { Debug.LogWarning("Exit Play Mode before changing Sea Treasures."); return; }
++        Scene scene = SceneManager.GetActiveScene();
++        if (!scene.isLoaded || scene.name != SceneName)
++        { Debug.LogWarning("Open the First Grade of Elementary School scene first."); return; }
++
++        var treasures = new List<JourneySeaTreasure>();
++        foreach (var root in scene.GetRootGameObjects())
++            treasures.AddRange(root.GetComponentsInChildren<JourneySeaTreasure>(true));
++        var terrains = FindTerrains(scene);
++        int scaled = 0, grounded = 0, missing = 0, dry = 0, crowded = 0;
++        Undo.IncrementCurrentGroup();
++        int group = Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName("Enlarge and ground sea treasures");
++        // Upgrade scene instances first, before their source prefabs. Existing
++        // per-instance scales are preserved and multiplied only once.
++        foreach (var treasure in treasures)
++        {
++            if (Enlarge(treasure, true)) scaled++;
++            if (SnapToTerrain(treasure, terrains, true))
++            {
++                grounded++;
++                if (!IsUnderwaterPlacement(treasure.transform.position, scene)) dry++;
++            }
++            else missing++;
++        }
++        // Keep X/Z coordinates and claim IDs intact, even if an old grid is
++        // now tight. Report rather than move or delete the user's treasures.
++        for (int i = 0; i < treasures.Count; i++)
++        {
++            bool nearAnother = false;
++            for (int j = 0; j < treasures.Count; j++)
++            {
++                if (i == j) continue;
++                Vector3 d = treasures[i].transform.position - treasures[j].transform.position;
++                if (d.x*d.x + d.z*d.z < LargeSpacing*LargeSpacing)
++                { nearAnother = true; break; }
++            }
++            if (nearAnother) crowded++;
++        }
++        Undo.CollapseUndoOperations(group);
++        EditorSceneManager.MarkSceneDirty(scene);
++
++        // Update the three reusable prefab assets too, so subsequent drags
++        // are large. SavePrefabAsset via prefab contents preserves asset IDs,
++        // definitions, custom materials, and scene prefab links.
++        EnsureFolder(Root);
++        for (int i = 0; i < Names.Length; i++)
++        {
++            string path = PrefabPath(i);
++            GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
++            if (!asset) { GetPrefab(i); continue; }
++            var assetTreasure = asset.GetComponent<JourneySeaTreasure>();
++            if (!assetTreasure || assetTreasure.LargeSizeApplied) continue;
++            GameObject contents = PrefabUtility.LoadPrefabContents(path);
++            try
++            {
++                var item = contents.GetComponent<JourneySeaTreasure>();
++                if (Enlarge(item, false)) PrefabUtility.SaveAsPrefabAsset(contents, path);
++            }
++            finally { PrefabUtility.UnloadPrefabContents(contents); }
++        }
++        AssetDatabase.SaveAssets();
++        Debug.Log("Sea Treasures: " + scaled + " newly upgraded to 5x; " +
++            grounded + " positioned on Terrain. All existing X/Z positions and collection IDs retained.");
++        if (missing > 0) Debug.LogWarning(missing + " treasures have no Terrain under their existing X/Z. Their Y was left unchanged.");
++        if (dry > 0) Debug.LogWarning(dry + " grounded treasures are not in deep enough water at their existing X/Z. They may need manual repositioning.");
++        if (crowded > 0) Debug.LogWarning(crowded + " treasures are closer than 6 m to another treasure after resizing. Spread them manually if models overlap. No X/Z positions were modified.");
++    }
++
++    private static List<Terrain> FindTerrains(Scene scene)
++    {
++        var result = new List<Terrain>();
++        foreach (var root in scene.GetRootGameObjects())
++            foreach (var terrain in root.GetComponentsInChildren<Terrain>(false))
++                if (terrain.enabled && terrain.terrainData) result.Add(terrain);
++        return result;
++    }
++
++    private static bool TerrainHeightAt(Vector3 position, List<Terrain> terrains, out float height)
++    {
++        height = float.NegativeInfinity;
++        foreach (var terrain in terrains)
++        {
++            Vector3 origin = terrain.transform.position;
++            Vector3 size = terrain.terrainData.size;
++            if (position.x < origin.x || position.x > origin.x + size.x ||
++                position.z < origin.z || position.z > origin.z + size.z) continue;
++            height = Mathf.Max(height, terrain.SampleHeight(position) + origin.y);
++        }
++        return !float.IsNegativeInfinity(height);
++    }
++
++    private static bool IsUnderwaterPlacement(Vector3 position, Scene scene)
++    {
++        foreach (var root in scene.GetRootGameObjects())
++            foreach (var water in root.GetComponentsInChildren<JourneyWaterVolume>(true))
++                if (water.IsUsable && water.ContainsWaterAt(position) &&
++                    water.SurfaceY - position.y >= 3.1f) return true;
++        return false;
++    }
++
++    private static bool Enlarge(JourneySeaTreasure item, bool recordUndo)
++    {
++        if (!item || item.LargeSizeApplied || !item.visual) return false;
++        var trigger = item.GetComponent<SphereCollider>();
++        if (recordUndo)
++        {
++            Undo.RecordObject(item, "Enlarge Sea Treasure");
++            Undo.RecordObject(item.visual, "Enlarge Treasure Visual");
++            if (trigger) Undo.RecordObject(trigger, "Enlarge Treasure Click Collider");
++        }
++        // Enlarge the artwork and its actual picking volume, not the root:
++        // the root remains the same fixed 2-metre interaction origin and the
++        // +100 reward effect retains normal readable scale.
++        item.visual.localScale *= LargeSizeMultiplier;
++        if (trigger)
++        {
++            trigger.radius *= LargeSizeMultiplier;
++            trigger.center *= LargeSizeMultiplier;
++            trigger.isTrigger = true;
++        }
++        item.bobHeight = 0f;
++        item.MarkLargeSizeApplied();
++        Record(item);
++        Record(item.visual);
++        if (trigger) Record(trigger);
++        return true;
++    }
++
++    private static void Record(UnityEngine.Object target)
++    {
++        PrefabUtility.RecordPrefabInstancePropertyModifications(target);
++        EditorUtility.SetDirty(target);
++    }
++
++    private static bool SnapToTerrain(JourneySeaTreasure item, List<Terrain> terrains, bool recordUndo)
++    {
++        if (!item || !item.visual || !TerrainHeightAt(item.transform.position, terrains, out float ground)) return false;
++        Vector3 position = item.transform.position;
++        // Never change X or Z, nor any scale or identity during grounding.
++        if (recordUndo) { Undo.RecordObject(item.transform, "Ground Sea Treasure"); Undo.RecordObject(item.visual, "Ground Treasure Art"); }
++        position.y = ground;
++        item.transform.position = position;
++        float bottom = float.PositiveInfinity;
++        foreach (var renderer in item.visual.GetComponentsInChildren<Renderer>(true))
++            bottom = Mathf.Min(bottom, renderer.bounds.min.y);
++        if (!float.IsPositiveInfinity(bottom))
++        {
++            // Place the model's lowest rendered point just above the sampled
++            // surface, including designs whose local origin is above the base.
++            // World-space delta is converted by Transform.position and remains
++            // correct under a scaled batch parent. Repeating is idempotent.
++            Vector3 visualPosition = item.visual.position;
++            visualPosition.y += ground + GroundClearance - bottom;
++            item.visual.position = visualPosition;
++        }
++        Record(item.transform);
++        Record(item.visual);
++        return true;
++    }
++
++    private static bool PlaceLargeOnTerrain(JourneySeaTreasure item, List<Terrain> terrains)
++    {
++        Enlarge(item, true);
++        return SnapToTerrain(item, terrains, true);
++    }
++
+     private const string BatchName = "Sea Treasures - L (60)";
+     private const int BatchColumns = 10;
+     private const int BatchRows = 6;
+-    private const float BatchSpacing = 2f;
++    private const float BatchSpacing = LargeSpacing;
+ 
+     [MenuItem("Quran Kids/Sea Treasures/Place 60 at L")]
+     private static void PlaceSixtyAtL()
+@@ -85,6 +260,21 @@ public static class JourneySeaTreasureSetup
+             return;
+         }
+ 
++        var terrains = FindTerrains(scene);
++        // Preflight all 60 grounded positions before creating anything.
++        for (int row = 0; row < BatchRows; row++)
++            for (int column = 0; column < BatchColumns; column++)
++            {
++                Vector3 p = anchor.position + new Vector3(
++                    (column - (BatchColumns - 1) * .5f) * BatchSpacing, 0,
++                    (row - (BatchRows - 1) * .5f) * BatchSpacing);
++                if (!TerrainHeightAt(p, terrains, out float ground))
++                { Debug.LogWarning("The larger 6 m grid needs Terrain at each position. Move L, then try again.", anchor); return; }
++                p.y = ground;
++                if (!IsUnderwaterPlacement(p, scene))
++                { Debug.LogWarning("The larger grid requires at least 3.1 m of sea depth at every position. Move L to deeper open water.", anchor); return; }
++            }
++
+         // Build or reuse exactly the same three prefabs as the single-item
+         // placement commands. All instances retain independent claim IDs.
+         EnsureFolder(Root);
+@@ -110,8 +300,8 @@ public static class JourneySeaTreasureSetup
+             SceneManager.MoveGameObjectToScene(batch, scene);
+             batch.transform.position = anchor.position;
+ 
+-            // Interleaved 10 x 6 formation, centered exactly on L at its Y.
+-            // Two-metre spacing avoids overlap between the pickup colliders.
++            // Interleaved 10 x 6 formation, centered on L's X/Z and grounded.
++            // Six-metre spacing suits the enlarged geometry and triggers.
+             for (int row = 0; row < BatchRows; row++)
+                 for (int column = 0; column < BatchColumns; column++)
+                 {
+@@ -126,6 +316,7 @@ public static class JourneySeaTreasureSetup
+                         0f, (row - (BatchRows - 1) * .5f) * BatchSpacing);
+                     instance.transform.localRotation = Quaternion.identity;
+                     var treasure = instance.GetComponent<JourneySeaTreasure>();
++                    if (!PlaceLargeOnTerrain(treasure, terrains)) throw new InvalidOperationException("No Terrain beneath grid treasure.");
+                     Undo.RecordObject(treasure, "Assign unique treasure ID");
+                     treasure.SetEditorId(Guid.NewGuid().ToString("N"));
+                     PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
+@@ -196,6 +387,13 @@ public static class JourneySeaTreasureSetup
+             }
+         instance.transform.position = inside ? position : candidate;
+         var treasure = instance.GetComponent<JourneySeaTreasure>();
++        if (!PlaceLargeOnTerrain(treasure, FindTerrains(scene)))
++        {
++            Debug.LogWarning("No Terrain beneath this placement. Move the Scene pivot over the seabed, then retry.");
++            Undo.DestroyObjectImmediate(instance); return;
++        }
++        if (!IsUnderwaterPlacement(instance.transform.position, scene))
++            Debug.LogWarning("The selected Terrain point is dry or shallow; move the treasure to a deeper seabed location.", instance);
+         treasure.SetEditorId(Guid.NewGuid().ToString("N"));
+         PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
+         EditorUtility.SetDirty(treasure);
+@@ -209,7 +407,7 @@ public static class JourneySeaTreasureSetup
+     private const string ScatterName = "Sea Treasures - L (30 Random)";
+     private const int ScatterCount = 30;
+     private const float ScatterRadius = 29.8f; // Strictly less than 30 m in 3D.
+-    private const float ScatterSeparation = 2.5f;
++    private const float ScatterSeparation = LargeSpacing;
+ 
+     [MenuItem("Quran Kids/Sea Treasures/Scatter 30 Random near L")]
+     private static void ScatterThirtyAtL()
+@@ -267,25 +465,14 @@ public static class JourneySeaTreasureSetup
+             float angle = (float)(random.NextDouble() * 2.0 * Math.PI);
+             float radius = ScatterRadius * Mathf.Sqrt((float)random.NextDouble());
+             Vector3 point = center + new Vector3(Mathf.Cos(angle) * radius,
+-                Mathf.Lerp(-3f, 3f, (float)random.NextDouble()), Mathf.Sin(angle) * radius);
++                0f, Mathf.Sin(angle) * radius);
++            if (!TerrainHeightAt(point, terrains, out float ground)) continue;
++            point.y = ground;
+             foreach (var volume in volumes)
+             {
+-                if (!volume.ContainsHorizontal(point, .65f)) continue;
+-                float minHeight = volume.Region.bounds.min.y + .65f;
+-                float maxHeight = volume.SurfaceY - .65f;
+-                // Keep the entire small object above scene Terrain, not
+-                // merely inside the water volume (which also overlaps land).
+-                foreach (var terrain in terrains)
+-                {
+-                    Vector3 origin = terrain.transform.position;
+-                    Vector3 size = terrain.terrainData.size;
+-                    if (point.x >= origin.x && point.x <= origin.x + size.x &&
+-                        point.z >= origin.z && point.z <= origin.z + size.z)
+-                        minHeight = Mathf.Max(minHeight, terrain.SampleHeight(point) + origin.y + .65f);
+-                }
+-                if (minHeight > maxHeight) continue;
++                if (!volume.ContainsHorizontal(point, 2.9f)) continue;
++                if (!volume.ContainsWaterAt(point) || volume.SurfaceY - ground < 3.1f) continue;
+                 Vector3 candidate = point;
+-                candidate.y = Mathf.Clamp(candidate.y, minHeight, maxHeight);
+                 if ((candidate - center).sqrMagnitude >= ScatterRadius * ScatterRadius ||
+                     !volume.ContainsWaterAt(candidate)) continue;
+                 bool tooClose = false;
+@@ -295,7 +482,9 @@ public static class JourneySeaTreasureSetup
+                     if (dx * dx + dz * dz < ScatterSeparation * ScatterSeparation)
+                     { tooClose = true; break; }
+                 }
+-                if (tooClose || Physics.CheckSphere(candidate + Vector3.up * .13f, .6f,
++                // Do not test a sphere through the seabed: grounding is deliberate.
++                // Clearance above terrain still avoids solid obstacles.
++                if (tooClose || Physics.CheckSphere(candidate + Vector3.up * 3.1f, 2.55f,
+                     ~0, QueryTriggerInteraction.Ignore)) continue;
+                 positions.Add(candidate);
+                 occupied.Add(candidate);
+@@ -351,6 +540,7 @@ public static class JourneySeaTreasureSetup
+                 instance.transform.position = positions[i];
+                 instance.transform.rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
+                 var treasure = instance.GetComponent<JourneySeaTreasure>();
++                if (!PlaceLargeOnTerrain(treasure, terrains)) throw new InvalidOperationException("No Terrain beneath scatter treasure.");
+                 Undo.RecordObject(treasure, "Assign unique treasure ID");
+                 treasure.SetEditorId(Guid.NewGuid().ToString("N"));
+                 PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
+@@ -391,6 +581,9 @@ public static class JourneySeaTreasureSetup
+             foreach (var treasure in root.GetComponentsInChildren<JourneySeaTreasure>(true))
+             {
+                 if (!string.IsNullOrEmpty(treasure.CollectibleId) && used.Add(treasure.CollectibleId)) continue;
++                Enlarge(treasure, false);
++                if (!SnapToTerrain(treasure, FindTerrains(scene), false))
++                    Debug.LogWarning("No Terrain under this new Sea Treasure; move it over the seabed and rerun Make All 5x and Snap to Terrain.", treasure);
+                 string id = Guid.NewGuid().ToString("N");
+                 treasure.SetEditorId(id); used.Add(id);
+                 PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
+@@ -489,6 +682,7 @@ public static class JourneySeaTreasureSetup
+                     r*new Vector3(.16f,.21f,0),new Vector3(.50f,.59f,.50f),r*Quaternion.Euler(0,0,-23));
+             }
+         }
++        Enlarge(component, false);
+         var prefab = PrefabUtility.SaveAsPrefabAsset(root,path);
+         UnityEngine.Object.DestroyImmediate(root);
+         return prefab;
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs
+index ce86443..3838517 100644
+--- a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasure.cs
+@@ -9,6 +9,7 @@ public sealed class JourneySeaTreasure : MonoBehaviour
+     public const float InteractionDistance = 2f;
+     public const int Reward = 100;
+     [SerializeField, HideInInspector] private string collectibleId;
++    [SerializeField, HideInInspector] private bool largeSizeApplied;
+     [Tooltip("Only this child rotates, bobs and disappears. The root is the fixed interaction point.")]
+     public Transform visual;
+     [Tooltip("An optional glow material used by the pickup sparkles.")]
+@@ -29,6 +30,8 @@ public sealed class JourneySeaTreasure : MonoBehaviour
+ 
+ #if UNITY_EDITOR
+     public void SetEditorId(string id) { collectibleId = id; }
++    public bool LargeSizeApplied => largeSizeApplied;
++    public void MarkLargeSizeApplied() { largeSizeApplied = true; }
+ #endif
+ 
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+@@ -185,7 +188,7 @@ public sealed class JourneySeaTreasure : MonoBehaviour
+                 visual.localScale = homeScale * Mathf.Max(0f, 1f - t * 1.8f);
+                 visual.localPosition = homePosition + Vector3.up * (t * .32f);
+             }
+-            labelObject.transform.position = transform.position + Vector3.up * (.50f + .80f * t);
++            labelObject.transform.position = transform.position + Vector3.up * ((largeSizeApplied ? 2.8f : .50f) + .80f * t);
+             if (view) labelObject.transform.rotation = view.transform.rotation;
+             label.color = new Color(1f, .88f, .33f, Mathf.Min(1f, (1f - t) * 3f));
+             for (int i = 0; i < sparkleCount; i++)
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs
+index b73554e..0cae436 100644
+--- a/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneySeaTreasureInput.cs
+@@ -92,19 +92,33 @@ public sealed class JourneySeaTreasureInput : MonoBehaviour
+         if (OverUi(point) || !View) return null;
+         var ray = View.ScreenPointToRay(point);
+         var hits = Physics.RaycastAll(ray, 100f, ~0, QueryTriggerInteraction.Collide);
+-        System.Array.Sort(hits, (a,b) => a.distance.CompareTo(b.distance));
++        float obstacleDistance = 100f;
+         foreach (var hit in hits)
+         {
+             var col = hit.collider;
+-            if (!col || col.transform.IsChildOf(swimmer.player.transform)) continue;
+-            var treasure = col.GetComponentInParent<JourneySeaTreasure>();
+-            if (treasure) return treasure.InRange(swimmer) ? treasure : null;
+-            // Underwater volumes and unrelated interaction triggers are transparent
+-            // to picking. Solid rocks, walls and terrain still occlude treasures.
+-            if (col.isTrigger) continue;
+-            return null;
++            if (!col || col.transform.IsChildOf(swimmer.player.transform) || col.isTrigger) continue;
++            obstacleDistance = Mathf.Min(obstacleDistance, hit.distance);
+         }
+-        return null;
++
++        // A 5x trigger can overlap neighbours or contain the camera. Unity
++        // does not report Raycast hits for rays starting inside a collider.
++        // On press/release only, use the rendered parts' bounds for an
++        // accurate visible target while respecting the nearest solid obstacle.
++        JourneySeaTreasure nearest = null;
++        float nearestDistance = obstacleDistance;
++        foreach (var treasure in FindObjectsByType<JourneySeaTreasure>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
++        {
++            if (!treasure || treasure.Collected || !treasure.isActiveAndEnabled ||
++                treasure.gameObject.scene != gameObject.scene || !treasure.visual) continue;
++            foreach (var renderer in treasure.visual.GetComponentsInChildren<Renderer>(false))
++            {
++                if (!renderer.enabled || !renderer.bounds.IntersectRay(ray, out float distance) ||
++                    distance < 0f || distance >= nearestDistance) continue;
++                nearestDistance = distance; nearest = treasure;
++            }
++        }
++        // The visual pick does not enlarge the strict player-to-root range.
++        return nearest && nearest.InRange(swimmer) ? nearest : null;
+     }
+ 
+     private bool OverUi(Vector2 point)
+diff --git a/Assets/Game/Scripts/Combat/JourneyEmberwing.cs b/Assets/Game/Scripts/Combat/JourneyEmberwing.cs
+index a472950..d7f896b 100644
+--- a/Assets/Game/Scripts/Combat/JourneyEmberwing.cs
++++ b/Assets/Game/Scripts/Combat/JourneyEmberwing.cs
+@@ -9,7 +9,9 @@ public sealed class JourneyEmberwing : MonoBehaviour
+     [Min(.5f)] public float speed = 3.6f;
+     [Min(5)] public float sleepBeyond = 50;
+     [Header("Attack")]
++    [Tooltip("Base reaction distance; the game adds 2 metres to this value, including existing scene Emberwings.")]
+     [Min(2)] public float engage = 13;
++    public float EngagementRadius => engage + 2f;
+     [Min(.4f)] public float warning = 1.1f;
+     [Min(.5f)] public float cooldown = 3.4f;
+     [Min(1)] public float fireSpeed = 8;
+@@ -111,7 +113,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
+         if (nextSight<=0)
+         {
+             nextSight=.15f;
+-            visible = dist<=engage && ClearShot();
++            visible = dist<=EngagementRadius && ClearShot();
+         }
+         if (!charging && visible && reload<=0 && rangeLeft<=0)
+         {
+@@ -122,7 +124,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
+         }
+         if (charging)
+         {
+-            if (!visible || dist>engage+1) { ResetAttack(); return; }
++            if (!visible || dist>EngagementRadius+1) { ResetAttack(); return; }
+             wind += dt;
+             float t = Mathf.Clamp01(wind/warning);
+             spark.localScale = Vector3.one*(.05f+.2f*t+.02f*Mathf.Sin(34*clock));
+@@ -136,7 +138,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
+                     trail.endColor=new Color(1,.04f,.02f);
+                     shotPosition = fire.position = beak.position;
+                     shot = (aim-fire.position).normalized;
+-                    rangeLeft = engage+4;
++                    rangeLeft = EngagementRadius+4;
+                     fire.gameObject.SetActive(true);
+                     trail.Clear();
+                     flash=.115f;
+@@ -251,7 +253,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
+         if (guard && player.PerfectGuard)
+         {
+             returning=true;
+-            rangeLeft=engage*2+5;
++            rangeLeft=EngagementRadius*2+5;
+             Burst(shotPosition);
+             trail.Clear();
+             trail.startColor=Color.white;
+@@ -281,6 +283,6 @@ public sealed class JourneyEmberwing : MonoBehaviour
+                     p+Quaternion.Euler(0,(i+1)*7.5f,0)*Vector3.right*radius);
+         }
+         Gizmos.color=new Color(1,.38f,.06f,.7f);
+-        Gizmos.DrawWireSphere(transform.position,engage);
++        Gizmos.DrawWireSphere(transform.position,EngagementRadius);
+     }
+ }
+diff --git a/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs b/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs
+index 34ef5a9..417f290 100644
+--- a/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyEmberwingSetup.cs
+@@ -17,6 +17,12 @@ public static class JourneyEmberwingSetup
+             .SelectMany(g=>g.GetComponentsInChildren<JourneyPlayerCombat>(true)).FirstOrDefault();
+         var shader=Shader.Find("Journey/Ember Plumage");
+         if(!player || !shader) {Debug.LogError("Open the gameplay scene and check Ember Plumage shader import.");return;}
++        // Use the Terrain surface itself, never a ray hit on a roof, tree,
++        // another enemy or the water plane. The new bird's home is +3 m.
++        Vector3 p=SceneView.lastActiveSceneView ? SceneView.lastActiveSceneView.pivot : player.transform.position+Vector3.forward*8;
++        if(!TryTerrainHeight(SceneManager.GetActiveScene(),p,out float terrainY))
++        {Debug.LogWarning("No active Terrain under the Scene view pivot. Move the view onto the map and try again.");return;}
++        p.y=terrainY+3f;
+         if(!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/Game","EmberwingArt");
+         var mat=MaterialFor("Plumage",shader,0);
+         var glow=MaterialFor("Fire",shader,.58f);
+@@ -24,9 +30,7 @@ public static class JourneyEmberwingSetup
+         root.SetActive(false);
+         try
+         {
+-            Vector3 p=SceneView.lastActiveSceneView ? SceneView.lastActiveSceneView.pivot : player.transform.position+Vector3.forward*8;
+-            if(Physics.Raycast(p+Vector3.up*40,Vector3.down,out var h,120,~0,QueryTriggerInteraction.Ignore)) p=h.point;
+-            root.transform.position=p+Vector3.up*5;
++            root.transform.position=p;
+             root.AddComponent<NavMeshAgent>().enabled=false;
+             root.AddComponent<SphereCollider>().radius=.7f;
+             var target=root.AddComponent<JourneySkeletonEnemy>();
+@@ -131,6 +135,20 @@ public static class JourneyEmberwingSetup
+         }
+         catch {Object.DestroyImmediate(root);throw;}
+     }
++    static bool TryTerrainHeight(Scene scene, Vector3 position, out float height)
++    {
++        height=float.NegativeInfinity;
++        foreach(var root in scene.GetRootGameObjects())
++            foreach(var terrain in root.GetComponentsInChildren<Terrain>(false))
++            {
++                if(!terrain.enabled || !terrain.terrainData) continue;
++                Vector3 origin=terrain.transform.position, size=terrain.terrainData.size;
++                Vector3 local=position-origin;
++                if(local.x<0 || local.z<0 || local.x>size.x || local.z>size.z) continue;
++                height=Mathf.Max(height,terrain.SampleHeight(position)+origin.y);
++            }
++        return !float.IsNegativeInfinity(height);
++    }
+     static Material MaterialFor(string name, Shader shader, float glow)
+     {
+         string path=Folder+"/"+name+".mat";

@@ -41,7 +41,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
     }
     private void Update()
     {
-        if (activeSession && (current == null || !current.isActiveAndEnabled)) Leave(entryPosition, entryRotation);
+        if (activeSession && (current == null || !current.isActiveAndEnabled)) Leave(entryPosition - Vector3.up * (player != null ? player.Motion.Height * 0.5f : 0f), entryRotation);
         nearest = null;
         if (!activeSession && Gameplay && player != null && !JourneyRideSession.BusyFor(this) && !JourneyRadialMenu.IsOpen &&
             !JourneyStoneThrowController.IsMovementBlocked && !LightBrushPuzzle.IsMovementBlocked)
@@ -49,7 +49,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
             float distance = enterDistance * enterDistance;
             foreach (JourneyVehicle car in JourneyVehicle.Available)
             {
-                if (car == null || !car.Ready || car.IsOccupied || car.SpeedKph > exitMaximumSpeed) continue;
+                if (car == null || !car.Ready || car.IsOccupied || car.IsInWater || car.IsTilted || car.SpeedKph > exitMaximumSpeed) continue;
                 float next = (car.driverSeat.position - player.transform.position).sqrMagnitude;
                 if (next < distance) { distance = next; nearest = car; }
             }
@@ -59,7 +59,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
         if (!activeSession || current == null) return;
         current.Freeze(!Gameplay);
         if (!Gameplay) { ResetInput(); return; }
-        if (exitButton != null) exitButton.interactable = current.SpeedKph <= exitMaximumSpeed;
+        if (exitButton != null) exitButton.interactable = current.CanExit(exitMaximumSpeed);
         current.SetInput(JourneyMovementSettings.ReadDrivingSteering(), gas != null && gas.Held ? 1f : 0f,
             brake != null && brake.Held ? 1f : 0f, false);
         if (nitro != null && nitro.ConsumePress()) current.RequestNitro();
@@ -97,33 +97,106 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
     }
     public void Exit()
     {
-        if (!activeSession || current == null || !Gameplay || current.SpeedKph > exitMaximumSpeed) return;
+        if (!activeSession || current == null || !Gameplay || !current.CanExit(exitMaximumSpeed)) return;
         if (!TryExit(out Vector3 position))
-        { Debug.LogWarning("Exit blocked: stop where ExitPoint is above clear ground.", current); return; }
-        Leave(position, Quaternion.Euler(0f, current.transform.eulerAngles.y, 0f));
+        { Debug.LogWarning("Exit blocked: there is no clear ground or water beside the vehicle.", current); return; }
+        Vector3 forward = Vector3.ProjectOnPlane(current.transform.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.01f) forward = Vector3.ProjectOnPlane(current.transform.up, Vector3.up);
+        Quaternion rotation = forward.sqrMagnitude > 0.01f ? Quaternion.LookRotation(forward, Vector3.up) : entryRotation;
+        Leave(position, rotation);
     }
+    // All candidate positions represent the feet. Never use the tilted car's
+    // local up vector: an overturned ExitPoint can be underground or inside the hull.
     private bool TryExit(out Vector3 position)
     {
-        position = current.exitPoint.position;
-        int count = Physics.RaycastNonAlloc(position + Vector3.up * 2f, Vector3.down, hits, 5f, environmentMask, QueryTriggerInteraction.Ignore);
+        float height = Mathf.Max(exitCapsuleHeight, player.Motion.Height);
+        float radius = Mathf.Min(exitCapsuleRadius, height * 0.49f);
+        Bounds hull = current.bodyCollider.bounds;
+        Vector3 authored = current.exitPoint.position;
+        JourneyWaterVolume volume = current.CurrentWater;
+        if (volume != null && TryWaterExit(authored, volume, hull, height, radius, out position)) return true;
+        if (volume == null && TryGroundExit(authored, height, radius, out position)) return true;
+
+        // Test the authored side first, then all sides, a little farther out if
+        // necessary. The body stays wherever physics left it.
+        Vector3 side = Vector3.ProjectOnPlane(authored - hull.center, Vector3.up).normalized;
+        if (side.sqrMagnitude < 0.01f) side = Vector3.right;
+        for (int ring = 0; ring < 3; ring++)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 direction = Quaternion.Euler(0f, i * 45f, 0f) * side;
+                float extent = Mathf.Abs(direction.x) * hull.extents.x + Mathf.Abs(direction.z) * hull.extents.z;
+                Vector3 candidate = hull.center + direction * (extent + radius + 0.35f + ring * 0.8f);
+                if (volume != null && TryWaterExit(candidate, volume, hull, height, radius, out position)) return true;
+                if (TryGroundExit(candidate, height, radius, out position)) return true;
+            }
+        }
+        position = default;
+        return false;
+    }
+
+    private bool TryGroundExit(Vector3 candidate, float height, float radius, out Vector3 feet)
+    {
+        feet = default;
+        float startY = Mathf.Max(candidate.y, current.bodyCollider.bounds.max.y) + 1.25f;
+        Vector3 start = new Vector3(candidate.x, startY, candidate.z);
+        int count = Physics.RaycastNonAlloc(start, Vector3.down, hits, 6f, environmentMask, QueryTriggerInteraction.Ignore);
         if (count == hits.Length) return false;
         float distance = float.PositiveInfinity;
-        bool found = false;
+        RaycastHit floor = default;
         for (int i = 0; i < count; i++)
         {
-            Transform t = hits[i].collider.transform;
-            if (t.IsChildOf(current.transform) || t.IsChildOf(player.transform)) continue;
-            if (hits[i].distance >= distance) continue;
-            distance = hits[i].distance; position = hits[i].point; found = hits[i].normal.y >= 0.65f;
+            if (hits[i].transform.IsChildOf(current.transform) || hits[i].transform.IsChildOf(player.transform)) continue;
+            if (hits[i].distance < distance) { distance = hits[i].distance; floor = hits[i]; }
         }
-        if (!found) return false;
-        position += Vector3.up * 0.06f;
-        float radius = exitCapsuleRadius;
-        float height = Mathf.Max(exitCapsuleHeight, radius * 2f);
-        count = Physics.OverlapCapsuleNonAlloc(position + Vector3.up * radius,
-            position + Vector3.up * (height - radius), radius, overlaps, environmentMask, QueryTriggerInteraction.Ignore);
+        if (float.IsPositiveInfinity(distance) || floor.normal.y < 0.65f) return false;
+        feet = floor.point + Vector3.up * 0.06f;
+        // Don't choose a submerged floor as a walking exit.
+        JourneyWaterVolume water = JourneyWaterVolume.FindAt(feet, gameObject.scene);
+        if (water != null && water.ContainsWaterAt(feet + Vector3.up * (height * 0.75f))) return false;
+        return IsExitClear(feet, height, radius);
+    }
+
+    private bool TryWaterExit(Vector3 candidate, JourneyWaterVolume water, Bounds hull,
+        float height, float radius, out Vector3 feet)
+    {
+        feet = default;
+        if (!water.IsUsable || !water.ContainsHorizontal(candidate, radius + 0.1f)) return false;
+        float minY = water.Region.bounds.min.y + 0.1f;
+        float maxY = water.SurfaceY - height - 0.15f;
+        if (maxY < minY || hull.max.y < minY - 1f) return false;
+        // Place the complete capsule underwater beside the car so the existing
+        // swimming controller can engage immediately on the next gameplay frame.
+        float baseY = Mathf.Clamp(hull.center.y - height * 0.5f, minY, maxY);
+        for (int i = 0; i < 5; i++)
+        {
+            feet = new Vector3(candidate.x, Mathf.Min(maxY, baseY + i * 0.6f), candidate.z);
+            if (water.ContainsWaterAt(feet) && water.ContainsWaterAt(feet + Vector3.up * height) &&
+                IsExitClear(feet, height, radius)) return true;
+        }
+        return false;
+    }
+
+    private bool IsExitClear(Vector3 feet, float height, float radius)
+    {
+        int count = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * radius,
+            feet + Vector3.up * (height - radius), radius, overlaps, environmentMask, QueryTriggerInteraction.Ignore);
         if (count == overlaps.Length) return false;
-        for (int i = 0; i < count; i++) if (!overlaps[i].transform.IsChildOf(player.transform)) return false;
+        for (int i = 0; i < count; i++)
+            if (!overlaps[i].transform.IsChildOf(player.transform)) return false;
+
+        // Block egress through walls, but ignore the car itself and the hidden player.
+        Vector3 target = feet + Vector3.up * (height * 0.5f);
+        Vector3 origin = current.bodyCollider.bounds.center;
+        Vector3 movement = target - origin;
+        if (movement.sqrMagnitude < 0.001f) return false;
+        count = Physics.RaycastNonAlloc(origin, movement.normalized, hits, movement.magnitude,
+            environmentMask, QueryTriggerInteraction.Ignore);
+        if (count == hits.Length) return false;
+        for (int i = 0; i < count; i++)
+            if (!hits[i].transform.IsChildOf(current.transform) && !hits[i].transform.IsChildOf(player.transform))
+                return false;
         return true;
     }
     private void Leave(Vector3 position, Quaternion rotation)
@@ -131,11 +204,13 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
         if (!activeSession) return;
         ResetInput();
         if (current != null) { current.Freeze(false); current.SetOccupied(false); }
+        current = null; activeSession = false; JourneyRideSession.Release(this);
         JourneyMovementSettings.SetDrivingMode(false);
         if (player != null)
         {
             player.Driver.SetPosition(position);
             player.Driver.SetRotation(rotation);
+            player.Driver.ResetVerticalVelocity();
             player.enabled = characterEnabled;
         }
         foreach (var pair in colliders) if (pair.Key != null) pair.Key.enabled = pair.Value;
@@ -152,7 +227,6 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
                 gameCreatorCamera.Sync();
             }
         }
-        current = null; activeSession = false; JourneyRideSession.Release(this);
         if (drivingPanel != null) drivingPanel.SetActive(false);
     }
     private void LateUpdate()
@@ -190,7 +264,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
     {
         if (enterButton != null) enterButton.onClick.RemoveListener(Enter);
         if (exitButton != null) exitButton.onClick.RemoveListener(Exit);
-        if (activeSession) Leave(entryPosition, entryRotation);
+        if (activeSession) Leave(entryPosition - Vector3.up * (player != null ? player.Motion.Height * 0.5f : 0f), entryRotation);
         if (enterButton != null) enterButton.gameObject.SetActive(false);
     }
 }

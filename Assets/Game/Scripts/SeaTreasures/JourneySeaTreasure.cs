@@ -6,9 +6,10 @@ using UnityEngine;
 [DisallowMultipleComponent, RequireComponent(typeof(SphereCollider))]
 public sealed class JourneySeaTreasure : MonoBehaviour
 {
-    public const float InteractionDistance = 2f;
+    public const float InteractionDistance = 6f;
     public const int Reward = 100;
     [SerializeField, HideInInspector] private string collectibleId;
+    [SerializeField, HideInInspector] private bool largeSizeApplied;
     [Tooltip("Only this child rotates, bobs and disappears. The root is the fixed interaction point.")]
     public Transform visual;
     [Tooltip("An optional glow material used by the pickup sparkles.")]
@@ -29,6 +30,8 @@ public sealed class JourneySeaTreasure : MonoBehaviour
 
 #if UNITY_EDITOR
     public void SetEditorId(string id) { collectibleId = id; }
+    public bool LargeSizeApplied => largeSizeApplied;
+    public void MarkLargeSizeApplied() { largeSizeApplied = true; }
 #endif
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -73,6 +76,7 @@ public sealed class JourneySeaTreasure : MonoBehaviour
     private void Update()
     {
         if (collected || visual == null) return;
+        if (!JourneySeaPoints.AnimateNearPlayer(transform)) return;
         float t = Time.time + phase;
         visual.localPosition = homePosition + Vector3.up * (Mathf.Sin(t * 1.8f) * bobHeight);
         visual.localRotation = homeRotation * Quaternion.Euler(0, t * rotationPerSecond, 0);
@@ -82,18 +86,17 @@ public sealed class JourneySeaTreasure : MonoBehaviour
     {
         if (collected || !isActiveAndEnabled || !pickCollider || !pickCollider.enabled ||
             !swimmer || !swimmer.isActiveAndEnabled || !swimmer.player || swimmer.player.IsDead ||
-            !swimmer.IsSwimmingNow || JourneyRideSession.IsOccupied ||
+            JourneyRideSession.IsOccupied ||
             swimmer.gameObject.scene != gameObject.scene) return false;
 
-        // Strictly less than 2 metres in world-space 3D, not screen distance.
+        // Strictly less than 6 metres in world-space 3D, not screen distance.
         if ((swimmer.player.transform.position - transform.position).sqrMagnitude >=
             InteractionDistance * InteractionDistance) return false;
 
         // A treasure on dry land accidentally placed by a designer cannot award points.
         foreach (var water in JourneyWaterVolume.Active)
             if (water && water.gameObject.scene == gameObject.scene &&
-                water.ContainsWaterAt(transform.position) &&
-                water.ContainsHorizontal(swimmer.player.transform.position)) return true;
+                water.ContainsWaterAt(transform.position)) return true;
         return false;
     }
 
@@ -114,6 +117,8 @@ public sealed class JourneySeaTreasure : MonoBehaviour
             }
         if (receiver != null) receiver.AddCoins(Reward);
         else JourneyCoinWallet.Add(Reward);
+        JourneySeaPoints.Show(swimmer.player.transform, view, Reward);
+        JourneyReef.PearlReward(this);
         PlayChime();
         StartCoroutine(PickupEffect(view));
         return true;
@@ -159,6 +164,7 @@ public sealed class JourneySeaTreasure : MonoBehaviour
         label.characterSize = .20f; label.fontSize = 68;
         label.fontStyle = FontStyle.Bold; label.color = new Color(1f, .88f, .33f, 1f);
         label.text = "+100";
+        labelObject.SetActive(false); // The player HUD now shows this reward.
         var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         if (font) { label.font = font; label.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
 
@@ -185,7 +191,7 @@ public sealed class JourneySeaTreasure : MonoBehaviour
                 visual.localScale = homeScale * Mathf.Max(0f, 1f - t * 1.8f);
                 visual.localPosition = homePosition + Vector3.up * (t * .32f);
             }
-            labelObject.transform.position = transform.position + Vector3.up * (.50f + .80f * t);
+            labelObject.transform.position = transform.position + Vector3.up * ((largeSizeApplied ? 2.8f : .50f) + .80f * t);
             if (view) labelObject.transform.rotation = view.transform.rotation;
             label.color = new Color(1f, .88f, .33f, Mathf.Min(1f, (1f - t) * 3f));
             for (int i = 0; i < sparkleCount; i++)

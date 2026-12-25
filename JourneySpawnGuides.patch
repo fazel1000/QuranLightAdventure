@@ -1,0 +1,88 @@
+diff --git a/Assets/Game/Scripts/JourneyMenuController.cs b/Assets/Game/Scripts/JourneyMenuController.cs
+--- a/Assets/Game/Scripts/JourneyMenuController.cs
++++ b/Assets/Game/Scripts/JourneyMenuController.cs
+@@ -40,6 +40,12 @@
+ 
+     // Kept for the combat setup editor to recover its respawn marker.
+     [SerializeField, HideInInspector] private Transform startPoint;
++
++    [Header("First install spawn")]
++    [Tooltip("Use world coordinates for the player's feet on the first start of this installation. Saved progress takes precedence.")]
++    [SerializeField] private bool useFirstInstallPosition;
++    [SerializeField] private Vector3 firstInstallPosition;
++
+     private Vector3 sceneStartPosition;
+     private Quaternion sceneStartRotation;
+     private bool capturedScenePose;
+@@ -238,7 +244,18 @@
+             if (!capturedScenePose) CaptureScenePose();
+             var saved = LoadPose();
+             Quaternion facing = saved == null ? sceneStartRotation : Quaternion.Euler(0f, saved.yaw, 0f);
+-            player.Driver.SetPosition(saved == null ? sceneStartPosition : saved.feet);
++            bool firstStart = saved == null && !PlayerPrefs.HasKey(resumeKey);
++            Vector3 startFeet = saved != null ? saved.feet : sceneStartPosition;
++            if (firstStart && useFirstInstallPosition && float.IsFinite(firstInstallPosition.sqrMagnitude))
++            {
++                startFeet = firstInstallPosition;
++                // Seed the existing save even if the game closes before the first grounded frame.
++                lastGrounded.feet = startFeet;
++                lastGrounded.yaw = facing.eulerAngles.y;
++                poseDirty = true;
++                SavePose();
++            }
++            player.Driver.SetPosition(startFeet);
+             player.Driver.SetRotation(facing);
+             player.Driver.ResetVerticalVelocity();
+             var presets = FindFirstObjectByType<JourneyCameraPresets>(FindObjectsInactive.Include);
+diff --git a/Assets/Game/Scripts/JourneyBearGuide.cs b/Assets/Game/Scripts/JourneyBearGuide.cs
+--- a/Assets/Game/Scripts/JourneyBearGuide.cs
++++ b/Assets/Game/Scripts/JourneyBearGuide.cs
+@@ -89,6 +89,22 @@
+     }
+     private bool HasSettledIn(string name) => bearAnimator && !bearAnimator.IsInTransition(0) &&
+         bearAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash("Base Layer." + name);
++    private void LateUpdate()
++    {
++        if (!player || !GameplayAllowed) return;
++        if (!awakeBear && !waking && !speaking && !celebrating) return;
++
++        Vector3 direction = player.position - transform.position;
++        direction.y = 0f;
++        if (direction.sqrMagnitude <= 0.0001f) return;
++
++        Quaternion facing = Quaternion.LookRotation(direction, Vector3.up);
++        transform.rotation = waking
++            ? Quaternion.RotateTowards(transform.rotation, facing,
++                180f * Time.deltaTime / Mathf.Max(0.1f, wakeBlendSeconds))
++            : facing;
++    }
++
+     private void Update()
+     {
+         if (!GameplayAllowed)
+diff --git a/Assets/Game/Scripts/JourneyRabbitGuide.cs b/Assets/Game/Scripts/JourneyRabbitGuide.cs
+--- a/Assets/Game/Scripts/JourneyRabbitGuide.cs
++++ b/Assets/Game/Scripts/JourneyRabbitGuide.cs
+@@ -95,6 +95,22 @@
+         SaveFlag(RecordingKey); // Keep the pending celebration if the player leaves or closes the app.
+     }
+     private static void SaveFlag(string key) { PlayerPrefs.SetInt(key, 1); PlayerPrefs.Save(); }
++    private void LateUpdate()
++    {
++        if (!player || !GameplayAllowed) return;
++        if (hidden || phase == Phase.Sleeping) return;
++
++        Vector3 direction = player.position - transform.position;
++        direction.y = 0f;
++        if (direction.sqrMagnitude <= 0.0001f) return;
++
++        Quaternion facing = Quaternion.LookRotation(direction, Vector3.up);
++        transform.rotation = phase == Phase.Waking
++            ? Quaternion.RotateTowards(transform.rotation, facing,
++                180f * Time.deltaTime / Mathf.Max(0.1f, wakeBlendSeconds))
++            : facing;
++    }
++
+     private void Update()
+     {
+         if (Time.unscaledTime >= nextDistanceCheck)

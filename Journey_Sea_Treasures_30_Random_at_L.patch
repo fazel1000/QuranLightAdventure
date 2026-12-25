@@ -1,0 +1,178 @@
+diff --git a/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
+index 9153900..147c186 100644
+--- a/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
++++ b/Assets/Game/Scripts/SeaTreasures/Editor/JourneySeaTreasureSetup.cs
+@@ -206,6 +206,173 @@ public static class JourneySeaTreasureSetup
+         Debug.Log("Sea Treasure placed. Move it underwater with the Transform position; save the scene. The cyan gizmo is its strict 2 metre collection radius.", instance);
+     }
+ 
++    private const string ScatterName = "Sea Treasures - L (30 Random)";
++    private const int ScatterCount = 30;
++    private const float ScatterRadius = 29.8f; // Strictly less than 30 m in 3D.
++    private const float ScatterSeparation = 2.5f;
++
++    [MenuItem("Quran Kids/Sea Treasures/Scatter 30 Random near L")]
++    private static void ScatterThirtyAtL()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode)
++        { Debug.LogWarning("Exit Play Mode before scattering Sea Treasures."); return; }
++
++        Scene scene = SceneManager.GetActiveScene();
++        if (!scene.isLoaded || scene.name != SceneName)
++        { Debug.LogWarning("Open the First Grade of Elementary School scene first."); return; }
++
++        var anchors = new List<Transform>();
++        var volumes = new List<JourneyWaterVolume>();
++        var occupied = new List<Vector3>();
++        var terrains = new List<Terrain>();
++        foreach (GameObject root in scene.GetRootGameObjects())
++        {
++            if (root.name == ScatterName)
++            {
++                Selection.activeGameObject = root;
++                Debug.LogWarning("The random L batch already exists; no duplicates created.", root);
++                return;
++            }
++            foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
++                if (child.name == "L") anchors.Add(child);
++            foreach (var volume in root.GetComponentsInChildren<JourneyWaterVolume>(true))
++                if (volume.IsUsable) volumes.Add(volume);
++            foreach (var treasure in root.GetComponentsInChildren<JourneySeaTreasure>(true))
++                occupied.Add(treasure.transform.position);
++            foreach (var terrain in root.GetComponentsInChildren<Terrain>(false))
++                if (terrain.enabled && terrain.terrainData) terrains.Add(terrain);
++        }
++
++        Transform anchor = anchors.Count == 1 ? anchors[0] :
++            anchors.Contains(Selection.activeTransform) ? Selection.activeTransform : null;
++        if (!anchor)
++        {
++            Debug.LogWarning(anchors.Count == 0 ? "No GameObject named L found." :
++                "Select the intended GameObject named L and run the command again.");
++            return;
++        }
++        if (volumes.Count == 0)
++        { Debug.LogError("No active JourneyWaterVolume is configured in this scene."); return; }
++
++        // Uniform-area random samples in the XZ disk, with small depth
++        // variation. Reject points beyond the 3D radius, on land, intersecting
++        // solid colliders, or too close to any earlier/new treasure.
++        var random = new System.Random();
++        var positions = new List<Vector3>(ScatterCount);
++        Vector3 center = anchor.position;
++        Physics.SyncTransforms();
++        const int maxAttempts = 18000;
++        for (int attempt = 0; attempt < maxAttempts && positions.Count < ScatterCount; attempt++)
++        {
++            float angle = (float)(random.NextDouble() * 2.0 * Math.PI);
++            float radius = ScatterRadius * Mathf.Sqrt((float)random.NextDouble());
++            Vector3 point = center + new Vector3(Mathf.Cos(angle) * radius,
++                Mathf.Lerp(-3f, 3f, (float)random.NextDouble()), Mathf.Sin(angle) * radius);
++            foreach (var volume in volumes)
++            {
++                if (!volume.ContainsHorizontal(point, .65f)) continue;
++                float minHeight = volume.Region.bounds.min.y + .65f;
++                float maxHeight = volume.SurfaceY - .65f;
++                // Keep the entire small object above scene Terrain, not
++                // merely inside the water volume (which also overlaps land).
++                foreach (var terrain in terrains)
++                {
++                    Vector3 origin = terrain.transform.position;
++                    Vector3 size = terrain.terrainData.size;
++                    if (point.x >= origin.x && point.x <= origin.x + size.x &&
++                        point.z >= origin.z && point.z <= origin.z + size.z)
++                        minHeight = Mathf.Max(minHeight, terrain.SampleHeight(point) + origin.y + .65f);
++                }
++                if (minHeight > maxHeight) continue;
++                Vector3 candidate = point;
++                candidate.y = Mathf.Clamp(candidate.y, minHeight, maxHeight);
++                if ((candidate - center).sqrMagnitude >= ScatterRadius * ScatterRadius ||
++                    !volume.ContainsWaterAt(candidate)) continue;
++                bool tooClose = false;
++                foreach (Vector3 other in occupied)
++                {
++                    float dx = candidate.x - other.x, dz = candidate.z - other.z;
++                    if (dx * dx + dz * dz < ScatterSeparation * ScatterSeparation)
++                    { tooClose = true; break; }
++                }
++                if (tooClose || Physics.CheckSphere(candidate + Vector3.up * .13f, .6f,
++                    ~0, QueryTriggerInteraction.Ignore)) continue;
++                positions.Add(candidate);
++                occupied.Add(candidate);
++                break;
++            }
++        }
++        if (positions.Count != ScatterCount)
++        {
++            Debug.LogWarning("Only " + positions.Count + " safe positions were found near L. "
++                + "No partial batch was created. Move L toward open water and try again.", anchor);
++            return;
++        }
++
++        EnsureFolder(Root);
++        var prefabs = new GameObject[Names.Length];
++        for (int kind = 0; kind < Names.Length; kind++)
++        {
++            prefabs[kind] = GetPrefab(kind);
++            if (!prefabs[kind] || !prefabs[kind].GetComponent<JourneySeaTreasure>())
++            { Debug.LogError("Missing or invalid sea treasure prefab: " + Names[kind]); return; }
++        }
++        AssetDatabase.SaveAssets();
++
++        // Exactly 10 of each model; shuffle their assignment independently
++        // of the random positions so the three kinds are intermingled.
++        var kinds = new List<int>(ScatterCount);
++        for (int i = 0; i < ScatterCount; i++) kinds.Add(i % Names.Length);
++        for (int i = kinds.Count - 1; i > 0; i--)
++        {
++            int j = random.Next(i + 1);
++            int kind = kinds[i]; kinds[i] = kinds[j]; kinds[j] = kind;
++        }
++
++        Undo.IncrementCurrentGroup();
++        int undoGroup = Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName("Scatter 30 Sea Treasures near L");
++        GameObject batch = null;
++        var counts = new int[Names.Length];
++        try
++        {
++            batch = new GameObject(ScatterName);
++            Undo.RegisterCreatedObjectUndo(batch, "Create random sea treasure group");
++            SceneManager.MoveGameObjectToScene(batch, scene);
++            batch.transform.position = center;
++            for (int i = 0; i < ScatterCount; i++)
++            {
++                int kind = kinds[i];
++                var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefabs[kind], scene);
++                if (!instance) throw new InvalidOperationException("Failed to instantiate " + Names[kind]);
++                Undo.RegisterCreatedObjectUndo(instance, "Create random sea treasure");
++                Undo.SetTransformParent(instance.transform, batch.transform, "Group random sea treasure");
++                instance.name = Names[kind] + " " + (++counts[kind]).ToString("00");
++                instance.transform.position = positions[i];
++                instance.transform.rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
++                var treasure = instance.GetComponent<JourneySeaTreasure>();
++                Undo.RecordObject(treasure, "Assign unique treasure ID");
++                treasure.SetEditorId(Guid.NewGuid().ToString("N"));
++                PrefabUtility.RecordPrefabInstancePropertyModifications(treasure);
++                PrefabUtility.RecordPrefabInstancePropertyModifications(instance.transform);
++                PrefabUtility.RecordPrefabInstancePropertyModifications(instance);
++                EditorUtility.SetDirty(treasure);
++            }
++            Undo.CollapseUndoOperations(undoGroup);
++        }
++        catch (Exception exception)
++        {
++            Undo.RevertAllDownToGroup(undoGroup);
++            Debug.LogException(exception);
++            return;
++        }
++        EditorSceneManager.MarkSceneDirty(scene);
++        Selection.activeGameObject = batch;
++        if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected();
++        Debug.Log("Scattered 30 sea treasures near L: 10 of each model, strictly within 30 m. "
++            + "Previous treasures are unchanged. Save the scene to keep the layout.", batch);
++    }
++
+     private static void EnsurePlayModeIds(PlayModeStateChange change)
+     {
+         if (change != PlayModeStateChange.ExitingEditMode) return;

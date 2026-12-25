@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Session progress; the completed first-grade objective milestone is persisted by the finale.
+// The guide remembers every completed objective independently; blink order is only guidance.
 [DisallowMultipleComponent, DefaultExecutionOrder(1900)]
 public sealed class JourneyMinimapQuestGuide : MonoBehaviour
 {
@@ -73,7 +73,19 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
     private const string ProgressKey = "OrderedQuest.Progress26.v1";
     private const string LegacyKey = "Finale.Objectives16";
     private const int CompleteMask = (1 << TotalSteps) - 1;
-    public bool IsComplete => currentStep >= TotalSteps;
+    public bool IsComplete => (completedMask & CompleteMask) == CompleteMask;
+    // The finale's counter reports completed activities, not the index of
+    // the first unfinished hint (which can be smaller with free exploration).
+    public int CompletedCount
+    {
+        get
+        {
+            int count = 0;
+            for (int i = 0; i < TotalSteps; i++)
+                if ((completedMask & (1 << i)) != 0) count++;
+            return count;
+        }
+    }
     private int completedMask;
     private bool ready;
     private float nextCheck;
@@ -84,7 +96,7 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
 
     private void Awake()
     {
-        currentStep = JourneyFirstGradeFinale.ObjectivesSaved(gameObject.scene) ? 16 : 0;
+        currentStep = 0;
         blinkStarted = Time.time;
         if (minimap == null) minimap = GetComponent<JourneyMinimap>();
     }
@@ -116,7 +128,8 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
         }
         else completedMask = PlayerPrefs.GetInt(key, 0) & CompleteMask;
         currentStep = 0;
-        AdvancePastCompleted();
+        // Discover all existing completions before showing the first hint.
+        RefreshCompletedObjectives();
         // Keep both portal versions synchronized even when loading a partial
         // new route from disk, or if an older game build set the legacy flag.
         int unlock = IsComplete ? 1 : 0;
@@ -176,24 +189,41 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
         if (droneTargets == null || droneTargets.Length == 0) droneTargets = SceneComponents<JourneyDroneTarget>();
     }
 
-    private void AdvancePastCompleted()
+    private void RefreshCompletedObjectives()
     {
-        while (!IsComplete && (completedMask & (1 << currentStep)) != 0) currentStep++;
-    }
-    private void SaveCompletedStep()
-    {
-        completedMask |= 1 << currentStep;
-        AdvancePastCompleted();
-        PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene, ProgressKey), completedMask);
-        if (IsComplete)
+        int previousMask = completedMask;
+        int previousStep = currentStep;
+        // Scan every unfinished activity, not just the one currently shown.
+        // This records session-only board, crystal, card and hit progress
+        // immediately, even when completed before an earlier recommended step.
+        for (int step = 0; step < TotalSteps; step++)
         {
-            PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene, CompletionKey), 1);
-            // Compatibility for the previously delivered portal patch.
-            PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene, LegacyKey), 1);
+            int bit = 1 << step;
+            if ((completedMask & bit) == 0 && StepComplete(step))
+                completedMask |= bit;
         }
-        PlayerPrefs.Save();
-        blinkStarted = Time.time;
-        firstDroneHint = secondDroneHint = null;
+
+        // Always display the earliest unfinished activity in the same route.
+        currentStep = 0;
+        while (currentStep < TotalSteps && (completedMask & (1 << currentStep)) != 0)
+            currentStep++;
+
+        if (completedMask != previousMask)
+        {
+            PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene, ProgressKey), completedMask);
+            if (IsComplete)
+            {
+                PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene, CompletionKey), 1);
+                PlayerPrefs.SetInt(JourneyPlayProgress.Key(gameObject.scene, LegacyKey), 1);
+            }
+            PlayerPrefs.Save();
+        }
+        // Completing a later activity must not interrupt the current blink.
+        if (currentStep != previousStep)
+        {
+            blinkStarted = Time.time;
+            firstDroneHint = secondDroneHint = null;
+        }
     }
     private static bool Recorded(VoiceGoal goal) => goal != null && goal.board != null &&
         goal.board.HasAssessedVerse(goal.board.VerseNumber);
@@ -226,9 +256,9 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
         }
         return total >= 2;
     }
-    private bool StepComplete()
+    private bool StepComplete(int step)
     {
-        switch (currentStep)
+        switch (step)
         {
             case 0: return Recorded(buttonsBoard);
             case 1: return Recorded(buttonsBoard1);
@@ -324,17 +354,21 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
     }
     private void LateUpdate()
     {
-        if (!ready || JourneyQuranReader.WorldSuspended)
+        if (!ready)
         {
             HideHints(); return;
         }
         if (Time.unscaledTime >= nextCheck)
         {
             nextCheck = Time.unscaledTime + 0.25f;
-            // Do not request existing saved completions again; progression and
-            // hints remain in the specified order.
-            while (!IsComplete && StepComplete()) SaveCompletedStep();
+            RefreshCompletedObjectives();
             if (currentStep == 10) SelectDroneHints();
+        }
+        // Capture Quran completion even while the reading panel suspends the
+        // world. Only the visual hints need to be suppressed in that state.
+        if (JourneyQuranReader.WorldSuspended)
+        {
+            HideHints(); return;
         }
         RenderHint(ref graphic, Location(), "Current Quest Hint");
         RenderHint(ref secondGraphic, currentStep == 10 ? secondDroneHint : null, "Second Quest Hint");
@@ -389,7 +423,19 @@ public sealed class JourneyMinimapQuestGuide : MonoBehaviour
         if (graphic != null) graphic.gameObject.SetActive(false);
         if (secondGraphic != null) secondGraphic.gameObject.SetActive(false);
     }
-    private void OnDisable() => HideHints();
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused && ready) RefreshCompletedObjectives();
+    }
+    private void OnApplicationQuit()
+    {
+        if (ready) RefreshCompletedObjectives();
+    }
+    private void OnDisable()
+    {
+        if (ready) RefreshCompletedObjectives();
+        HideHints();
+    }
     private void OnDestroy()
     {
         if (graphic != null) Destroy(graphic.gameObject);

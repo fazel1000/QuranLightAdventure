@@ -62,7 +62,7 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
             {
                 if (vehicle == null || !vehicle.Ready || vehicle.IsOccupied || vehicle.Speed > exitMaximumSpeed) continue;
                 float distance = (vehicle.exitPoint.position - player.transform.position).sqrMagnitude;
-                if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter && distance < helicopterDistance)
+                if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter && vehicle.IsHelicopterLanded && distance < helicopterDistance)
                 { helicopterDistance = distance; nearestHelicopter = vehicle; }
                 if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Submarine && distance < submarineDistance)
                 { submarineDistance = distance; nearestSubmarine = vehicle; }
@@ -92,7 +92,7 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
         bool entering = OnFoot && nearest != null;
         if (controls.panel != null) controls.panel.SetActive(driving || entering);
         Active(controls.enter, entering); Active(controls.exit, driving); Active(controls.up, driving); Active(controls.down, driving); Active(controls.nitro, driving);
-        if (controls.exit != null) controls.exit.interactable = driving && current.Speed <= exitMaximumSpeed;
+        if (controls.exit != null) controls.exit.interactable = driving && CanExitCurrent();
         if (controls.nitro != null) controls.nitro.interactable = driving && current.CanBoost;
     }
     private static void Active(Component item, bool value) { if (item != null && item.gameObject.activeSelf != value) item.gameObject.SetActive(value); }
@@ -102,6 +102,7 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
     private void Enter(JourneyAirWaterVehicle vehicle)
     {
         if (!OnFoot || vehicle == null || !vehicle.Ready || viewCamera == null) return;
+        if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter && !vehicle.IsHelicopterLanded) return;
         if (!JourneyMovementSettings.HasSharedJoystick)
         { Debug.LogWarning("Air/water vehicle: set Player > Input Move to Mobile / Left Stick Or Drag.", this); return; }
         if (!JourneyRideSession.TryAcquire(this)) return;
@@ -134,9 +135,19 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
             item is JourneyMovementSettings || item is JourneySkeletonEnemy || item is JourneyRiderGuard || behaviours.ContainsKey(item)) return;
         behaviours[item] = item.enabled; item.enabled = false;
     }
+    private bool CanExitCurrent()
+    {
+        if (!active || current == null || !Gameplay || current.Speed > exitMaximumSpeed) return false;
+        // Submarine behavior is unchanged: its designed underwater exit is
+        // permitted. Helicopters must be supported by dry, solid ground.
+        if (current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter)
+            return current.IsHelicopterLanded && TryExit(out _);
+        return true;
+    }
+
     public void Exit()
     {
-        if (!active || current == null || !Gameplay || current.Speed > exitMaximumSpeed) return;
+        if (!CanExitCurrent()) return;
         if (!TryExit(out var position)) { Debug.LogWarning("ExitPoint is blocked. Move it outside the vehicle with enough space for the player.", current); return; }
         Leave(position, Quaternion.Euler(0f, Quaternion.LookRotation(current.Forward).eulerAngles.y, 0f));
     }
@@ -144,14 +155,18 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
     {
         float height = Mathf.Max(0.6f, player.Motion.Height), radius = Mathf.Min(0.3f, height * 0.4f);
         position = current.exitPoint.position + Vector3.up * (height * 0.5f + 0.05f);
-        // Snap to nearby solid ground; underwater/in-air exits retain the authored ExitPoint.
+        bool requireDryGround = current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter;
+        // Submarine exits may retain their underwater ExitPoint. Helicopter
+        // exits require a nearby dry support point and a clear player capsule.
         int count = Physics.RaycastNonAlloc(current.exitPoint.position + Vector3.up, Vector3.down, hits, 3f, environmentMask, QueryTriggerInteraction.Ignore);
         float best = float.PositiveInfinity;
         for (int i = 0; i < count; i++)
         {
-            if (hits[i].transform.IsChildOf(current.transform) || hits[i].transform.IsChildOf(player.transform) || hits[i].normal.y < 0.65f) continue;
+            if (hits[i].transform.IsChildOf(current.transform) || hits[i].transform.IsChildOf(player.transform) || hits[i].normal.y < 0.65f ||
+                requireDryGround && !current.IsDryGroundPoint(hits[i].point)) continue;
             if (hits[i].distance < best) { best = hits[i].distance; position = hits[i].point + Vector3.up * (height * 0.5f + 0.05f); }
         }
+        if (requireDryGround && (float.IsPositiveInfinity(best) || count == hits.Length)) return false;
         count = Physics.OverlapCapsuleNonAlloc(position - Vector3.up * (height * 0.5f - radius), position + Vector3.up * (height * 0.5f - radius), radius, overlaps, environmentMask, QueryTriggerInteraction.Ignore);
         if (count == overlaps.Length) return false;
         for (int i = 0; i < count; i++) if (!overlaps[i].transform.IsChildOf(player.transform)) return false;
