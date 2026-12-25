@@ -1,0 +1,574 @@
+diff --git a/Assets/Game/JourneyApiary/JourneyApiary.cs b/Assets/Game/JourneyApiary/JourneyApiary.cs
+index ccb76d76c5dd77da268ecc9337a4210049fc5f07..3e17d7118cea62108ac2e6b99e29ff58d15c52dc 100644
+--- a/Assets/Game/JourneyApiary/JourneyApiary.cs
++++ b/Assets/Game/JourneyApiary/JourneyApiary.cs
+@@ -28,19 +28,20 @@ public sealed partial class JourneyApiary : MonoBehaviour
+     [Range(0,1)] public float soundVolume=.38f;
+ 
+     JourneyMenuController menu;
+-    JourneyPlayerSwimming swimmer;
++
+     Transform player,hive;
+     Camera view;
+     Mesh skep,beeMesh,daisy;
+     Material material;
+     MeshRenderer basket;
+-    CapsuleCollider target;
++    [Tooltip("Optional override for a camera without the MainCamera tag.")]
++    public Camera hiveCamera;
+     AudioSource colony,flight,tap;
+     Vector3 Door=>hive.TransformPoint(0,.83f,1.32f);
+     Vector3 Center=>hive.TransformPoint(0,1,0);
+     readonly List<Vector3> flowers=new List<Vector3>();
+-    readonly List<Worker> workers=new List<Worker>();
+-    readonly MaterialPropertyBlock props=new MaterialPropertyBlock();
++    Worker[] workers=System.Array.Empty<Worker>();
++    MaterialPropertyBlock props;
+     static readonly int Params=Shader.PropertyToID("_Bee");
+     static T Asset<T>(string id) where T:Object=>Resources.Load<T>("Apiary/"+id);
+     static Mesh Model(string key)
+@@ -74,37 +75,50 @@ public sealed partial class JourneyApiary : MonoBehaviour
+     }
+     AudioSource Sound(string key,bool loop)
+     {
+-        var a=hive.gameObject.AddComponent<AudioSource>();
++        var a=gameObject.AddComponent<AudioSource>();
+         a.playOnAwake=false;a.loop=loop;a.spatialBlend=0;a.volume=0;
++        a.priority=loop?68:32;
+         a.clip=Asset<AudioClip>(key);
++        if(!a.clip)Debug.LogWarning("Missing Resources/Apiary/"+key,this);
++        else if(a.clip.loadState==AudioDataLoadState.Unloaded)a.clip.LoadAudioData();
+         return a;
+     }
+     void Awake()
+     {
++        props=new MaterialPropertyBlock();
+         var shader=Asset<Shader>("Meadow");
+         if(!shader || !shader.isSupported){Debug.LogError("Apiary requires URP",this);enabled=false;return;}
+         material=new Material(shader);
+-        skep=Model("Skep");beeMesh=Model("Honeybee");
++        skep=Model("Skep");
+         basket=RenderPart(skep);hive=basket.transform;
+         SetHivePose();
+-        hive.gameObject.layer=2; // Ignore Raycast. Tap detection queries this collider directly.
+-        target=hive.gameObject.AddComponent<CapsuleCollider>();
+-        target.isTrigger=true;target.center=Vector3.up*1.12f;target.radius=1.03f;target.height=2.36f;
++        hive.gameObject.layer=2;
+         colony=Sound("Colony",true);flight=Sound("Flight",true);tap=Sound("Tap",false);
+         tap.volume=soundVolume;
++        // Only managed worker records, allocated once. A failed load cannot create objects each frame.
++        beeMesh=Model("Honeybee");
++        workers=new Worker[Mathf.Clamp(beeCount,3,24)];
++        for(int i=0;i<workers.Length;i++)workers[i]=new Worker(this,i);
++        ResetFlights();
+     }
++    Vector3 configuredPosition;
++    float configuredYaw,configuredScale;
+     void SetHivePose()
+     {
+         hive.SetPositionAndRotation(hivePosition,Quaternion.Euler(0,hiveYaw,0));
+         hive.localScale=Vector3.one*hiveScale;
++        configuredPosition=hivePosition;configuredYaw=hiveYaw;configuredScale=hiveScale;
+     }
+     void Resolve()
+     {
+         foreach(var s in FindObjectsByType<JourneyPlayerSwimming>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+             if(s.gameObject.scene==gameObject.scene && s.player && s.player.IsPlayer)
+-            {swimmer=s;player=s.player.transform;break;}
++            {player=s.player.transform;break;}
+         foreach(var x in FindObjectsByType<JourneyMenuController>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+-            if(x.gameObject.scene==gameObject.scene){menu=x;break;}
++            if(x.gameObject.scene==gameObject.scene && x.isActiveAndEnabled){menu=x;break;}
++        if(!player)
++            foreach(var actor in FindObjectsByType<GameCreator.Runtime.Characters.Character>(FindObjectsSortMode.None))
++                if(actor.gameObject.scene==gameObject.scene && actor.IsPlayer){player=actor.transform;break;}
+     }
+     public static bool NamedFlower(string id)
+     {
+@@ -116,17 +130,25 @@ public sealed partial class JourneyApiary : MonoBehaviour
+     public static string LayerName(DetailPrototype d)=>d.prototype?d.prototype.name:d.prototypeTexture?d.prototypeTexture.name:"";
+     bool scanning,ready,showWorkers;
+     float gateTime;
+-    int GateCount=>Mathf.Min(4,beeCount);
+-    void StartColony()
++    int GateCount=>Mathf.Min(4,workers.Length);
++    void ResetFlights()
+     {
+         gateTime=0;
+-        for(int i=0;i<beeCount;i++)workers.Add(new Worker(this,i));
++        foreach(var worker in workers)worker.Reset();
+     }
+-    // Keep the gate running while the Terrain query is still in progress.
++
++    // Graphics.RenderMesh submits the shared mesh for just this frame.
++    // The hive has no bee GameObjects or per-bee Renderer toggles.
+     void LateUpdate()
+     {
+-        if(!showWorkers)return;
+-        foreach(var w in workers)w.Visible(true);
++        if(!showWorkers || !beeMesh || !material || !hive)return;
++        float dt=Mathf.Min(.06f,Time.deltaTime);
++        gateTime=Mathf.Repeat(gateTime+dt,7.2f);
++        foreach(var w in workers)
++        {
++            w.Tick(dt);
++            w.Draw();
++        }
+     }
+     IEnumerator LocateFlowers()
+     {
+@@ -185,7 +207,7 @@ public sealed partial class JourneyApiary : MonoBehaviour
+             {
+                 Vector3 p=hivePosition+Quaternion.Euler(0,i*137.51f,0)*Vector3.forward*Mathf.Lerp(hiveScale+.95f,radius-.35f,(i%6)/5f);
+                 if(!Physics.Raycast(p+Vector3.up*3,Vector3.down,out var h,12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+-                   h.normal.y<.72f || h.rigidbody || h.transform.IsChildOf(player))continue;
++                   h.normal.y<.72f || h.rigidbody || (player && h.transform.IsChildOf(player)))continue;
+                 if((h.point-hivePosition).sqrMagnitude>radius*radius)continue;
+                 var f=RenderPart(daisy).transform;
+                 f.position=h.point;f.localScale=Vector3.one*Random.Range(.8f,1.38f);
+@@ -199,21 +221,24 @@ public sealed partial class JourneyApiary : MonoBehaviour
+     float retry,pulse;
+     void Update()
+     {
+-        if(!player || !menu || !swimmer)
++        if(!hive)return;
++        if((!player || !menu) && Time.unscaledTime>=retry)
++        {
++            retry=Time.unscaledTime+2;
++            Resolve();
++        }
++        if(hiveCamera && hiveCamera.isActiveAndEnabled)view=hiveCamera;
++        else if(!view || !view.isActiveAndEnabled)
+         {
+-            if(Time.unscaledTime>=retry){retry=Time.unscaledTime+1;Resolve();}
+-            if(!player || !menu || !swimmer){Silence();Close();return;}
++            view=Camera.main;
++            if(!view)view=FindFirstObjectByType<Camera>();
+         }
+-        if(!view || !view.isActiveAndEnabled)view=Camera.main;
+-        bool gameplay=menu.IsGameplayActive && Time.timeScale>0 && !JourneyQuranReader.IsOpen &&
+-            !JourneyVoiceBoard.IsPointerCaptured && swimmer.player && !swimmer.player.IsDead;
+-        if((hive.position-hivePosition).sqrMagnitude>.000001f || hive.rotation!=Quaternion.Euler(0,hiveYaw,0) ||
+-           !Mathf.Approximately(hive.localScale.x,hiveScale))
++        // Only actual edits to the three settings invalidate the scan, never transform drift.
++        if(configuredPosition!=hivePosition || configuredYaw!=hiveYaw || configuredScale!=hiveScale)
+         {
++            StopAllCoroutines();
+             SetHivePose();
+-            if(scanning)StopAllCoroutines();
+-            foreach(var worker in workers)Destroy(worker.body.gameObject);
+-            workers.Clear();
++            ResetFlights();
+             if(daisy)
+             {
+                 foreach(Transform child in transform)
+@@ -222,34 +247,36 @@ public sealed partial class JourneyApiary : MonoBehaviour
+             }
+             ready=scanning=false;
+         }
+-        float d=Vector3.Distance(player.position,Center);
+-        if(!gameplay || d>interactionDistance+2)Close();
+-        bool nearby=d<Mathf.Max(activeDistance,SearchRadius+14);
+-        showWorkers=nearby;
+-        if(nearby && workers.Count==0)StartColony();
+-        if(nearby && !ready && !scanning)StartCoroutine(LocateFlowers());
++        Transform listener=player?player:(view?view.transform:null);
++        float d=listener?Vector3.Distance(listener.position,Center):float.PositiveInfinity;
++        bool gameplay=(!menu || menu.IsGameplayActive) && !JourneyQuranReader.IsOpen;
++        showWorkers=d<Mathf.Max(activeDistance,SearchRadius+14);
++        float dt=Mathf.Min(.06f,Time.unscaledDeltaTime);
++
++        // Run the reading first, before audio, terrain sampling or flight rendering.
++        if(IsReading)
++        {
++            if(!gameplay)Close();
++            else ReadPage();
++        }
++        else if(gameplay && Time.timeScale>0 && view && d<=interactionDistance)CheckTap();
++
+         float nearest=10,pan=0;
+-        float dt=Mathf.Min(.06f,Time.deltaTime);
+-        // Visual flight follows game time, independent of touch capture and menu flags.
+-        if(nearby)gateTime=Mathf.Repeat(gateTime+dt,7.2f);
++        if(showWorkers)
+         foreach(var w in workers)
+         {
+-            if(nearby)w.Tick(dt);
+-            w.Visible(nearby);
+-            if(!nearby || !w.Flying)continue;
+-            Vector3 delta=w.body.position-player.position;
+-            if(delta.sqrMagnitude<nearest*nearest)
+-            {
+-                nearest=delta.magnitude;
+-                if(view)pan=Vector3.Dot(view.transform.right,delta.normalized);
+-            }
++            if(!w.Flying)continue;
++            Vector3 delta=w.position-listener.position;
++            if(delta.sqrMagnitude>=nearest*nearest)continue;
++            nearest=delta.magnitude;
++            if(view)pan=Vector3.Dot(view.transform.right,delta.normalized);
+         }
+-        float vol=gameplay?soundVolume*(IsReading? .25f:1):0;
+-        Mix(colony,vol*Mathf.SmoothStep(0,1,Mathf.InverseLerp(19,1,d))*.58f);
+-        Mix(flight,vol*Mathf.SmoothStep(0,1,Mathf.InverseLerp(8,1,nearest))*.46f);
++        bool audible=gameplay && (Time.timeScale>0 || IsReading);
++        float vol=audible?soundVolume*(IsReading? .22f:1f):0;
++        Mix(colony,vol*Mathf.SmoothStep(0,1,Mathf.InverseLerp(21,1,d))*.91f);
++        Mix(flight,vol*Mathf.SmoothStep(0,1,Mathf.InverseLerp(9,1,nearest))*.68f);
+         flight.panStereo=Mathf.Lerp(flight.panStereo,pan*.62f,dt*3);
+-        if(gameplay && view && d<=interactionDistance && !IsReading)CheckTap();
+-        if(IsReading)ReadPage();
++        if(showWorkers && !ready && !scanning)StartCoroutine(LocateFlowers());
+         if(pulse>0)
+         {
+             pulse=Mathf.Max(0,pulse-dt);
+@@ -261,7 +288,8 @@ public sealed partial class JourneyApiary : MonoBehaviour
+     void Mix(AudioSource source,float goal)
+     {
+         source.volume=Mathf.MoveTowards(source.volume,goal,Time.unscaledDeltaTime*.46f);
+-        if(goal>0 && source.clip && !source.isPlaying && !AudioListener.pause)source.Play();
++        if(goal>0 && source.clip && source.clip.loadState==AudioDataLoadState.Loaded &&
++            !source.isPlaying && !AudioListener.pause)source.Play();
+         if(source.volume<=0 && source.isPlaying)source.Stop();
+     }
+     void Silence()
+@@ -273,7 +301,7 @@ public sealed partial class JourneyApiary : MonoBehaviour
+         showWorkers=false;
+         Silence();Close();
+         if(hive)hive.gameObject.SetActive(false);
+-        foreach(var w in workers)w.Visible(false);
++
+         if(scanning){StopAllCoroutines();scanning=false;}
+     }
+     void OnEnable(){if(hive)hive.gameObject.SetActive(true);}
+@@ -292,8 +320,9 @@ public sealed partial class JourneyApiary : MonoBehaviour
+         enum State { Inside, Leave, Forage, Land, Rest, Lift, Return, Enter }
+         State state;
+         readonly JourneyApiary home;
+-        readonly MeshRenderer renderer;
+-        public readonly Transform body;
++        public Vector3 position;
++        Quaternion rotation;
++        Vector4 motion;
+         readonly float seed,scale;
+         readonly int slot;
+         bool AtGate=>slot<home.GateCount;
+@@ -305,22 +334,30 @@ public sealed partial class JourneyApiary : MonoBehaviour
+         int targetIndex=-1;
+         public Worker(JourneyApiary h,int index)
+         {
+-            home=h;renderer=h.RenderPart(h.beeMesh);body=renderer.transform;
++            home=h;slot=index;
+             seed=Random.Range(0f,30f);scale=h.beeLength*Random.Range(.85f,1.14f);
+-            body.localScale=Vector3.one*scale;
+-            slot=index;
+-            body.name=(AtGate?"Entrance Bee ":"Honeybee ")+(index+1);
+-            body.SetPositionAndRotation(h.hive.TransformPoint(0,.83f,.64f),h.hive.rotation);
+-            renderer.allowOcclusionWhenDynamic=false;
+-            duration=.13f+(index-h.GateCount)*.32f;
+-            renderer.enabled=false;
++        }
++        public void Reset()
++        {
++            clock=0;state=State.Inside;targetIndex=-1;circling=outside=false;
++            duration=.13f+(slot-home.GateCount)*.32f;
++            position=home.hive.TransformPoint(0,.83f,.64f);
++            rotation=home.hive.rotation;
+             if(AtGate)GateFlight();
+         }
+-        public void Visible(bool on)
++        public void Draw()
+         {
+-            bool v=on && ((AtGate || circling)?outside:state!=State.Inside);
+-            if(renderer.enabled!=v)renderer.enabled=v;
+-            if(v && renderer.forceRenderingOff)renderer.forceRenderingOff=false;
++            if((AtGate || circling)?!outside:state==State.Inside)return;
++            home.props.SetVector(Params,motion);
++            var rp=new RenderParams(home.material)
++            {
++                layer=home.hive.gameObject.layer,
++                matProps=home.props,
++                worldBounds=new Bounds(position,Vector3.one*scale*2.5f),
++                shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off,
++                receiveShadows=false
++            };
++            Graphics.RenderMesh(rp,home.beeMesh,0,Matrix4x4.TRS(position,rotation,Vector3.one*scale));
+         }
+ 
+         // Four evenly staggered loops keep at least three workers outside the portal.
+@@ -343,21 +380,19 @@ public sealed partial class JourneyApiary : MonoBehaviour
+             Vector3 p=GatePoint(t);
+             Vector3 tangent=GatePoint(Mathf.Min(1,t+.003f))-GatePoint(Mathf.Max(0,t-.003f));
+             if(tangent.sqrMagnitude>.00000001f)
+-                body.rotation=Quaternion.LookRotation(tangent)*Quaternion.Euler(0,0,14*Mathf.Sin(t*6.283185f));
+-            body.position=p;
+-            home.props.SetVector(Params,new Vector4(1,seed,t>.64f?1:0,0));
+-            renderer.SetPropertyBlock(home.props);
++                rotation=Quaternion.LookRotation(tangent)*Quaternion.Euler(0,0,14*Mathf.Sin(t*6.283185f));
++            position=p;
++            motion=new Vector4(1,seed,t>.64f?1:0,0);
+         }
+         void Circle()
+         {
+             circling=outside=true;
+             float a=seed+home.gateTime*(2*Mathf.PI/7.2f);
+             float r=home.hiveScale+1.2f+.32f*(slot%4);
+-            body.position=home.hive.position+new Vector3(r*Mathf.Sin(a),
++            position=home.hive.position+new Vector3(r*Mathf.Sin(a),
+                 home.hiveScale+.32f+.44f*Mathf.Sin(2*a+seed),r*Mathf.Cos(a));
+-            body.rotation=Quaternion.Euler(0,a*Mathf.Rad2Deg+90,12);
+-            home.props.SetVector(Params,new Vector4(1,seed,0,0));
+-            renderer.SetPropertyBlock(home.props);
++            rotation=Quaternion.Euler(0,a*Mathf.Rad2Deg+90,12);
++            motion=new Vector4(1,seed,0,0);
+         }
+         void Choose()
+         {
+@@ -377,7 +412,7 @@ public sealed partial class JourneyApiary : MonoBehaviour
+         void Travel(State next,Vector3 end,float seconds,float rise)
+         {
+             state=next;clock=0;duration=seconds;
+-            a=body.position;d=end;
++            a=position;d=end;
+             Vector3 up=Vector3.up*rise;
+             Vector3 lateral=Vector3.Cross(Vector3.up,d-a).normalized*Random.Range(-1.22f,1.22f)*rise;
+             b=Vector3.Lerp(a,d,.31f)+up+lateral;
+@@ -391,7 +426,7 @@ public sealed partial class JourneyApiary : MonoBehaviour
+                     float t=i/7f;
+                     var p=Curve(t);
+                     if(Physics.Raycast(p+Vector3.up*8,Vector3.down,out var hit,9,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+-                        && !hit.rigidbody && !hit.transform.IsChildOf(home.player))
++                        && !hit.rigidbody && (!home.player || !hit.transform.IsChildOf(home.player)))
+                         extra=Mathf.Max(extra,(hit.point.y+.58f-p.y)/(3*t*(1-t)));
+                 }
+                 // Avoid sending workers above tall tree canopies.
+@@ -413,7 +448,7 @@ public sealed partial class JourneyApiary : MonoBehaviour
+             {
+                 case State.Inside:
+                     Choose();
+-                    body.SetPositionAndRotation(home.hive.TransformPoint(0,.83f,.99f),home.hive.rotation);
++                    position=home.hive.TransformPoint(0,.83f,.99f);rotation=home.hive.rotation;
+                     Travel(State.Leave,entry+drift*.94f+Vector3.up*.37f,.68f,0);break;
+                 case State.Leave:
+                     Travel(State.Forage,spot+Vector3.up*.64f,1,Random.Range(.68f,1.74f));break;
+@@ -424,19 +459,20 @@ public sealed partial class JourneyApiary : MonoBehaviour
+                 case State.Return:Travel(State.Enter,home.hive.TransformPoint(0,.83f,.96f),.86f,0);break;
+                 case State.Enter:
+                     state=State.Inside;
+-                    body.position=home.hive.TransformPoint(0,.83f,.64f);
++                    position=home.hive.TransformPoint(0,.83f,.64f);
+                     duration=Random.Range(.65f,1.85f);break;
+             }
+         }
+         public void Tick(float dt)
+         {
+             if(AtGate){GateFlight();return;}
+-            if(!home.ready)return;
++            if(!home.ready){Circle();return;}
++            if(circling && home.flowers.Count>0)Reset();
+             if(home.flowers.Count==0){Circle();return;}
+             clock+=dt;
+             if(clock>=duration)
+             {
+-                if(Flying)body.position=d;
++                if(Flying)position=d;
+                 Next();
+             }
+             if(state==State.Inside)return;
+@@ -445,8 +481,8 @@ public sealed partial class JourneyApiary : MonoBehaviour
+             if(state==State.Rest)
+             {
+                 flap=.035f;
+-                body.position=spot+Vector3.up*(.006f*Mathf.Sin(clock*7+seed));
+-                body.rotation=Quaternion.Euler(12+5*Mathf.Sin(clock*6),body.eulerAngles.y,0);
++                position=spot+Vector3.up*(.006f*Mathf.Sin(clock*7+seed));
++                rotation=Quaternion.Euler(12+5*Mathf.Sin(clock*6),rotation.eulerAngles.y,0);
+             }
+             else
+             {
+@@ -455,18 +491,17 @@ public sealed partial class JourneyApiary : MonoBehaviour
+                 if(state==State.Forage || state==State.Return)
+                     p+=new Vector3(Mathf.Sin(seed+clock*4),Mathf.Sin(clock*5+seed),Mathf.Cos(clock*4))*(.117f*Mathf.Sin(t*Mathf.PI));
+                 if(state==State.Land)flap=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.68f,1,t));
+-                Vector3 delta=p-body.position;
++                Vector3 delta=p-position;
+                 if(delta.sqrMagnitude>1e-8f && delta.x*delta.x+delta.z*delta.z>1e-9f)
+                 {
+                     delta.y=Mathf.Clamp(delta.y,-delta.magnitude*.52f,delta.magnitude*.52f);
+                     Quaternion q=Quaternion.LookRotation(delta)*Quaternion.Euler(0,0,10*Mathf.Sin(seed+clock*4));
+-                    body.rotation=Quaternion.Slerp(body.rotation,q,1-Mathf.Exp(-dt*7));
++                    rotation=Quaternion.Slerp(rotation,q,1-Mathf.Exp(-dt*7));
+                 }
+-                body.position=p;
++                position=p;
+             }
+             bool pollen=state==State.Lift || state==State.Return || state==State.Enter || (state==State.Rest && t>.6f);
+-            home.props.SetVector(Params,new Vector4(flap,seed,pollen?1:0,0));
+-            renderer.SetPropertyBlock(home.props);
++            motion=new Vector4(flap,seed,pollen?1:0,0);
+         }
+     }
+ }
+diff --git a/Assets/Game/JourneyApiary/JourneyApiaryReading.cs b/Assets/Game/JourneyApiary/JourneyApiaryReading.cs
+index d6d38d8fef86bf81603170509fae441901983fbd..fcb3250bbf78e6b2a1a2e313d2e65e65bf251ecb 100644
+--- a/Assets/Game/JourneyApiary/JourneyApiaryReading.cs
++++ b/Assets/Game/JourneyApiary/JourneyApiaryReading.cs
+@@ -14,23 +14,39 @@ public sealed partial class JourneyApiary
+     Button exitButton;
+     float pageTime;
+     int page;
++    float priorSpeed;
++    bool pausedForVerses;
++    int closedFrame=-1;
++    [Header("Surah An-Nahl")]
++    [Range(6,30)] public float verse68Seconds=10;
++    [Range(8,40)] public float verse69Seconds=15;
+     bool IsReading=>panel && panel.gameObject.activeSelf;
+     readonly List<RaycastResult> hits=new List<RaycastResult>();
+ 
+     void CheckTap()
+     {
++        if(Time.frameCount==closedFrame)return;
+         Vector2 point;
+ #if ENABLE_INPUT_SYSTEM
+         var touch=Touchscreen.current;
+-        if(touch!=null && touch.primaryTouch.press.wasReleasedThisFrame)
++        bool released=false;
++        point=Vector2.zero;
++        if(touch!=null)
+         {
+-            var finger=touch.primaryTouch;
+-            point=finger.position.ReadValue();
+-            if((point-finger.startPosition.ReadValue()).sqrMagnitude>900)return;
++            foreach(var finger in touch.touches)
++            {
++                if(!finger.press.wasReleasedThisFrame)continue;
++                Vector2 end=finger.position.ReadValue();
++                float slop=Mathf.Max(36,Screen.height*.05f);
++                if((end-finger.startPosition.ReadValue()).sqrMagnitude>slop*slop)continue;
++                point=end;released=true;break;
++            }
+         }
+-        else if(Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame)
++        if(!released)
++        {
++            if(Mouse.current==null || !Mouse.current.leftButton.wasReleasedThisFrame)return;
+             point=Mouse.current.position.ReadValue();
+-        else return;
++        }
+ #elif ENABLE_LEGACY_INPUT_MANAGER
+         if(Input.touchCount>0)
+         {
+@@ -38,26 +54,47 @@ public sealed partial class JourneyApiary
+             if(t.phase!=TouchPhase.Ended)return;
+             point=t.position;
+         }
+-        else if(Input.GetMouseButtonDown(0))point=Input.mousePosition;
++        else if(Input.GetMouseButtonUp(0))point=Input.mousePosition;
+         else return;
+ #else
+         return;
+ #endif
++        if(!view.pixelRect.Contains(point))return;
+         Ray ray=view.ScreenPointToRay(point);
+-        if(!target.Raycast(ray,out var hit,1000))return;
++        // Use local model volumes, independent of trigger settings and decorative foliage.
++        Vector3 o=hive.InverseTransformPoint(ray.origin);
++        Vector3 dir=hive.InverseTransformVector(ray.direction).normalized;
++        bool onHive=false;
++        for(int i=0;i<3;i++)
++        {
++            Vector3 toCenter=Vector3.up*(i==0? .53f:i==1?1.04f:1.59f)-o;
++            float radius=i==0?1.11f:i==1? .99f:.78f;
++            float along=Vector3.Dot(toCenter,dir);
++            if(along>0 && (toCenter-dir*along).sqrMagnitude<=radius*radius){onHive=true;break;}
++        }
++        if(!onHive)return;
+         if(EventSystem.current)
+         {
+             var e=new PointerEventData(EventSystem.current){position=point};
+             EventSystem.current.RaycastAll(e,hits);
+             foreach(var h in hits)if(h.gameObject.GetComponentInParent<Selectable>())return;
+         }
+-        foreach(var obstacle in Physics.RaycastAll(ray,hit.distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+-            if(!obstacle.transform.IsChildOf(player) && !obstacle.transform.IsChildOf(hive))return;
++        OpenReading();
++    }
++    [ContextMenu("Preview Nahl verses in Play Mode")]
++    void OpenReading()
++    {
++        if(!Application.isPlaying || !isActiveAndEnabled || IsReading || !hive)return;
+         if(!panel)BuildPanel();
+         panel.gameObject.SetActive(true);
+-        fade.alpha=0;ShowVerse(0);
+-        tap.volume=soundVolume;
+-        if(tap.clip)tap.Play();
++        fade.alpha=0;
++        ShowVerse(0);
++        ReadPage();
++        if(!IsReading)return;
++        priorSpeed=Time.timeScale;
++        pausedForVerses=priorSpeed>0;
++        if(pausedForVerses)Time.timeScale=0;
++        if(tap && tap.clip){tap.volume=soundVolume;tap.Play();}
+         EmitHoney();
+     }
+     T UI<T>(Transform parent,string id) where T:Graphic
+@@ -69,11 +106,11 @@ public sealed partial class JourneyApiary
+     void BuildPanel()
+     {
+         var root=new GameObject("Surah An-Nahl",typeof(RectTransform),typeof(Canvas),typeof(CanvasGroup),typeof(GraphicRaycaster));
+-        root.transform.SetParent(transform,false);
+-        panel=root.GetComponent<Canvas>();panel.renderMode=RenderMode.ScreenSpaceOverlay;panel.sortingOrder=31400;
++        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root,gameObject.scene);
++        panel=root.GetComponent<Canvas>();panel.renderMode=RenderMode.ScreenSpaceOverlay;panel.sortingOrder=32760;
+         fade=root.GetComponent<CanvasGroup>();
+         var bg=UI<Image>(root.transform,"Dismiss");
+-        bg.color=new Color(.016f,.065f,.055f,.52f);
++        bg.color=new Color(.016f,.065f,.055f,.82f);
+         var r=bg.rectTransform;r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;r.offsetMin=r.offsetMax=Vector2.zero;
+         bg.gameObject.AddComponent<Button>().onClick.AddListener(Close);
+         card=UI<RawImage>(root.transform,"Tap for next verse");
+@@ -94,16 +131,33 @@ public sealed partial class JourneyApiary
+     {
+         page=index;pageTime=0;pulse=1;
+         card.texture=Asset<Texture2D>(page==0?"Nahl68":"Nahl69");
++        if(!card.texture)
++        {
++            Debug.LogError("Missing Resources/Apiary/Nahl"+(68+page)+".png",this);
++            Close();
++        }
+     }
+     void NextPage()
+     {
+         if(pageTime<.32f)return;
+         if(page==0)ShowVerse(1);else Close();
+     }
+-    void Close(){if(panel)panel.gameObject.SetActive(false);}
++    void Close()
++    {
++        if(pausedForVerses && Time.timeScale==0 && (!menu || menu.IsGameplayActive) && !JourneyQuranReader.IsOpen)
++            Time.timeScale=priorSpeed;
++        pausedForVerses=false;
++        if(!IsReading)return;
++        closedFrame=Time.frameCount;
++        panel.gameObject.SetActive(false);
++    }
+     void ReadPage()
+     {
++        if(!IsReading)return;
+         pageTime+=Time.unscaledDeltaTime;
++        float duration=page==0?verse68Seconds:verse69Seconds;
++        float alpha=Mathf.Min(pageTime/.38f,(duration-pageTime)/.45f);
++        card.color=new Color(1,1,1,Mathf.Clamp01(alpha));
+         fade.alpha=Mathf.MoveTowards(fade.alpha,1,Time.unscaledDeltaTime*5);
+         Rect area=Screen.safeArea;
+         float width=Mathf.Min(area.width*.94f,area.height*1.37f);
+@@ -114,6 +168,6 @@ public sealed partial class JourneyApiary
+         var b=(RectTransform)exitButton.transform;
+         b.sizeDelta=Vector2.one*s;
+         b.position=area.center+new Vector2(width*.47f,width*.27f);
+-        if(pageTime>(page==0?10:15))NextPage();
++        if(pageTime>=duration)NextPage();
+     }
+ }

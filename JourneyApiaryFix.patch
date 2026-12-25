@@ -1,0 +1,230 @@
+diff --git a/Assets/Game/JourneyApiary/Editor/JourneyApiaryEditor.cs b/Assets/Game/JourneyApiary/Editor/JourneyApiaryEditor.cs
+index bdb3f56abedc039315c2b05216997f5e783e404d..67f45cd29579933cea2de0a9254646a6e05a9af5 100644
+--- a/Assets/Game/JourneyApiary/Editor/JourneyApiaryEditor.cs
++++ b/Assets/Game/JourneyApiary/Editor/JourneyApiaryEditor.cs
+@@ -112,7 +112,7 @@ public sealed class JourneyApiaryEditor : Editor
+         Handles.ArrowHandleCap(0,entry,rot,h.hiveScale,EventType.Repaint);
+         Handles.Label(p+Vector3.up*h.hiveScale*2.4f,"Hive entrance | "+p.ToString("F2"));
+         Handles.color=new Color(.46f,1,.54f,.7f);
+-        Handles.DrawWireDisc(p,Vector3.up,h.flowerRadius);
++        Handles.DrawWireDisc(p,Vector3.up,h.SearchRadius);
+         if(Application.isPlaying)return;
+         EditorGUI.BeginChangeCheck();
+         Vector3 next=Handles.PositionHandle(p,Quaternion.identity);
+diff --git a/Assets/Game/JourneyApiary/JourneyApiary.cs b/Assets/Game/JourneyApiary/JourneyApiary.cs
+index a3b924a8670219c30a510004e7fbb6fe95140cfe..ccb76d76c5dd77da268ecc9337a4210049fc5f07 100644
+--- a/Assets/Game/JourneyApiary/JourneyApiary.cs
++++ b/Assets/Game/JourneyApiary/JourneyApiary.cs
+@@ -19,6 +19,9 @@ public sealed partial class JourneyApiary : MonoBehaviour
+     public bool fallbackDaisies=true;
+     [Header("Colony")]
+     [Range(3,24)] public int beeCount=12;
++    [Tooltip("Limit flower trips to this distance even in scenes saved with a large Flower Radius.")]
++    [Range(5f,20f)] public float maxBeeRange=8f;
++    public float SearchRadius=>Mathf.Min(flowerRadius,maxBeeRange);
+     [Range(.22f,1)] public float beeLength=.49f;
+     [Range(1,9)] public float flightSpeed=3.8f;
+     [Range(20,130)] public float activeDistance=70;
+@@ -111,12 +114,27 @@ public sealed partial class JourneyApiary : MonoBehaviour
+         return false;
+     }
+     public static string LayerName(DetailPrototype d)=>d.prototype?d.prototype.name:d.prototypeTexture?d.prototypeTexture.name:"";
+-    bool scanning,ready;
++    bool scanning,ready,showWorkers;
++    float gateTime;
++    int GateCount=>Mathf.Min(4,beeCount);
++    void StartColony()
++    {
++        gateTime=0;
++        for(int i=0;i<beeCount;i++)workers.Add(new Worker(this,i));
++    }
++    // Keep the gate running while the Terrain query is still in progress.
++    void LateUpdate()
++    {
++        if(!showWorkers)return;
++        foreach(var w in workers)w.Visible(true);
++    }
+     IEnumerator LocateFlowers()
+     {
+         scanning=true;
+         flowers.Clear();
+-        foreach(var tip in flowerTips)if(tip)flowers.Add(tip.position);
++        float radius=SearchRadius;
++        foreach(var tip in flowerTips)
++            if(tip && (tip.position-hivePosition).sqrMagnitude<=radius*radius)flowers.Add(tip.position);
+         if(flowers.Count==0)
+         foreach(var terrain in Terrain.activeTerrains)
+         {
+@@ -126,10 +144,10 @@ public sealed partial class JourneyApiary : MonoBehaviour
+             if(count<1 || terrain.detailObjectDensity<=0)continue;
+             Vector3 origin=terrain.transform.position,rel=hivePosition-origin;
+             float sx=data.size.x/count,sz=data.size.z/count;
+-            int x0=Mathf.Max(0,Mathf.FloorToInt((rel.x-flowerRadius)/sx));
+-            int x1=Mathf.Min(count-1,Mathf.FloorToInt((rel.x+flowerRadius)/sx));
+-            int z0=Mathf.Max(0,Mathf.FloorToInt((rel.z-flowerRadius)/sz));
+-            int z1=Mathf.Min(count-1,Mathf.FloorToInt((rel.z+flowerRadius)/sz));
++            int x0=Mathf.Max(0,Mathf.FloorToInt((rel.x-radius)/sx));
++            int x1=Mathf.Min(count-1,Mathf.FloorToInt((rel.x+radius)/sx));
++            int z0=Mathf.Max(0,Mathf.FloorToInt((rel.z-radius)/sz));
++            int z1=Mathf.Min(count-1,Mathf.FloorToInt((rel.z+radius)/sz));
+             var layers=data.detailPrototypes;
+             int budget=0;
+             for(int layer=0;layer<layers.Length;layer++)
+@@ -152,7 +170,7 @@ public sealed partial class JourneyApiary : MonoBehaviour
+                         var v=details[i];
+                         Vector3 p=origin+new Vector3(v.posX,v.posY+top*v.scaleY+landingHeightOffset,v.posZ);
+                         float dist=(p-hivePosition).sqrMagnitude;
+-                        if(dist>flowerRadius*flowerRadius || dist<4*hiveScale*hiveScale)continue;
++                        if(dist>radius*radius || dist<4*hiveScale*hiveScale)continue;
+                         if(flowers.Count<512)flowers.Add(p);
+                         else flowers[Random.Range(0,512)]=p;
+                     }
+@@ -165,16 +183,17 @@ public sealed partial class JourneyApiary : MonoBehaviour
+             daisy=Model("Daisy");
+             for(int i=0;i<20;i++)
+             {
+-                Vector3 p=hivePosition+Quaternion.Euler(0,i*137.51f,0)*Vector3.forward*(hiveScale+1.4f+i%6);
++                Vector3 p=hivePosition+Quaternion.Euler(0,i*137.51f,0)*Vector3.forward*Mathf.Lerp(hiveScale+.95f,radius-.35f,(i%6)/5f);
+                 if(!Physics.Raycast(p+Vector3.up*3,Vector3.down,out var h,12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    h.normal.y<.72f || h.rigidbody || h.transform.IsChildOf(player))continue;
++                if((h.point-hivePosition).sqrMagnitude>radius*radius)continue;
+                 var f=RenderPart(daisy).transform;
+                 f.position=h.point;f.localScale=Vector3.one*Random.Range(.8f,1.38f);
+                 flowers.Add(f.TransformPoint(0,.59f,0));
+             }
+         }
+         if(flowers.Count==0)Debug.LogWarning("Add flower tips or select Terrain flower layers",this);
+-        else for(int i=0;i<beeCount;i++)workers.Add(new Worker(this,i));
++
+         ready=true;scanning=false;
+     }
+     float retry,pulse;
+@@ -205,13 +224,17 @@ public sealed partial class JourneyApiary : MonoBehaviour
+         }
+         float d=Vector3.Distance(player.position,Center);
+         if(!gameplay || d>interactionDistance+2)Close();
+-        bool nearby=d<Mathf.Max(activeDistance,flowerRadius+14);
++        bool nearby=d<Mathf.Max(activeDistance,SearchRadius+14);
++        showWorkers=nearby;
++        if(nearby && workers.Count==0)StartColony();
+         if(nearby && !ready && !scanning)StartCoroutine(LocateFlowers());
+         float nearest=10,pan=0;
+         float dt=Mathf.Min(.06f,Time.deltaTime);
++        // Visual flight follows game time, independent of touch capture and menu flags.
++        if(nearby)gateTime=Mathf.Repeat(gateTime+dt,7.2f);
+         foreach(var w in workers)
+         {
+-            if(nearby && gameplay)w.Tick(dt);
++            if(nearby)w.Tick(dt);
+             w.Visible(nearby);
+             if(!nearby || !w.Flying)continue;
+             Vector3 delta=w.body.position-player.position;
+@@ -247,6 +270,7 @@ public sealed partial class JourneyApiary : MonoBehaviour
+     }
+     void OnDisable()
+     {
++        showWorkers=false;
+         Silence();Close();
+         if(hive)hive.gameObject.SetActive(false);
+         foreach(var w in workers)w.Visible(false);
+@@ -271,7 +295,11 @@ public sealed partial class JourneyApiary : MonoBehaviour
+         readonly MeshRenderer renderer;
+         public readonly Transform body;
+         readonly float seed,scale;
+-        public bool Flying=>state!=State.Inside && state!=State.Rest;
++        readonly int slot;
++        bool AtGate=>slot<home.GateCount;
++        bool circling;
++        bool outside;
++        public bool Flying=>(AtGate || circling)?outside:state!=State.Inside && state!=State.Rest;
+         Vector3 a,b,c,d,spot,drift;
+         float duration,clock;
+         int targetIndex=-1;
+@@ -280,10 +308,57 @@ public sealed partial class JourneyApiary : MonoBehaviour
+             home=h;renderer=h.RenderPart(h.beeMesh);body=renderer.transform;
+             seed=Random.Range(0f,30f);scale=h.beeLength*Random.Range(.85f,1.14f);
+             body.localScale=Vector3.one*scale;
+-            duration=.58f*index+.15f;
++            slot=index;
++            body.name=(AtGate?"Entrance Bee ":"Honeybee ")+(index+1);
++            body.SetPositionAndRotation(h.hive.TransformPoint(0,.83f,.64f),h.hive.rotation);
++            renderer.allowOcclusionWhenDynamic=false;
++            duration=.13f+(index-h.GateCount)*.32f;
+             renderer.enabled=false;
++            if(AtGate)GateFlight();
++        }
++        public void Visible(bool on)
++        {
++            bool v=on && ((AtGate || circling)?outside:state!=State.Inside);
++            if(renderer.enabled!=v)renderer.enabled=v;
++            if(v && renderer.forceRenderingOff)renderer.forceRenderingOff=false;
++        }
++
++        // Four evenly staggered loops keep at least three workers outside the portal.
++        // No flower lookup, arrival timer or random delay can interrupt these flights.
++        Vector3 GatePoint(float t)
++        {
++            float phase=t*2*Mathf.PI;
++            float arc=Mathf.Sin(Mathf.PI*t);
++            float reach=Mathf.SmoothStep(0,1,Mathf.Clamp01(arc*3f));
++            float lane=slot%2==0?1:-1;
++            float x=reach*(1.14f*Mathf.Sin(phase)+.15f*lane*arc);
++            float y=.83f+reach*(.24f+.64f*arc+.21f*Mathf.Sin(phase+seed));
++            float z=.64f+reach*(.92f+.72f*arc+.09f*Mathf.Cos(phase*2+seed));
++            return home.hive.TransformPoint(x,y,z);
++        }
++        void GateFlight()
++        {
++            float t=Mathf.Repeat(home.gateTime/7.2f+(slot+.5f)/home.GateCount,1);
++            outside=t>.049f && t<.951f;
++            Vector3 p=GatePoint(t);
++            Vector3 tangent=GatePoint(Mathf.Min(1,t+.003f))-GatePoint(Mathf.Max(0,t-.003f));
++            if(tangent.sqrMagnitude>.00000001f)
++                body.rotation=Quaternion.LookRotation(tangent)*Quaternion.Euler(0,0,14*Mathf.Sin(t*6.283185f));
++            body.position=p;
++            home.props.SetVector(Params,new Vector4(1,seed,t>.64f?1:0,0));
++            renderer.SetPropertyBlock(home.props);
++        }
++        void Circle()
++        {
++            circling=outside=true;
++            float a=seed+home.gateTime*(2*Mathf.PI/7.2f);
++            float r=home.hiveScale+1.2f+.32f*(slot%4);
++            body.position=home.hive.position+new Vector3(r*Mathf.Sin(a),
++                home.hiveScale+.32f+.44f*Mathf.Sin(2*a+seed),r*Mathf.Cos(a));
++            body.rotation=Quaternion.Euler(0,a*Mathf.Rad2Deg+90,12);
++            home.props.SetVector(Params,new Vector4(1,seed,0,0));
++            renderer.SetPropertyBlock(home.props);
+         }
+-        public void Visible(bool on){bool v=on && state!=State.Inside;if(renderer.enabled!=v)renderer.enabled=v;}
+         void Choose()
+         {
+             int count=home.flowers.Count;
+@@ -319,6 +394,8 @@ public sealed partial class JourneyApiary : MonoBehaviour
+                         && !hit.rigidbody && !hit.transform.IsChildOf(home.player))
+                         extra=Mathf.Max(extra,(hit.point.y+.58f-p.y)/(3*t*(1-t)));
+                 }
++                // Avoid sending workers above tall tree canopies.
++                extra=Mathf.Min(extra,1.6f);
+                 b.y+=extra;c.y+=extra;
+                 duration=Mathf.Max(1.1f,(Vector3.Distance(a,b)+Vector3.Distance(b,c)+Vector3.Distance(c,d))*.83f/home.flightSpeed);
+             }
+@@ -345,11 +422,17 @@ public sealed partial class JourneyApiary : MonoBehaviour
+                 case State.Rest:targetIndex=-1;Travel(State.Lift,spot+Vector3.up*.83f+drift*.21f,.71f,0);break;
+                 case State.Lift:Travel(State.Return,entry+drift*.98f,1,Random.Range(.78f,1.94f));break;
+                 case State.Return:Travel(State.Enter,home.hive.TransformPoint(0,.83f,.96f),.86f,0);break;
+-                case State.Enter:state=State.Inside;duration=Random.Range(1.8f,4.6f);break;
++                case State.Enter:
++                    state=State.Inside;
++                    body.position=home.hive.TransformPoint(0,.83f,.64f);
++                    duration=Random.Range(.65f,1.85f);break;
+             }
+         }
+         public void Tick(float dt)
+         {
++            if(AtGate){GateFlight();return;}
++            if(!home.ready)return;
++            if(home.flowers.Count==0){Circle();return;}
+             clock+=dt;
+             if(clock>=duration)
+             {
