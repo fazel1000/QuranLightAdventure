@@ -69,7 +69,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
         if (activeSession || !Gameplay || nearest == null || player == null || JourneyRadialMenu.IsOpen || JourneyRideSession.BusyFor(this)) return;
         if (!JourneyMovementSettings.HasSharedJoystick)
         { Debug.LogWarning("Select Player > Input Move > Mobile > Left Stick Or Drag before driving.", this); return; }
-        if (!JourneyRideSession.TryAcquire(this)) return;
+        if (!JourneyRideSession.TryAcquire(this, nearest.driverSeat)) return;
         current = nearest;
         entryPosition = player.transform.position;
         entryRotation = player.transform.rotation;

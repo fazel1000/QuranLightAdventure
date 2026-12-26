@@ -123,7 +123,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     // World simulation must not depend on the on-foot combat component being enabled.
     public bool WorldGameplayActive => ready && !respawning && focused && !paused &&
         menu != null && menu.IsGameplayActive && Time.timeScale > 0f;
-    public bool GameplayActive => ready && !respawning && isActiveAndEnabled && focused && !paused && !JourneyRadialMenu.IsOpen &&
+    public bool GameplayActive => ready && !respawning && !JourneyRideSession.IsOccupied && isActiveAndEnabled && focused && !paused && !JourneyRadialMenu.IsOpen &&
         menu != null && menu.IsGameplayActive && Time.timeScale > 0f;
     public Vector3 BodyPoint => player.transform.position;
     public Vector3 HitPoint => player.transform.position + Vector3.up * hitHeight;

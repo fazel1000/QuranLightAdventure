@@ -256,7 +256,8 @@ public sealed class JourneyQuranReader : MonoBehaviour
 
     public static bool TryGetPlayerPosition(out Vector3 position)
     {
-        if (!distancePlayer || !distancePlayer.isActiveAndEnabled || !distancePlayer.IsPlayer)
+        if (JourneyRideSession.TryGetObserverPosition(out position)) return true;
+        if (!distancePlayer || !distancePlayer.gameObject.activeInHierarchy || !distancePlayer.IsPlayer)
         {
             distancePlayer = null;
             if (Time.unscaledTime >= nextPlayerLookup)
@@ -264,7 +265,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
                 nextPlayerLookup = Time.unscaledTime + .5f;
                 foreach (var candidate in FindObjectsByType<Character>(FindObjectsSortMode.None))
                 {
-                    if (!candidate.isActiveAndEnabled || !candidate.IsPlayer) continue;
+                    if (!candidate.gameObject.activeInHierarchy || !candidate.IsPlayer) continue;
                     distancePlayer = candidate;
                     break;
                 }
@@ -300,7 +301,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
         // No input/raycast work at a distance where interaction cannot succeed.
         // Keep the original interaction distance independent of animation LOD.
         if (playerDistanceSqr >= interactionDistance * interactionDistance ||
-            panel.activeSelf || JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen) return;
+            panel.activeSelf || JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen || JourneyRideSession.IsOccupied) return;
         Vector2 point;
         if (Input.touchCount > 0)
         {

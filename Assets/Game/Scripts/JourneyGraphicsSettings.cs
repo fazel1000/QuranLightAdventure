@@ -204,39 +204,58 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
             if (playerObject != null) playerTransform = playerObject.transform;
         }
 
-        if (playerTransform == null) return;
-        Vector3 playerPosition = playerTransform.position;
+        if (!JourneyRideSession.TryGetObserverPosition(out Vector3 playerPosition))
+        {
+            if (playerTransform != null) playerPosition = playerTransform.position;
+            else if (!JourneyQuranReader.TryGetPlayerPosition(out playerPosition)) return;
+        }
         float maxDistanceSqr = UnifiedAnimationSleepDistance * UnifiedAnimationSleepDistance;
 
         Animator[] animators = FindObjectsByType<Animator>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         foreach (Animator animator in animators)
         {
-            if (animator == null || animator.transform.IsChildOf(playerTransform)) continue;
+            if (animator == null || !animator.isActiveAndEnabled || (playerTransform && animator.transform.IsChildOf(playerTransform))) continue;
             // Skeletons and rider guards own their Animator lifecycle. Letting the
             // global distance pass write speed here can permanently preserve zero
             // speed while their gameplay scripts are paused or waking them.
             if (animator.GetComponentInParent<JourneyRabbitGuide>(true) != null ||
                 animator.GetComponentInParent<JourneyBearGuide>(true) != null ||
                 animator.GetComponentInParent<JourneyOldManGuide>(true) != null ||
+                animator.GetComponentInParent<JourneyBoyGuide>(true) != null ||
                 animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
                 animator.GetComponentInParent<JourneySkeletonEnemy>(true) != null ||
                 animator.GetComponentInParent<JourneyRiderGuard>(true) != null) continue;
-            if (!animatorSpeeds.ContainsKey(animator)) animatorSpeeds.Add(animator, animator.speed);
-            animator.speed = (animator.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr
-                ? 0f
-                : animatorSpeeds[animator];
+            bool distant = (animator.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr;
+            if (distant)
+            {
+                // Remember only a positive rate that this system actually pauses.
+                if (animator.speed > 0f)
+                { animatorSpeeds[animator] = animator.speed; animator.speed = 0f; }
+            }
+            else if (animatorSpeeds.TryGetValue(animator, out float savedSpeed))
+            {
+                if (animator.speed == 0f) animator.speed = savedSpeed;
+                animatorSpeeds.Remove(animator);
+            }
         }
 
         Animation[] legacyAnimations = FindObjectsByType<Animation>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         foreach (Animation animation in legacyAnimations)
         {
             if (animation != null && animation.GetComponentInParent<JourneyRabbitGuide>(true) != null) continue;
-            if (animation == null || animation.transform.IsChildOf(playerTransform)) continue;
-            if (!legacyAnimationSpeeds.ContainsKey(animation)) legacyAnimationSpeeds.Add(animation, animation[animation.clip != null ? animation.clip.name : string.Empty]?.speed ?? 1f);
+            if (animation == null || !animation.isActiveAndEnabled || (playerTransform && animation.transform.IsChildOf(playerTransform))) continue;
             AnimationState state = animation.clip != null ? animation[animation.clip.name] : null;
-            if (state != null) state.speed = (animation.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr
-                ? 0f
-                : legacyAnimationSpeeds[animation];
+            if (state == null) continue;
+            bool distant = (animation.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr;
+            if (distant)
+            {
+                if (state.speed > 0f) { legacyAnimationSpeeds[animation] = state.speed; state.speed = 0f; }
+            }
+            else if (legacyAnimationSpeeds.TryGetValue(animation, out float savedSpeed))
+            {
+                if (state.speed == 0f) state.speed = savedSpeed;
+                legacyAnimationSpeeds.Remove(animation);
+            }
         }
     }
 

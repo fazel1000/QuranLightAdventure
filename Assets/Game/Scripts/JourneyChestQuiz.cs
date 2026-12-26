@@ -59,7 +59,7 @@ public sealed class JourneyChestQuiz : MonoBehaviour
         }
         chestAnimator.enabled = false;
     }
-    private bool CanOpen => !Completed && !IsBusy && !JourneyRadialMenu.IsOpen &&
+    private bool CanOpen => !Completed && !IsBusy && !JourneyRadialMenu.IsOpen && !JourneyFlyingCarpet.IsRiding &&
         !LightBrushPuzzle.IsMovementBlocked && player && (!menu || menu.IsGameplayActive) &&
         (player.position - transform.position).sqrMagnitude <= interactionDistance * interactionDistance;
     private void Update()

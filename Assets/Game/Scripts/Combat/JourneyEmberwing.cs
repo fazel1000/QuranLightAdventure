@@ -98,13 +98,26 @@ public sealed class JourneyEmberwing : MonoBehaviour
             if (fade>1.3f) gameObject.SetActive(false);
             return;
         }
-        float dist = Vector3.Distance(transform.position, player.HitPoint);
+        Vector3 observerPosition = JourneyRideSession.TryGetObserverPosition(out Vector3 ridePosition)
+            ? ridePosition : player.HitPoint;
+        float dist = Vector3.Distance(transform.position, observerPosition);
         if (dist > sleepBeyond)
         {
             if (charging || rangeLeft>0) ResetAttack();
             return;
         }
-        if (!player.GameplayActive) return;
+        if (!player.GameplayActive)
+        {
+            // Passenger combat is disabled; the nearby bird's normal flight
+            // animation and wandering must not be frozen with it.
+            if (JourneyRideSession.IsOccupied)
+            {
+                if (charging || rangeLeft > 0) ResetAttack();
+                clock += dt;
+                Fly(dt);
+            }
+            return;
+        }
         clock += dt;
         reload -= dt;
         nextSight -= dt;

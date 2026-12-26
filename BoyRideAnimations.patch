@@ -1,0 +1,48 @@
+diff --git a/Assets/Game/Scripts/JourneyBoyGuide.cs b/Assets/Game/Scripts/JourneyBoyGuide.cs
+index aef21de..9818c68 100644
+--- a/Assets/Game/Scripts/JourneyBoyGuide.cs
++++ b/Assets/Game/Scripts/JourneyBoyGuide.cs
+@@ -88,7 +88,7 @@ public sealed class JourneyBoyGuide : MonoBehaviour
+     private float WorldRadius => bodyRadius * ScaleXZ;
+ 
+     private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
+-        (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
++        (!menu || menu.IsGameplayActive) &&
+         !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked &&
+         !JourneyChestQuiz.IsBusy && !JourneyQuranReader.WorldSuspended && !JourneyPlayerCombat.IsRespawning;
+ 
+@@ -132,7 +132,9 @@ public sealed class JourneyBoyGuide : MonoBehaviour
+     private void Update()
+     {
+         if (!valid) return;
+-        float distanceSqr = player ? (player.position - transform.position).sqrMagnitude : float.PositiveInfinity;
++        float distanceSqr = JourneyRideSession.TryGetObserverPosition(out Vector3 observer)
++            ? (observer - transform.position).sqrMagnitude
++            : player ? (player.position - transform.position).sqrMagnitude : float.PositiveInfinity;
+         if (distanceSqr > animationDistance * animationDistance) { Sleep(); return; }
+         if (!GameplayAllowed)
+         {
+@@ -152,12 +154,12 @@ public sealed class JourneyBoyGuide : MonoBehaviour
+         }
+         boyAnimator.speed = 1f;
+         float exitDistance = Mathf.Max(tapDistance, resumeDistance);
+-        if (mode == Mode.Greeting && distanceSqr > exitDistance * exitDistance)
++        if (mode == Mode.Greeting && (JourneyRideSession.IsOccupied || distanceSqr > exitDistance * exitDistance))
+         {
+             StopVoice(); EnterRest(false,.35f);
+         }
+         else if (pausedVoice) { voiceSource.UnPause(); pausedVoice = false; }
+-        if (distanceSqr <= tapDistance * tapDistance) ReadTap();
++        if (!JourneyRideSession.IsOccupied && distanceSqr <= tapDistance * tapDistance) ReadTap();
+         else { CancelTap(); pendingGreeting = false; }
+ 
+         if (mode == Mode.Greeting)
+@@ -414,7 +416,7 @@ public sealed class JourneyBoyGuide : MonoBehaviour
+         if (pointer != id) return;
+         bool accepted = !moved && !IsOverUI(position) && HitBoy(position);
+         CancelTap();
+-        if (accepted && GameplayAllowed && !voiceSource.isPlaying && player &&
++        if (accepted && GameplayAllowed && !JourneyRideSession.IsOccupied && !voiceSource.isPlaying && player &&
+             Vector3.Distance(player.position, transform.position) <= tapDistance) Speak();
+     }
+     private void CancelTap() { pointer = NoPointer; moved = false; }

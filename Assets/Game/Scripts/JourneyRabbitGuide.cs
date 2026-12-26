@@ -47,10 +47,11 @@ public sealed class JourneyRabbitGuide : MonoBehaviour
     private Animation[] legacyAnimations;
     private Collider[] colliders;
     private bool[] visualEnabled, animatorEnabled, legacyEnabled, colliderEnabled;
-    private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
-        (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
+    private bool WorldAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
+        (!menu || menu.IsGameplayActive) &&
         !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked &&
         (!voiceService || !voiceService.IsAudioBusy);
+    private bool GameplayAllowed => WorldAllowed && !JourneyRideSession.IsOccupied;
 
     private void Awake()
     {
@@ -116,10 +117,16 @@ public sealed class JourneyRabbitGuide : MonoBehaviour
         if (Time.unscaledTime >= nextDistanceCheck)
         {
             nextDistanceCheck = Time.unscaledTime + Mathf.Max(0.05f, distanceCheckSeconds);
-            SetHidden(!player || (player.position - transform.position).sqrMagnitude > visibleDistance * visibleDistance);
+            bool riding = JourneyRideSession.TryGetObserverPosition(out Vector3 observer);
+            SetHidden((!riding && !player) || ((riding ? observer : player.position) - transform.position).sqrMagnitude > visibleDistance * visibleDistance);
         }
         if (hidden) return;
-        if (!GameplayAllowed) { Suspend(); return; }
+        if (!GameplayAllowed)
+        {
+            Suspend();
+            if (JourneyRideSession.IsOccupied && WorldAllowed && rabbitAnimator) rabbitAnimator.speed = 1f;
+            return;
+        }
         rabbitAnimator.speed = 1f;
         if (soundPaused) { voiceSource.UnPause(); soundPaused = false; }
         if (soundPlaying && !voiceSource.isPlaying) soundPlaying = false;

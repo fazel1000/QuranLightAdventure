@@ -105,7 +105,7 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
         if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter && !vehicle.IsHelicopterLanded) return;
         if (!JourneyMovementSettings.HasSharedJoystick)
         { Debug.LogWarning("Air/water vehicle: set Player > Input Move to Mobile / Left Stick Or Drag.", this); return; }
-        if (!JourneyRideSession.TryAcquire(this)) return;
+        if (!JourneyRideSession.TryAcquire(this, vehicle.driverSeat)) return;
         current = vehicle; active = true;
         entryPosition = player.transform.position; entryRotation = player.transform.rotation;
         characterEnabled = player.enabled; cameraEnabled = gameCreatorCamera != null && gameCreatorCamera.enabled;

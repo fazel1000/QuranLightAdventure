@@ -73,7 +73,7 @@ public sealed class JourneyDronePilot : MonoBehaviour
             (vehicleDriver != null && vehicleDriver.IsDriving)) return;
         if (!JourneyMovementSettings.HasSharedJoystick)
         { Debug.LogWarning("Drone: select Player > Input Move > Mobile > Left Stick Or Drag.", this); return; }
-        if (!JourneyRideSession.TryAcquire(this)) return;
+        if (!JourneyRideSession.TryAcquire(this, nearest.transform)) return;
         current = nearest;
         if (!current.Launch(this)) { current = null; JourneyRideSession.Release(this); return; }
         characterWasEnabled = player.enabled;

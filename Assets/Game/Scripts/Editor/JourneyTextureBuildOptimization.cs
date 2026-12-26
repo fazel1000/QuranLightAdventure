@@ -72,6 +72,7 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
             BuildLimits.Clear();
             ReadConfiguredLimits(true);
             string[] initial = BuildDependencies(requestedScenes);
+            JourneyPlayerNormalBuildPolicy.Collect(initial, Notes);
             string platform = PlatformName(report.summary.platform);
             Notes.Add("Target: " + report.summary.platform + "; general max imported texture dimension: " + MaximumTextureSize +
                 "; main Terrain diffuse max: " + MainTerrainTextureSize);
@@ -119,7 +120,15 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
                         Notes.Add("Read-only package texture; inspect if packed: " + path);
                     continue;
                 }
-                if (ConfiguredLimits.ContainsKey(path))
+                if (JourneyPlayerNormalBuildPolicy.IsSelectedNormalTexture(path))
+                {
+                    // Only selected player normal maps: set the actual build
+                    // platform maximum to 1024, overriding any larger exception.
+                    // The source is not artificially upscaled if smaller.
+                    ApplyConfiguredLimit(path, importer, platform, JourneyPlayerNormalBuildPolicy.MaximumNormalSize);
+                    Notes.Add("PLAYER NORMAL TARGET 1024: " + path);
+                }
+                else if (ConfiguredLimits.ContainsKey(path))
                 {
                     // Preserve the original Main Terrain behavior: exactly
                     // 2048 on the build target, with default settings intact.
@@ -319,6 +328,11 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
 
     private static int ResolveLimit(string path, TextureImporter importer, string platform, out string reason)
     {
+        if (JourneyPlayerNormalBuildPolicy.IsSelectedNormalTexture(path))
+        {
+            reason = "player clothing/hair/sword/armor Normal Map";
+            return JourneyPlayerNormalBuildPolicy.MaximumNormalSize;
+        }
         if (ConfiguredLimits.TryGetValue(path, out int configured))
         {
             reason = "Main Terrain or explicit Project Settings exception";
@@ -338,6 +352,8 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
 
     private static int AuditLimit(string path, TextureImporter importer, string platform)
     {
+        if (JourneyPlayerNormalBuildPolicy.IsSelectedNormalTexture(path))
+            return JourneyPlayerNormalBuildPolicy.MaximumNormalSize;
         if (BuildLimits.TryGetValue(path, out int limit)) return limit;
         if (ConfiguredLimits.TryGetValue(path, out limit)) return limit;
         return importer != null ? ResolveLimit(path, importer, platform, out _) : MaximumTextureSize;
@@ -424,23 +440,40 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
         var serialized = new SerializedObject(material);
         var slots = serialized.FindProperty("m_SavedProperties.m_TexEnvs");
         if (slots == null) return false;
-        bool changed = false;
+        bool changed = false, preserveNormal = false;
         for (int i = 0; i < slots.arraySize; i++)
         {
             var entry = slots.GetArrayElementAtIndex(i);
             string slot = entry.FindPropertyRelative("first").stringValue;
             var texture = entry.FindPropertyRelative("second.m_Texture");
             if (!(texture.objectReferenceValue is Texture value) || IsBaseTexture(material.shader, slot)) continue;
+            if (JourneyPlayerNormalBuildPolicy.KeepNormal(material, path, slot, value))
+            {
+                preserveNormal = true;
+                JourneyPlayerNormalBuildPolicy.RememberNormal(value);
+                continue;
+            }
             if (!changed) SaveAndBackup(material, path);
             Remember(value);
             texture.objectReferenceValue = null;
             changed = true;
         }
-        if (!changed) return false;
-        serialized.ApplyModifiedPropertiesWithoutUndo();
-        DisableSurfaceKeywords(material);
+        bool enableNormal = preserveNormal && UsesStandardNormalKeyword(material) && !material.IsKeywordEnabled("_NORMALMAP");
+        if (!changed && !enableNormal) return false;
+        if (!changed) SaveAndBackup(material, path);
+        else serialized.ApplyModifiedPropertiesWithoutUndo();
+        DisableSurfaceKeywords(material, preserveNormal);
+        if (enableNormal) material.EnableKeyword("_NORMALMAP");
         Save(material);
         return true;
+    }
+
+    private static bool UsesStandardNormalKeyword(Material material)
+    {
+        string shaderName = material.shader.name;
+        return material.HasProperty("_BumpMap") && material.GetTexture("_BumpMap") &&
+            (shaderName == "Universal Render Pipeline/Lit" || shaderName == "Universal Render Pipeline/Simple Lit" ||
+             shaderName == "Standard" || shaderName == "Standard (Specular setup)");
     }
 
     // Embedded FBX materials are generated by ModelImporter and cannot be
@@ -456,6 +489,11 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
             foreach (string slot in material.GetTexturePropertyNames())
                 if (material.GetTexture(slot) is Texture texture && !IsBaseTexture(material.shader, slot))
                 {
+                    if (JourneyPlayerNormalBuildPolicy.KeepNormal(material, path, slot, texture))
+                    {
+                        JourneyPlayerNormalBuildPolicy.RememberNormal(texture);
+                        continue;
+                    }
                     Remember(texture);
                     needsStrip = true;
                 }
@@ -466,11 +504,14 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
         string marker = Path.Combine(ModelMarkers, path + ".flag");
         Directory.CreateDirectory(Path.GetDirectoryName(marker));
         File.WriteAllText(marker, path);
+        JourneyPlayerNormalBuildPolicy.StageModelNames(path);
         AssetDatabase.ImportAsset(path, ReimportOptions);
         foreach (var material in AssetDatabase.LoadAllAssetsAtPath(path).OfType<Material>())
             if (material && material.shader)
                 foreach (string slot in material.GetTexturePropertyNames())
-                    if (material.GetTexture(slot) && !IsBaseTexture(material.shader, slot))
+                    if (material.GetTexture(slot) is Texture texture && texture &&
+                        !IsBaseTexture(material.shader, slot) &&
+                        !JourneyPlayerNormalBuildPolicy.KeepNormal(material, path, slot, texture))
                         throw new BuildFailedException("Embedded model material still contains a non-base map: " + path + " / " + material.name + " / " + slot);
         return true;
     }
@@ -478,17 +519,24 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
     internal static bool IsModelStaged(string path) => File.Exists(ModelMode) &&
         File.Exists(Path.Combine(ModelMarkers, path + ".flag"));
 
-    internal static void StripImportedMaterial(Material material)
+    internal static void StripImportedMaterial(Material material, string assetPath)
     {
         if (!material || !material.shader) return;
-        bool changed = false;
+        bool changed = false, preserveNormal = false;
         foreach (string slot in material.GetTexturePropertyNames())
         {
-            if (!material.GetTexture(slot) || IsBaseTexture(material.shader, slot)) continue;
+            var texture = material.GetTexture(slot);
+            if (!texture || IsBaseTexture(material.shader, slot)) continue;
+            if (JourneyPlayerNormalBuildPolicy.KeepNormal(material, assetPath, slot, texture))
+            {
+                preserveNormal = true;
+                continue;
+            }
             material.SetTexture(slot, null);
             changed = true;
         }
-        if (changed) DisableSurfaceKeywords(material);
+        if (changed) DisableSurfaceKeywords(material, preserveNormal);
+        if (preserveNormal && UsesStandardNormalKeyword(material)) material.EnableKeyword("_NORMALMAP");
     }
 
     private static readonly string[] SurfaceKeywords = {
@@ -497,9 +545,13 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
         "_CLEARCOATMAP", "_NORMALMAP_TANGENT_SPACE", "_MASKMAP", "_DETAIL_MAP"
     };
 
-    private static void DisableSurfaceKeywords(Material material)
+    private static void DisableSurfaceKeywords(Material material, bool preserveNormal = false)
     {
-        foreach (string keyword in SurfaceKeywords) material.DisableKeyword(keyword);
+        foreach (string keyword in SurfaceKeywords)
+        {
+            if (preserveNormal && (keyword == "_NORMALMAP" || keyword == "_NORMALMAP_TANGENT_SPACE")) continue;
+            material.DisableKeyword(keyword);
+        }
     }
 
     private static readonly string[] SurfaceNames = {
@@ -555,11 +607,18 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
         var deps = BuildDependencies(null);
         int textures = 0, above = 0, exceptions = 0;
         var lines = new List<string> { "Non-mutating pre-build texture audit: " + platform, "Dependencies: " + deps.Length };
+        JourneyPlayerNormalBuildPolicy.Collect(deps, lines);
         foreach (string path in deps)
             if (AssetImporter.GetAtPath(path) is TextureImporter importer)
             {
                 textures++;
                 int limit = ResolveLimit(path, importer, platform, out string reason);
+                if (JourneyPlayerNormalBuildPolicy.IsSelectedNormalTexture(path))
+                {
+                    exceptions++;
+                    lines.Add("PLAYER NORMAL TARGET 1024: " + path + " (currently " + EffectiveLimit(importer, platform) + ")");
+                    continue;
+                }
                 if (ConfiguredLimits.ContainsKey(path) || limit > MaximumTextureSize)
                 {
                     exceptions++;
@@ -639,6 +698,8 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
                 }
                 ReleaseAfterBatch(++checkedTextures);
             }
+            foreach (string normal in JourneyPlayerNormalBuildPolicy.SelectedNormalTextures)
+                Notes.Add((packed.Contains(normal) ? "PLAYER NORMAL PACKED: " : "PLAYER NORMAL not reported as packed: ") + normal);
             Notes.Add("Removed-map paths still packed: " + retainedRemoved + "; imported limit/dimension findings: " + oversized +
                 "; native/embedded oversized textures: " + nativeOversized);
             Notes.Add("Generated textures, native font atlases, runtime textures and raw StreamingAssets are not ordinary TextureImporter files.");
@@ -724,13 +785,13 @@ internal sealed class JourneyBuildModelMaterialPostprocessor : AssetPostprocesso
     private void OnPostprocessMaterial(Material material)
     {
         if (JourneyTextureBuildOptimization.IsModelStaged(assetPath))
-            JourneyTextureBuildOptimization.StripImportedMaterial(material);
+            JourneyTextureBuildOptimization.StripImportedMaterial(material, assetPath);
     }
     private void OnPreprocessMaterialDescription(UnityEditor.AssetImporters.MaterialDescription description,
         Material material, AnimationClip[] animations)
     {
         if (JourneyTextureBuildOptimization.IsModelStaged(assetPath))
-            JourneyTextureBuildOptimization.StripImportedMaterial(material);
+            JourneyTextureBuildOptimization.StripImportedMaterial(material, assetPath);
     }
     private void OnPostprocessModel(GameObject root)
     {
@@ -739,6 +800,6 @@ internal sealed class JourneyBuildModelMaterialPostprocessor : AssetPostprocesso
             foreach (var material in renderer.sharedMaterials)
                 // Never edit external project materials during a model import.
                 if (material && !EditorUtility.IsPersistent(material))
-                    JourneyTextureBuildOptimization.StripImportedMaterial(material);
+                    JourneyTextureBuildOptimization.StripImportedMaterial(material, assetPath);
     }
 }

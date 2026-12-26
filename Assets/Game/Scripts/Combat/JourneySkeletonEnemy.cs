@@ -155,7 +155,9 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
         // The non-looping Death state holds its final pose. Keep the model active.
         // Navigation, combat and colliders were already disabled on death.
         if (IsDead) return;
-        bool distant = Vector3.SqrMagnitude(playerCombat.BodyPoint - transform.position) > sleepDistance * sleepDistance;
+        Vector3 observerPosition = JourneyRideSession.TryGetObserverPosition(out Vector3 ridePosition)
+            ? ridePosition : playerCombat.BodyPoint;
+        bool distant = Vector3.SqrMagnitude(observerPosition - transform.position) > sleepDistance * sleepDistance;
         if (distant)
         {
             StopAgent(true);
@@ -179,6 +181,9 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
         if (mode == Mode.Chase && (OutsideDistance(playerCombat.BodyPoint) > chaseExtraDistance ||
             useDistanceDetection && FlatDistance(transform.position, playerCombat.BodyPoint) > Mathf.Max(detectionDistance + 1f, loseTargetDistance)))
             ReturnHome();
+        // Continue patrols while the player is a passenger, but don't chase
+        // or perform on-foot combat during a ride.
+        if (JourneyRideSession.IsOccupied && mode == Mode.Chase) ReturnHome();
         if (attacking && !playerCombat.GameplayActive) FinishAttack();
         if (attacking) { UpdateAttack(); return; }
         if (Time.time >= nextThink)
@@ -543,6 +548,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
 
     private bool PlayerInside()
     {
+        if (JourneyRideSession.IsOccupied) return false;
         if (useDistanceDetection)
             return playerCombat.GameplayActive && FlatDistance(transform.position, playerCombat.BodyPoint) <= detectionDistance &&
                 OutsideDistance(playerCombat.BodyPoint) <= chaseExtraDistance && playerCombat.HasClearLine(HitPoint, playerCombat.HitPoint, transform);

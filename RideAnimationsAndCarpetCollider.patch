@@ -1,0 +1,523 @@
+diff --git a/Assets/Game/Scripts/Combat/JourneyEmberwing.cs b/Assets/Game/Scripts/Combat/JourneyEmberwing.cs
+index d7f896b..c83fc0c 100644
+--- a/Assets/Game/Scripts/Combat/JourneyEmberwing.cs
++++ b/Assets/Game/Scripts/Combat/JourneyEmberwing.cs
+@@ -98,13 +98,26 @@ public sealed class JourneyEmberwing : MonoBehaviour
+             if (fade>1.3f) gameObject.SetActive(false);
+             return;
+         }
+-        float dist = Vector3.Distance(transform.position, player.HitPoint);
++        Vector3 observerPosition = JourneyRideSession.TryGetObserverPosition(out Vector3 ridePosition)
++            ? ridePosition : player.HitPoint;
++        float dist = Vector3.Distance(transform.position, observerPosition);
+         if (dist > sleepBeyond)
+         {
+             if (charging || rangeLeft>0) ResetAttack();
+             return;
+         }
+-        if (!player.GameplayActive) return;
++        if (!player.GameplayActive)
++        {
++            // Passenger combat is disabled; the nearby bird's normal flight
++            // animation and wandering must not be frozen with it.
++            if (JourneyRideSession.IsOccupied)
++            {
++                if (charging || rangeLeft > 0) ResetAttack();
++                clock += dt;
++                Fly(dt);
++            }
++            return;
++        }
+         clock += dt;
+         reload -= dt;
+         nextSight -= dt;
+diff --git a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+index 8c64cdd..6f15e5b 100644
+--- a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
++++ b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+@@ -123,7 +123,7 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+     // World simulation must not depend on the on-foot combat component being enabled.
+     public bool WorldGameplayActive => ready && !respawning && focused && !paused &&
+         menu != null && menu.IsGameplayActive && Time.timeScale > 0f;
+-    public bool GameplayActive => ready && !respawning && isActiveAndEnabled && focused && !paused && !JourneyRadialMenu.IsOpen &&
++    public bool GameplayActive => ready && !respawning && !JourneyRideSession.IsOccupied && isActiveAndEnabled && focused && !paused && !JourneyRadialMenu.IsOpen &&
+         menu != null && menu.IsGameplayActive && Time.timeScale > 0f;
+     public Vector3 BodyPoint => player.transform.position;
+     public Vector3 HitPoint => player.transform.position + Vector3.up * hitHeight;
+diff --git a/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs b/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs
+index 6781d63..420cb27 100644
+--- a/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs
++++ b/Assets/Game/Scripts/Combat/JourneySkeletonEnemy.cs
+@@ -155,7 +155,9 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
+         // The non-looping Death state holds its final pose. Keep the model active.
+         // Navigation, combat and colliders were already disabled on death.
+         if (IsDead) return;
+-        bool distant = Vector3.SqrMagnitude(playerCombat.BodyPoint - transform.position) > sleepDistance * sleepDistance;
++        Vector3 observerPosition = JourneyRideSession.TryGetObserverPosition(out Vector3 ridePosition)
++            ? ridePosition : playerCombat.BodyPoint;
++        bool distant = Vector3.SqrMagnitude(observerPosition - transform.position) > sleepDistance * sleepDistance;
+         if (distant)
+         {
+             StopAgent(true);
+@@ -179,6 +181,9 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
+         if (mode == Mode.Chase && (OutsideDistance(playerCombat.BodyPoint) > chaseExtraDistance ||
+             useDistanceDetection && FlatDistance(transform.position, playerCombat.BodyPoint) > Mathf.Max(detectionDistance + 1f, loseTargetDistance)))
+             ReturnHome();
++        // Continue patrols while the player is a passenger, but don't chase
++        // or perform on-foot combat during a ride.
++        if (JourneyRideSession.IsOccupied && mode == Mode.Chase) ReturnHome();
+         if (attacking && !playerCombat.GameplayActive) FinishAttack();
+         if (attacking) { UpdateAttack(); return; }
+         if (Time.time >= nextThink)
+@@ -543,6 +548,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
+ 
+     private bool PlayerInside()
+     {
++        if (JourneyRideSession.IsOccupied) return false;
+         if (useDistanceDetection)
+             return playerCombat.GameplayActive && FlatDistance(transform.position, playerCombat.BodyPoint) <= detectionDistance &&
+                 OutsideDistance(playerCombat.BodyPoint) <= chaseExtraDistance && playerCombat.HasClearLine(HitPoint, playerCombat.HitPoint, transform);
+diff --git a/Assets/Game/Scripts/Drones/JourneyDronePilot.cs b/Assets/Game/Scripts/Drones/JourneyDronePilot.cs
+index fbd4467..2333a77 100644
+--- a/Assets/Game/Scripts/Drones/JourneyDronePilot.cs
++++ b/Assets/Game/Scripts/Drones/JourneyDronePilot.cs
+@@ -73,7 +73,7 @@ public sealed class JourneyDronePilot : MonoBehaviour
+             (vehicleDriver != null && vehicleDriver.IsDriving)) return;
+         if (!JourneyMovementSettings.HasSharedJoystick)
+         { Debug.LogWarning("Drone: select Player > Input Move > Mobile > Left Stick Or Drag.", this); return; }
+-        if (!JourneyRideSession.TryAcquire(this)) return;
++        if (!JourneyRideSession.TryAcquire(this, nearest.transform)) return;
+         current = nearest;
+         if (!current.Launch(this)) { current = null; JourneyRideSession.Release(this); return; }
+         characterWasEnabled = player.enabled;
+diff --git a/Assets/Game/Scripts/Editor/JourneyFlyingCarpetSetup.cs b/Assets/Game/Scripts/Editor/JourneyFlyingCarpetSetup.cs
+index 0378f0a..c7233d5 100644
+--- a/Assets/Game/Scripts/Editor/JourneyFlyingCarpetSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyFlyingCarpetSetup.cs
+@@ -95,6 +95,7 @@ public static class JourneyFlyingCarpetSetup
+             if (!dock) Debug.LogWarning("No clear dry dock found. Move Carpet Dock and Boarding Point onto dry, level terrain and run Confirm Route Markers.");
+         }
+         ride.carpetBody.SetPositionAndRotation(ride.dock.position+Vector3.up*ride.hoverHeight,ride.dock.rotation);
++        AssignParkingCollider(ride);
+         ride.clothVisual=Child(ride.carpetBody,"Wind-woven carpet");
+         var mf=GetOrAdd<MeshFilter>(ride.clothVisual.gameObject);mf.sharedMesh=rugMesh;
+         var mr=GetOrAdd<MeshRenderer>(ride.clothVisual.gameObject);mr.sharedMaterial=cloth;
+@@ -127,6 +128,31 @@ public static class JourneyFlyingCarpetSetup
+         Debug.Log($"Flying carpet created at {ride.dock.position:F1}; island centre {ride.islandCentre.position:F1}, orbit radius {ride.islandRadius:F1} m. Route ready: {ride.routeReady}. Save scene.",ride);
+     }
+ 
++    [MenuItem("Quran Kids/Flying Carpet/Apply Parking Collider")]
++    public static void ApplyParkingCollider()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
++        Scene scene = SceneManager.GetActiveScene();
++        var ride = All<JourneyFlyingCarpet>(scene).FirstOrDefault();
++        if (!ride || !ride.carpetBody) { Debug.LogError("Existing flying carpet not found."); return; }
++        Undo.RecordObject(ride,"Set five metre boarding distance");
++        AssignParkingCollider(ride);
++        ride.boardingDistance = 5f;
++        EditorUtility.SetDirty(ride);
++        EditorSceneManager.MarkSceneDirty(scene);
++        Selection.activeGameObject = ride.carpetBody.gameObject;
++        Debug.Log("Solid parking collider applied. It switches off during flight. Save scene.", ride);
++    }
++
++    private static void AssignParkingCollider(JourneyFlyingCarpet ride)
++    {
++        Undo.RecordObject(ride,"Assign carpet collider");
++        ride.parkingCollider = GetOrAdd<BoxCollider>(ride.carpetBody.gameObject);
++        Undo.RecordObject(ride.parkingCollider,"Configure carpet collider");
++        ride.ConfigureParkingCollider();
++        EditorUtility.SetDirty(ride.parkingCollider);
++    }
++
+     [MenuItem("Quran Kids/Flying Carpet/Confirm Route Markers")]
+     public static void Confirm()
+     {
+diff --git a/Assets/Game/Scripts/Guards/JourneyRiderGuard.cs b/Assets/Game/Scripts/Guards/JourneyRiderGuard.cs
+index 45529f6..cbc9b90 100644
+--- a/Assets/Game/Scripts/Guards/JourneyRiderGuard.cs
++++ b/Assets/Game/Scripts/Guards/JourneyRiderGuard.cs
+@@ -120,9 +120,11 @@ public sealed class JourneyRiderGuard : MonoBehaviour
+         if (!force && Time.unscaledTime < nextDistanceCheck) return;
+         nextDistanceCheck = Time.unscaledTime + Mathf.Max(0.1f, distanceCheckInterval) + UnityEngine.Random.Range(0f, 0.08f);
+         Transform target = distanceTarget != null ? distanceTarget : Player();
+-        if (!sleepWhenDistant || target == null) { sleeping = false; return; }
++        bool riding = JourneyRideSession.TryGetObserverPosition(out Vector3 observerPosition);
++        if (!sleepWhenDistant || (!riding && target == null)) { sleeping = false; return; }
++        if (!riding) observerPosition = target.position;
+         float range = sleeping ? UnifiedAnimationWakeDistance : UnifiedAnimationSleepDistance;
+-        sleeping = (target.position - transform.position).sqrMagnitude > range * range;
++        sleeping = (observerPosition - transform.position).sqrMagnitude > range * range;
+     }
+     private void ApplyFreeze()
+     {
+diff --git a/Assets/Game/Scripts/JourneyBearGuide.cs b/Assets/Game/Scripts/JourneyBearGuide.cs
+index d8abf51..5f9c3a3 100644
+--- a/Assets/Game/Scripts/JourneyBearGuide.cs
++++ b/Assets/Game/Scripts/JourneyBearGuide.cs
+@@ -51,9 +51,10 @@ public sealed class JourneyBearGuide : MonoBehaviour
+     private float wakeElapsed, completionElapsed;
+     private int activePointer = NoPointer;
+     private Vector2 pressPosition;
+-    private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
+-        (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
++    private bool WorldAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
++        (!menu || menu.IsGameplayActive) &&
+         !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked;
++    private bool GameplayAllowed => WorldAllowed && !JourneyRideSession.IsOccupied;
+ 
+     private void Awake()
+     {
+@@ -110,6 +111,7 @@ public sealed class JourneyBearGuide : MonoBehaviour
+         if (!GameplayAllowed)
+         {
+             Suspend();
++            if (JourneyRideSession.IsOccupied && WorldAllowed && bearAnimator) bearAnimator.speed = 1f;
+             return;
+         }
+         if (bearAnimator) bearAnimator.speed = 1f;
+diff --git a/Assets/Game/Scripts/JourneyGraphicsSettings.cs b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+index 34e277c..640c10b 100644
+--- a/Assets/Game/Scripts/JourneyGraphicsSettings.cs
++++ b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+@@ -204,14 +204,17 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+             if (playerObject != null) playerTransform = playerObject.transform;
+         }
+ 
+-        if (playerTransform == null) return;
+-        Vector3 playerPosition = playerTransform.position;
++        if (!JourneyRideSession.TryGetObserverPosition(out Vector3 playerPosition))
++        {
++            if (playerTransform != null) playerPosition = playerTransform.position;
++            else if (!JourneyQuranReader.TryGetPlayerPosition(out playerPosition)) return;
++        }
+         float maxDistanceSqr = UnifiedAnimationSleepDistance * UnifiedAnimationSleepDistance;
+ 
+         Animator[] animators = FindObjectsByType<Animator>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+         foreach (Animator animator in animators)
+         {
+-            if (animator == null || animator.transform.IsChildOf(playerTransform)) continue;
++            if (animator == null || !animator.isActiveAndEnabled || (playerTransform && animator.transform.IsChildOf(playerTransform))) continue;
+             // Skeletons and rider guards own their Animator lifecycle. Letting the
+             // global distance pass write speed here can permanently preserve zero
+             // speed while their gameplay scripts are paused or waking them.
+@@ -221,22 +224,37 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+                 animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
+                 animator.GetComponentInParent<JourneySkeletonEnemy>(true) != null ||
+                 animator.GetComponentInParent<JourneyRiderGuard>(true) != null) continue;
+-            if (!animatorSpeeds.ContainsKey(animator)) animatorSpeeds.Add(animator, animator.speed);
+-            animator.speed = (animator.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr
+-                ? 0f
+-                : animatorSpeeds[animator];
++            bool distant = (animator.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr;
++            if (distant)
++            {
++                // Remember only a positive rate that this system actually pauses.
++                if (animator.speed > 0f)
++                { animatorSpeeds[animator] = animator.speed; animator.speed = 0f; }
++            }
++            else if (animatorSpeeds.TryGetValue(animator, out float savedSpeed))
++            {
++                if (animator.speed == 0f) animator.speed = savedSpeed;
++                animatorSpeeds.Remove(animator);
++            }
+         }
+ 
+         Animation[] legacyAnimations = FindObjectsByType<Animation>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+         foreach (Animation animation in legacyAnimations)
+         {
+             if (animation != null && animation.GetComponentInParent<JourneyRabbitGuide>(true) != null) continue;
+-            if (animation == null || animation.transform.IsChildOf(playerTransform)) continue;
+-            if (!legacyAnimationSpeeds.ContainsKey(animation)) legacyAnimationSpeeds.Add(animation, animation[animation.clip != null ? animation.clip.name : string.Empty]?.speed ?? 1f);
++            if (animation == null || !animation.isActiveAndEnabled || (playerTransform && animation.transform.IsChildOf(playerTransform))) continue;
+             AnimationState state = animation.clip != null ? animation[animation.clip.name] : null;
+-            if (state != null) state.speed = (animation.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr
+-                ? 0f
+-                : legacyAnimationSpeeds[animation];
++            if (state == null) continue;
++            bool distant = (animation.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr;
++            if (distant)
++            {
++                if (state.speed > 0f) { legacyAnimationSpeeds[animation] = state.speed; state.speed = 0f; }
++            }
++            else if (legacyAnimationSpeeds.TryGetValue(animation, out float savedSpeed))
++            {
++                if (state.speed == 0f) state.speed = savedSpeed;
++                legacyAnimationSpeeds.Remove(animation);
++            }
+         }
+     }
+ 
+diff --git a/Assets/Game/Scripts/JourneyOldManGuide.cs b/Assets/Game/Scripts/JourneyOldManGuide.cs
+index c33425d..4468d54 100644
+--- a/Assets/Game/Scripts/JourneyOldManGuide.cs
++++ b/Assets/Game/Scripts/JourneyOldManGuide.cs
+@@ -67,7 +67,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+     private float MovementRate => Mathf.Max(0.1f, walkMovementMultiplier);
+ 
+     private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
+-        (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
++        (!menu || menu.IsGameplayActive) &&
+         !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked &&
+         !JourneyChestQuiz.IsBusy && !JourneyQuranReader.WorldSuspended;
+ 
+@@ -122,7 +122,9 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+     private void Update()
+     {
+         if (!valid) return;
+-        float distance = player ? Vector3.Distance(player.position, transform.position) : float.PositiveInfinity;
++        float distance = JourneyRideSession.TryGetObserverPosition(out Vector3 observer)
++            ? Vector3.Distance(observer, transform.position)
++            : player ? Vector3.Distance(player.position, transform.position) : float.PositiveInfinity;
+         if (distance > animationDistance)
+         {
+             Sleep();
+@@ -149,7 +151,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+         }
+ 
+         oldManAnimator.speed = 1f;
+-        if (mode == Mode.Greeting && distance > Mathf.Max(tapDistance, resumeDistance))
++        if (mode == Mode.Greeting && (JourneyRideSession.IsOccupied || distance > Mathf.Max(tapDistance, resumeDistance)))
+         {
+             StopVoice();
+             BeginWalk();
+@@ -160,7 +162,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+             pausedVoice = false;
+         }
+ 
+-        if (distance <= tapDistance) ReadTap();
++        if (!JourneyRideSession.IsOccupied && distance <= tapDistance) ReadTap();
+         else CancelTap();
+ 
+         if (mode == Mode.Greeting)
+@@ -374,7 +376,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+         if (pointer != id) return;
+         bool accepted = !moved && !IsOverUI(position) && HitOldMan(position);
+         CancelTap();
+-        if (accepted && GameplayAllowed && !voiceSource.isPlaying && player &&
++        if (accepted && GameplayAllowed && !JourneyRideSession.IsOccupied && !voiceSource.isPlaying && player &&
+             Vector3.Distance(player.position, transform.position) <= tapDistance) Speak();
+     }
+     private void CancelTap() { pointer = NoPointer; moved = false; }
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 474e85f..0d26118 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -256,7 +256,8 @@ public sealed class JourneyQuranReader : MonoBehaviour
+ 
+     public static bool TryGetPlayerPosition(out Vector3 position)
+     {
+-        if (!distancePlayer || !distancePlayer.isActiveAndEnabled || !distancePlayer.IsPlayer)
++        if (JourneyRideSession.TryGetObserverPosition(out position)) return true;
++        if (!distancePlayer || !distancePlayer.gameObject.activeInHierarchy || !distancePlayer.IsPlayer)
+         {
+             distancePlayer = null;
+             if (Time.unscaledTime >= nextPlayerLookup)
+@@ -264,7 +265,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+                 nextPlayerLookup = Time.unscaledTime + .5f;
+                 foreach (var candidate in FindObjectsByType<Character>(FindObjectsSortMode.None))
+                 {
+-                    if (!candidate.isActiveAndEnabled || !candidate.IsPlayer) continue;
++                    if (!candidate.gameObject.activeInHierarchy || !candidate.IsPlayer) continue;
+                     distancePlayer = candidate;
+                     break;
+                 }
+@@ -300,7 +301,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         // No input/raycast work at a distance where interaction cannot succeed.
+         // Keep the original interaction distance independent of animation LOD.
+         if (playerDistanceSqr >= interactionDistance * interactionDistance ||
+-            panel.activeSelf || JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen || JourneyFlyingCarpet.IsRiding) return;
++            panel.activeSelf || JourneyChestQuiz.IsBusy || JourneyRadialMenu.IsOpen || JourneyRideSession.IsOccupied) return;
+         Vector2 point;
+         if (Input.touchCount > 0)
+         {
+diff --git a/Assets/Game/Scripts/JourneyRabbitGuide.cs b/Assets/Game/Scripts/JourneyRabbitGuide.cs
+index 28ec60e..fb8e643 100644
+--- a/Assets/Game/Scripts/JourneyRabbitGuide.cs
++++ b/Assets/Game/Scripts/JourneyRabbitGuide.cs
+@@ -47,10 +47,11 @@ public sealed class JourneyRabbitGuide : MonoBehaviour
+     private Animation[] legacyAnimations;
+     private Collider[] colliders;
+     private bool[] visualEnabled, animatorEnabled, legacyEnabled, colliderEnabled;
+-    private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
+-        (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
++    private bool WorldAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
++        (!menu || menu.IsGameplayActive) &&
+         !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked &&
+         (!voiceService || !voiceService.IsAudioBusy);
++    private bool GameplayAllowed => WorldAllowed && !JourneyRideSession.IsOccupied;
+ 
+     private void Awake()
+     {
+@@ -116,10 +117,16 @@ public sealed class JourneyRabbitGuide : MonoBehaviour
+         if (Time.unscaledTime >= nextDistanceCheck)
+         {
+             nextDistanceCheck = Time.unscaledTime + Mathf.Max(0.05f, distanceCheckSeconds);
+-            SetHidden(!player || (player.position - transform.position).sqrMagnitude > visibleDistance * visibleDistance);
++            bool riding = JourneyRideSession.TryGetObserverPosition(out Vector3 observer);
++            SetHidden((!riding && !player) || ((riding ? observer : player.position) - transform.position).sqrMagnitude > visibleDistance * visibleDistance);
+         }
+         if (hidden) return;
+-        if (!GameplayAllowed) { Suspend(); return; }
++        if (!GameplayAllowed)
++        {
++            Suspend();
++            if (JourneyRideSession.IsOccupied && WorldAllowed && rabbitAnimator) rabbitAnimator.speed = 1f;
++            return;
++        }
+         rabbitAnimator.speed = 1f;
+         if (soundPaused) { voiceSource.UnPause(); soundPaused = false; }
+         if (soundPlaying && !voiceSource.isPlaying) soundPlaying = false;
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+index 0ea8a9c..f6e0f99 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+@@ -105,7 +105,7 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
+         if (vehicle.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter && !vehicle.IsHelicopterLanded) return;
+         if (!JourneyMovementSettings.HasSharedJoystick)
+         { Debug.LogWarning("Air/water vehicle: set Player > Input Move to Mobile / Left Stick Or Drag.", this); return; }
+-        if (!JourneyRideSession.TryAcquire(this)) return;
++        if (!JourneyRideSession.TryAcquire(this, vehicle.driverSeat)) return;
+         current = vehicle; active = true;
+         entryPosition = player.transform.position; entryRotation = player.transform.rotation;
+         characterEnabled = player.enabled; cameraEnabled = gameCreatorCamera != null && gameCreatorCamera.enabled;
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyFlyingCarpet.cs b/Assets/Game/Scripts/Vehicles/JourneyFlyingCarpet.cs
+index 75123d7..d1a2a5d 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyFlyingCarpet.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyFlyingCarpet.cs
+@@ -16,6 +16,8 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+     public Camera viewCamera;
+     public TCamera gameCreatorCamera;
+     public Transform carpetBody, dock, islandCentre, boardingPoint;
++    [Tooltip("Solid when parked; automatically disabled while travelling.")]
++    public BoxCollider parkingCollider;
+     public JourneyWaterVolume waterVolume;
+     public Behaviour[] suspendWhileRiding;
+     public GameObject[] onFootUI;
+@@ -71,6 +73,8 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+ 
+     private bool Gameplay => focused && !appPaused && Time.timeScale > 0f && menu && menu.IsGameplayActive;
+     private bool Configured => player && carpetBody && dock && islandCentre && boardingPoint && viewCamera;
++    private bool NearCarpet => Configured &&
++        (player.transform.position - carpetBody.position).sqrMagnitude < boardingDistance * boardingDistance;
+     private Vector3 ParkedPosition => dock.position + Vector3.up * hoverHeight;
+     private bool OnFoot => Configured && Gameplay && !occupied && !JourneyRideSession.BusyFor(this) &&
+         player.isActiveAndEnabled && player.Player.IsControllable && !player.IsDead &&
+@@ -87,6 +91,7 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         terrains = Terrain.activeTerrains;
+         originalDockRotation = dock.rotation;
+         carpetBody.SetPositionAndRotation(ParkedPosition,originalDockRotation);
++        ConfigureParkingCollider();
+         SetPrompt(false); ShowStatus(false);
+         if (windSource) { windSource.playOnAwake=false; windSource.loop=true; windSource.clip=windLoop; }
+         if (cueSource) { cueSource.playOnAwake=false; cueSource.loop=false; }
+@@ -163,7 +168,7 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         if (Time.unscaledTime>=nextPromptCheck)
+         {
+             nextPromptCheck=Time.unscaledTime+.15f;
+-            SetPrompt(routeReady && OnFoot && (player.Feet-boardingPoint.position).sqrMagnitude<=boardingDistance*boardingDistance);
++            SetPrompt(routeReady && OnFoot && NearCarpet);
+         }
+         if (!active) return;
+         age+=Time.deltaTime;
+@@ -185,12 +190,13 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+ 
+     public void Board()
+     {
+-        if (!routeReady || !OnFoot || (player.Feet-boardingPoint.position).sqrMagnitude>boardingDistance*boardingDistance) return;
++        if (!routeReady || !OnFoot || !NearCarpet) return;
+         if (!player.Driver.IsGrounded) return;
+         if (!FindSafeExit(out _)) { Debug.LogWarning("Carpet dock has no clear dry boarding position.",this); return; }
+         if (!BuildRoute()) { Debug.LogWarning("Carpet route cannot be verified. Check the Island Centre, water and terrain.",this); return; }
+-        if (!JourneyRideSession.TryAcquire(this)) return;
++        if (!JourneyRideSession.TryAcquire(this, carpetBody)) return;
+         occupied=true; activeRide=this; entryFeet=player.Feet; entryRotation=player.transform.rotation;
++        if (parkingCollider) parkingCollider.enabled = false;
+         oldCharacterEnabled=player.enabled; oldControl=player.Player.IsControllable; oldJump=player.Motion.CanJump;
+         oldCameraEnabled=gameCreatorCamera && gameCreatorCamera.enabled;
+         behaviours.Clear(); colliders.Clear(); ui.Clear();
+@@ -275,6 +281,7 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+             }
+         }
+         carpetBody.SetPositionAndRotation(ParkedPosition,originalDockRotation);
++        if (parkingCollider) parkingCollider.enabled = true;
+         phase=Phase.Parked; speed=0f; currentProgress=0f;
+         ShowStatus(false); SetPrompt(false);
+         JourneyMovementSettings.RefreshPuzzleInput();
+@@ -322,6 +329,10 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+             if (i>0) p+=Quaternion.Euler(0,(i-1)*45f,0)*Vector3.forward*(i<=8?1.4f:2.8f);
+             if (!TerrainAt(p,out float floor)) continue;
+             p.y=floor+.07f;
++            // Never dismount inside the solid box that is about to re-enable.
++            Vector3 local = Quaternion.Inverse(dock.rotation) * (p - dock.position);
++            Vector3 half = parkingCollider ? parkingCollider.size * .5f : new Vector3(1.55f,.22f,2.48f);
++            if (Mathf.Abs(local.x) < half.x+radius+.1f && Mathf.Abs(local.z) < half.z+radius+.1f) continue;
+             if (IsWet(p) || JourneyPitHazard.FindBlocking(p,gameObject.scene)) continue;
+             int n=Physics.RaycastNonAlloc(p+Vector3.up*2f,Vector3.down,hits,3f,~0,QueryTriggerInteraction.Ignore);
+             bool supported=false;
+@@ -451,6 +462,19 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         return Vector3.Lerp(route[i],route[i+1],t);
+     }
+ 
++    // Also called at runtime so previously saved rides work without
++    // rebuilding their authored island/dock markers or audio references.
++    public void ConfigureParkingCollider()
++    {
++        if (!carpetBody) return;
++        if (!parkingCollider) parkingCollider = carpetBody.GetComponent<BoxCollider>();
++        if (!parkingCollider) parkingCollider = carpetBody.gameObject.AddComponent<BoxCollider>();
++        parkingCollider.center = Vector3.zero;
++        parkingCollider.size = new Vector3(3.10f,.44f,4.96f);
++        parkingCollider.isTrigger = false;
++        parkingCollider.enabled = !occupied;
++    }
++
+     private void SetPrompt(bool value) { if (boardButton && boardButton.gameObject.activeSelf!=value) boardButton.gameObject.SetActive(value); }
+     private void ShowStatus(bool value) { if (statusPanel && statusPanel.activeSelf!=value) statusPanel.SetActive(value); }
+     private void SetEffects(bool value)
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyRideSession.cs b/Assets/Game/Scripts/Vehicles/JourneyRideSession.cs
+index f24d89e..fc6c50c 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyRideSession.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyRideSession.cs
+@@ -4,14 +4,23 @@ using UnityEngine;
+ public static class JourneyRideSession
+ {
+     private static Object owner;
++    private static Transform observer;
+     public static bool IsOccupied => owner != null;
+     public static bool BusyFor(Object requester) => owner != null && owner != requester;
+-    public static bool TryAcquire(Object requester)
++    public static bool TryAcquire(Object requester, Transform positionAnchor = null)
+     {
+         if (requester == null || BusyFor(requester)) return false;
+-        owner = requester; return true;
++        owner = requester; observer = positionAnchor; return true;
+     }
+-    public static void Release(Object requester) { if (owner == requester) owner = null; }
++    // Vehicle controllers intentionally disable Character; distance checks use
++    // the active passenger seat instead of depending on Character.enabled.
++    public static bool TryGetObserverPosition(out Vector3 position)
++    {
++        if (owner && observer) { position = observer.position; return true; }
++        position = default; return false;
++    }
++    public static void Release(Object requester)
++    { if (owner == requester) { owner = null; observer = null; } }
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+-    private static void Reset() { owner = null; }
++    private static void Reset() { owner = null; observer = null; }
+ }
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+index a216c8b..7779f75 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+@@ -69,7 +69,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+         if (activeSession || !Gameplay || nearest == null || player == null || JourneyRadialMenu.IsOpen || JourneyRideSession.BusyFor(this)) return;
+         if (!JourneyMovementSettings.HasSharedJoystick)
+         { Debug.LogWarning("Select Player > Input Move > Mobile > Left Stick Or Drag before driving.", this); return; }
+-        if (!JourneyRideSession.TryAcquire(this)) return;
++        if (!JourneyRideSession.TryAcquire(this, nearest.driverSeat)) return;
+         current = nearest;
+         entryPosition = player.transform.position;
+         entryRotation = player.transform.rotation;

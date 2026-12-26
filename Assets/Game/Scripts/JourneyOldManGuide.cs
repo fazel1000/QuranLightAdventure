@@ -67,7 +67,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
     private float MovementRate => Mathf.Max(0.1f, walkMovementMultiplier);
 
     private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
-        (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
+        (!menu || menu.IsGameplayActive) &&
         !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked &&
         !JourneyChestQuiz.IsBusy && !JourneyQuranReader.WorldSuspended;
 
@@ -122,7 +122,9 @@ public sealed class JourneyOldManGuide : MonoBehaviour
     private void Update()
     {
         if (!valid) return;
-        float distance = player ? Vector3.Distance(player.position, transform.position) : float.PositiveInfinity;
+        float distance = JourneyRideSession.TryGetObserverPosition(out Vector3 observer)
+            ? Vector3.Distance(observer, transform.position)
+            : player ? Vector3.Distance(player.position, transform.position) : float.PositiveInfinity;
         if (distance > animationDistance)
         {
             Sleep();
@@ -149,7 +151,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
         }
 
         oldManAnimator.speed = 1f;
-        if (mode == Mode.Greeting && distance > Mathf.Max(tapDistance, resumeDistance))
+        if (mode == Mode.Greeting && (JourneyRideSession.IsOccupied || distance > Mathf.Max(tapDistance, resumeDistance)))
         {
             StopVoice();
             BeginWalk();
@@ -160,7 +162,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
             pausedVoice = false;
         }
 
-        if (distance <= tapDistance) ReadTap();
+        if (!JourneyRideSession.IsOccupied && distance <= tapDistance) ReadTap();
         else CancelTap();
 
         if (mode == Mode.Greeting)
@@ -374,7 +376,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
         if (pointer != id) return;
         bool accepted = !moved && !IsOverUI(position) && HitOldMan(position);
         CancelTap();
-        if (accepted && GameplayAllowed && !voiceSource.isPlaying && player &&
+        if (accepted && GameplayAllowed && !JourneyRideSession.IsOccupied && !voiceSource.isPlaying && player &&
             Vector3.Distance(player.position, transform.position) <= tapDistance) Speak();
     }
     private void CancelTap() { pointer = NoPointer; moved = false; }

@@ -51,9 +51,10 @@ public sealed class JourneyBearGuide : MonoBehaviour
     private float wakeElapsed, completionElapsed;
     private int activePointer = NoPointer;
     private Vector2 pressPosition;
-    private bool GameplayAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
-        (!menu || menu.IsGameplayActive) && !JourneyRideSession.IsOccupied &&
+    private bool WorldAllowed => focused && !appPaused && !AudioListener.pause && Time.timeScale > 0f &&
+        (!menu || menu.IsGameplayActive) &&
         !JourneyRadialMenu.IsOpen && !LightBrushPuzzle.IsMovementBlocked;
+    private bool GameplayAllowed => WorldAllowed && !JourneyRideSession.IsOccupied;
 
     private void Awake()
     {
@@ -110,6 +111,7 @@ public sealed class JourneyBearGuide : MonoBehaviour
         if (!GameplayAllowed)
         {
             Suspend();
+            if (JourneyRideSession.IsOccupied && WorldAllowed && bearAnimator) bearAnimator.speed = 1f;
             return;
         }
         if (bearAnimator) bearAnimator.speed = 1f;
