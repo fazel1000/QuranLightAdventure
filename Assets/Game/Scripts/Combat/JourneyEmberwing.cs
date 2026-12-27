@@ -101,7 +101,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
         Vector3 observerPosition = JourneyRideSession.TryGetObserverPosition(out Vector3 ridePosition)
             ? ridePosition : player.HitPoint;
         float dist = Vector3.Distance(transform.position, observerPosition);
-        if (dist > sleepBeyond)
+        if (dist > (charging || rangeLeft > 0f ? sleepBeyond : JourneyGraphicsSettings.Limit(sleepBeyond, 40f)))
         {
             if (charging || rangeLeft>0) ResetAttack();
             return;

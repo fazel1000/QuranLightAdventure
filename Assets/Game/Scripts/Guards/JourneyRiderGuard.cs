@@ -123,7 +123,8 @@ public sealed class JourneyRiderGuard : MonoBehaviour
         bool riding = JourneyRideSession.TryGetObserverPosition(out Vector3 observerPosition);
         if (!sleepWhenDistant || (!riding && target == null)) { sleeping = false; return; }
         if (!riding) observerPosition = target.position;
-        float range = sleeping ? UnifiedAnimationWakeDistance : UnifiedAnimationSleepDistance;
+        float range = JourneyGraphicsSettings.MediumActive ? (sleeping ? 39f : 40f)
+            : (sleeping ? UnifiedAnimationWakeDistance : UnifiedAnimationSleepDistance);
         sleeping = (observerPosition - transform.position).sqrMagnitude > range * range;
     }
     private void ApplyFreeze()

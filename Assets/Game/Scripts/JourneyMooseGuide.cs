@@ -51,6 +51,7 @@ public sealed class JourneyMooseGuide : MonoBehaviour
 
     private void OnEnable()
     {
+        JourneyGraphicsSettings.RegisterAnimations(gameObject);
         model.Play(awakeMoose ? Idle : Sleep, 0, 0f);
         model.Update(0f);
         if (!tower) return;
@@ -166,7 +167,7 @@ public sealed class JourneyMooseGuide : MonoBehaviour
     private void LateUpdate()
     {
         if (!player) return;
-        bool suspend = (menu && !menu.IsGameplayActive) || AudioListener.pause || Time.timeScale <= 0f;
+        bool suspend = JourneyGraphicsSettings.Distant(transform.position, 30f) || (menu && !menu.IsGameplayActive) || AudioListener.pause || Time.timeScale <= 0f;
         if (paused != suspend)
         {
             paused = suspend;

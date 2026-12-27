@@ -321,7 +321,7 @@ public sealed class JourneyVehicle : MonoBehaviour
     }
     private void LateUpdate()
     {
-        if (!Ready) return;
+        if (!Ready || (!IsOccupied && JourneyGraphicsSettings.Distant(transform.position, 30f))) return;
         foreach (Wheel wheel in wheels)
         {
             wheel.collider.GetWorldPose(out Vector3 position, out Quaternion rotation);

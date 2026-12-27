@@ -8,8 +8,6 @@ public sealed partial class JourneyReef
     [Range(.2f,1.2f)] public float whaleSpeed=.58f;
     [Range(1.2f,3f)] public float mouthDistance=2.25f;
     [Range(0,.65f)] public float whaleVolume=.38f;
-    [Tooltip("While checked, ignore the 30-minute wait. Uncheck to resume the remaining time since the last wake-up.")]
-    [SerializeField] private bool ignoreWhaleCooldown;
     [Range(3f,12f)] public float mouthApproachRange=8.5f;
     [Range(1f,5f)] public float mouthApproachSpeed=3.4f;
     float approach;
@@ -83,6 +81,7 @@ public sealed partial class JourneyReef
         song.spatialBlend=0;
         song.volume=0;
         song.clip=Resources.Load<AudioClip>("JourneyWhaleSong");
+        HideWhale(); // Only PlaceWhale may activate it after the rest check.
     }
 
     void MixSong(bool listen)
@@ -155,7 +154,7 @@ public sealed partial class JourneyReef
 
     void TickWhale(bool listen)
     {
-        if(!ignoreWhaleCooldown && Resting()){HideWhale();return;}
+        if(Resting()){HideWhale();return;}
         if(!whale || !whale.gameObject.activeSelf)
         {
             if(listen && Time.time>=nextTry && Time.time>=cooldown)PlaceWhale();

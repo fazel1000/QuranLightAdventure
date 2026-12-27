@@ -125,7 +125,7 @@ public sealed class JourneyOldManGuide : MonoBehaviour
         float distance = JourneyRideSession.TryGetObserverPosition(out Vector3 observer)
             ? Vector3.Distance(observer, transform.position)
             : player ? Vector3.Distance(player.position, transform.position) : float.PositiveInfinity;
-        if (distance > animationDistance)
+        if (distance > JourneyGraphicsSettings.Limit(animationDistance, 30f))
         {
             Sleep();
             return;

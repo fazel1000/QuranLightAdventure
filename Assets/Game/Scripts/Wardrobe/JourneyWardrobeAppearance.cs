@@ -9,10 +9,11 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
     public GameObject[] hatOptions = Array.Empty<GameObject>();
     public bool preserveAuthoredOutfitUntilChoice;
     public static event Action Changed;
+    private const int DefaultBoyHair = 1;
     private const string Key = "JourneyOfLight.Outfit.v1";
     [Serializable] private class Outfit
     {
-        public int[] values = { 1, 1, 1, 1, 0, 0, 0, 0 };
+        public int[] values = { 1, 1, 1, DefaultBoyHair, 0, 0, 0, 0 };
         public int[] girlColors; // Zero means the authored material, one entry per garment.
     }
     public bool isGirl;
@@ -69,9 +70,9 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
             values = new[]
             {
                 Active("dress") ? 5 : Selected("top", 4), Selected("pants", 4),
-                Selected("shoes", 5), Selected("hair", 4),
+                Selected("shoes", 5), DefaultBoyHair,
                 Active("glasses 2") ? 2 : Active("glasses1") ? 1 : 0,
-                Active("scarf") ? 1 : 0, Active("backpack") ? 1 : 0, 0
+                0, Active("backpack") ? 1 : 0, 0
             }
         };
     }
@@ -170,8 +171,10 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
         if (isGirl) { ApplyGirl(); return; }
         if (preserveAuthoredOutfitUntilChoice && !PlayerPrefs.HasKey(Key))
         {
-            // Fix only the lower-body visibility, preserving the actual
-            // authored clothes on the player's initial scene model.
+            // Start with visible hair while preserving the authored clothing.
+            Set("scarf", false);
+            foreach (var hatOption in hatOptions) if (hatOption) hatOption.SetActive(false);
+            for (int i = 1; i <= 4; i++) Set("hair" + i, i == DefaultBoyHair);
             ApplyBoyLowerBody(PartActive("dress"), PartActive("pants1"));
             return;
         }

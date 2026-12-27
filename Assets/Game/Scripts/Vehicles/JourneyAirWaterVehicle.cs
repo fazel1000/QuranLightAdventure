@@ -211,14 +211,24 @@ public sealed class JourneyAirWaterVehicle : MonoBehaviour
     private void Update()
     {
         if (!Ready) return;
-        bool stopped = !EffectsActive;
+        bool farParked = !IsOccupied && JourneyGraphicsSettings.Distant(transform.position, 30f);
+        bool stopped = !EffectsActive || farParked;
         if (audioPaused != stopped)
         {
             audioPaused = stopped;
             if (stopped) { engineSource.Pause(); effectsSource.Pause(); }
             else { engineSource.UnPause(); effectsSource.UnPause(); }
         }
-        if (stopped) return;
+        if (stopped)
+        {
+            if (farParked && EffectsActive)
+            {
+                simulationAge += Time.deltaTime;
+                parkedAt += Time.deltaTime;
+                rotorSpool = 0f;
+            }
+            return;
+        }
         simulationAge += Time.deltaTime;
         if (IsOccupied) engineAge += Time.deltaTime;
         rotorSpool = Mathf.MoveTowards(rotorSpool, IsOccupied ? 1f : 0f, Time.deltaTime / Mathf.Max(0.1f, rotorSpinupSeconds));
@@ -265,6 +275,7 @@ public sealed class JourneyAirWaterVehicle : MonoBehaviour
         if (locked) return;
         if (parkedSub)
         {
+            if (JourneyGraphicsSettings.Distant(transform.position, 30f)) return;
             float age = simulationAge - parkedAt;
             Vector3 wave = new Vector3(Mathf.Sin(age * 0.31f) * 0.5f, Mathf.Sin(age * 0.9f), (Mathf.Cos(age * 0.27f) - 1f) * 0.25f) * parkedWaveAmplitude;
             Quaternion rotation = parkedRotation * Quaternion.Euler(0f, Mathf.Sin(age * 0.4f) * parkedWaveYaw, 0f);

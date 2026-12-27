@@ -53,7 +53,8 @@ public sealed class JourneySubmarineBubbles : MonoBehaviour
     private void Update()
     {
         if (vehicle == null) return;
-        bool stopped = !vehicle.EffectsActive;
+        bool stopped = !vehicle.EffectsActive ||
+            (!vehicle.IsOccupied && JourneyGraphicsSettings.Distant(transform.position, 25f));
         if (stopped != paused)
         {
             paused = stopped;

@@ -157,9 +157,12 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
         if (IsDead) return;
         Vector3 observerPosition = JourneyRideSession.TryGetObserverPosition(out Vector3 ridePosition)
             ? ridePosition : playerCombat.BodyPoint;
-        bool distant = Vector3.SqrMagnitude(observerPosition - transform.position) > sleepDistance * sleepDistance;
+        float sleepRange = mode == Mode.Patrol && !attacking
+            ? JourneyGraphicsSettings.Limit(sleepDistance, 40f) : sleepDistance;
+        bool distant = Vector3.SqrMagnitude(observerPosition - transform.position) > sleepRange * sleepRange;
         if (distant)
         {
+            if (sleeping && JourneyGraphicsSettings.MediumActive) return;
             StopAgent(true);
             if (!sleeping) { if (attacking) FinishAttack(); sleeping = true; animatorBeforeSleep = modelAnimator.enabled; modelAnimator.enabled = false; }
             return;

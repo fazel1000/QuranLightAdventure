@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.Rendering.Universal;
 using TriForge;
+using UnityEngine.SceneManagement;
 
 [DisallowMultipleComponent]
 [DefaultExecutionOrder(1100)]
@@ -60,17 +61,34 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
     private bool mediumMode;
     private float nextAnimationScanTime;
 
+    private static JourneyGraphicsSettings current;
+    public static bool MediumActive => current && current.mediumMode;
+    public static float Limit(float original, float mediumLimit) =>
+        MediumActive ? Mathf.Min(original, mediumLimit) : original;
+
+    public static bool Distant(Vector3 point, float range)
+    {
+        if (!MediumActive) return false;
+        if (!JourneyRideSession.TryGetObserverPosition(out Vector3 observer))
+        {
+            if (current.playerTransform) observer = current.playerTransform.position;
+            else if (!JourneyQuranReader.TryGetPlayerPosition(out observer)) return false;
+        }
+        return (observer - point).sqrMagnitude > range * range;
+    }
+
     public bool IsMediumMode => mediumMode;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
-        // PlayerPrefs remains persistent by design. This only prevents stale static state.
+        current = null;
     }
 
     private void Awake()
     {
         CacheOriginalSettings();
+        if (!TryGetComponent<JourneyPerformanceMonitor>(out _)) gameObject.AddComponent<JourneyPerformanceMonitor>();
         ResolveButtons();
         initialized = true;
         animationPauseDistance = UnifiedAnimationSleepDistance;
@@ -81,6 +99,10 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
 
     private void OnEnable()
     {
+        current = this;
+        SceneManager.sceneLoaded += SceneAdded;
+        rebuildCache = true;
+        nextAnimationScanTime = 0;
         if (!initialized) return;
         SubscribeButtons();
     }
@@ -115,6 +137,9 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
 
     private void OnDisable()
     {
+        SceneManager.sceneLoaded -= SceneAdded;
+        if (current == this) current = null;
+        RestoreManaged();
         if (highQualityButton != null) highQualityButton.onClick.RemoveListener(SelectHighQuality);
         if (mediumQualityButton != null) mediumQualityButton.onClick.RemoveListener(SelectMediumQuality);
     }
@@ -137,6 +162,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
     private void ApplyMode(bool useMedium, bool savePreference)
     {
         mediumMode = useMedium;
+        nextAnimationScanTime = 0f;
 
         if (useMedium)
         {
@@ -193,69 +219,154 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
             mediumQualityButton = FindButton("Away", "Medium", "Medium Quality", "کیفیت متوسط");
     }
 
+    private bool rebuildCache;
+    private readonly List<Animator> managed = new List<Animator>();
+    private readonly List<Animation> legacy = new List<Animation>();
+    private readonly List<ParticleSystem> scenery = new List<ParticleSystem>();
+    private readonly HashSet<ParticleSystem> pausedFx = new HashSet<ParticleSystem>();
+    private readonly List<AudioSource> ambience = new List<AudioSource>();
+    private readonly HashSet<AudioSource> pausedLoops = new HashSet<AudioSource>();
+    private float retryPlayer;
+
+    private void SceneAdded(Scene scene, LoadSceneMode mode)
+    {
+        rebuildCache = true;
+        nextAnimationScanTime = 0;
+    }
+
+    private bool Excluded(Component c) =>
+        c.GetComponentInParent<JourneyRabbitGuide>(true) ||
+        c.GetComponentInParent<JourneyBearGuide>(true) ||
+        c.GetComponentInParent<JourneyOldManGuide>(true) ||
+        c.GetComponentInParent<JourneyBoyGuide>(true) ||
+        c.GetComponentInParent<JourneyChestQuiz>(true) ||
+        c.GetComponentInParent<JourneySkeletonEnemy>(true) ||
+        c.GetComponentInParent<JourneyRiderGuard>(true);
+
+    private void Track(Animator a)
+    {
+        if (!Excluded(a) && !managed.Contains(a)) managed.Add(a);
+    }
+
+    // Runtime spawners can register a whole prefab without scanning other objects.
+    public static void RegisterAnimations(GameObject root)
+    {
+        if (!current || !root || current.rebuildCache) return;
+        foreach (var a in root.GetComponentsInChildren<Animator>(true)) current.Track(a);
+        foreach (var a in root.GetComponentsInChildren<Animation>(true))
+            if (!current.Excluded(a) && !current.legacy.Contains(a)) current.legacy.Add(a);
+    }
+
+    private void RestoreManaged()
+    {
+        foreach (var pair in animatorSpeeds)
+            if (pair.Key && pair.Key.speed == 0f) pair.Key.speed = pair.Value;
+        foreach (var pair in legacyAnimationSpeeds)
+        {
+            var a = pair.Key;
+            if (!a || !a.clip) continue;
+            var state = a[a.clip.name];
+            if (state != null && state.speed == 0f) state.speed = pair.Value;
+        }
+        foreach (var ps in pausedFx)
+            if (ps && ps.gameObject.activeInHierarchy && ps.isPaused) ps.Play(false);
+        foreach (var sound in pausedLoops)
+            if (sound && sound.isActiveAndEnabled) sound.UnPause();
+        managed.Clear(); legacy.Clear(); animatorSpeeds.Clear(); legacyAnimationSpeeds.Clear();
+        scenery.Clear(); pausedFx.Clear(); ambience.Clear(); pausedLoops.Clear();
+    }
+
+    private void IndexScene()
+    {
+        RestoreManaged();
+        rebuildCache = false;
+        foreach (var a in FindObjectsByType<Animator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (!Excluded(a)) managed.Add(a);
+        foreach (var a in FindObjectsByType<Animation>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (!Excluded(a)) legacy.Add(a);
+        // Only stationary ambient loops. Gameplay, dialogue, UI and weather own their effects.
+        foreach (var ps in FindObjectsByType<ParticleSystem>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (ps.main.loop && ps.main.playOnAwake && !Excluded(ps) &&
+                (!playerTransform || !ps.transform.IsChildOf(playerTransform)) &&
+                !ps.GetComponentInParent<Canvas>(true) && !ps.GetComponentInParent<Rigidbody>(true) &&
+                !ps.GetComponentInParent<JourneyFlyingCarpet>(true) && !ps.GetComponentInParent<JourneyRainCycle>(true))
+                scenery.Add(ps);
+        foreach (var a in FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (a.loop && a.playOnAwake && a.spatialBlend > .9f && !Excluded(a) &&
+                (!playerTransform || !a.transform.IsChildOf(playerTransform)) &&
+                !a.GetComponentInParent<Rigidbody>(true) && !a.GetComponentInParent<JourneyRainCycle>(true))
+                ambience.Add(a);
+    }
+
     private void UpdateAnimationDistance()
     {
         if (Time.unscaledTime < nextAnimationScanTime) return;
-        nextAnimationScanTime = Time.unscaledTime + 0.25f;
-
-        if (playerTransform == null)
+        nextAnimationScanTime = Time.unscaledTime + .25f;
+        if (!playerTransform && Time.unscaledTime >= retryPlayer)
         {
-            GameObject playerObject = GameObject.Find("Player");
-            if (playerObject != null) playerTransform = playerObject.transform;
+            retryPlayer = Time.unscaledTime + 2f;
+            var player = GameObject.Find("Player");
+            if (player) playerTransform = player.transform;
         }
-
-        if (!JourneyRideSession.TryGetObserverPosition(out Vector3 playerPosition))
+        if (rebuildCache) IndexScene();
+        if (!JourneyRideSession.TryGetObserverPosition(out Vector3 pos))
         {
-            if (playerTransform != null) playerPosition = playerTransform.position;
-            else if (!JourneyQuranReader.TryGetPlayerPosition(out playerPosition)) return;
+            if (playerTransform) pos = playerTransform.position;
+            else if (!JourneyQuranReader.TryGetPlayerPosition(out pos)) return;
         }
-        float maxDistanceSqr = UnifiedAnimationSleepDistance * UnifiedAnimationSleepDistance;
-
-        Animator[] animators = FindObjectsByType<Animator>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        foreach (Animator animator in animators)
+        float range = Limit(UnifiedAnimationSleepDistance, 30f);
+        for (int i = managed.Count - 1; i >= 0; --i)
         {
-            if (animator == null || !animator.isActiveAndEnabled || (playerTransform && animator.transform.IsChildOf(playerTransform))) continue;
-            // Skeletons and rider guards own their Animator lifecycle. Letting the
-            // global distance pass write speed here can permanently preserve zero
-            // speed while their gameplay scripts are paused or waking them.
-            if (animator.GetComponentInParent<JourneyRabbitGuide>(true) != null ||
-                animator.GetComponentInParent<JourneyBearGuide>(true) != null ||
-                animator.GetComponentInParent<JourneyOldManGuide>(true) != null ||
-                animator.GetComponentInParent<JourneyBoyGuide>(true) != null ||
-                animator.GetComponentInParent<JourneyChestQuiz>(true) != null ||
-                animator.GetComponentInParent<JourneySkeletonEnemy>(true) != null ||
-                animator.GetComponentInParent<JourneyRiderGuard>(true) != null) continue;
-            bool distant = (animator.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr;
-            if (distant)
+            var a = managed[i];
+            if (!a) { animatorSpeeds.Remove(a); managed.RemoveAt(i); continue; }
+            if (!a.isActiveAndEnabled) continue;
+            if ((!playerTransform || !a.transform.IsChildOf(playerTransform)) &&
+                (a.transform.position - pos).sqrMagnitude > range * range)
             {
-                // Remember only a positive rate that this system actually pauses.
-                if (animator.speed > 0f)
-                { animatorSpeeds[animator] = animator.speed; animator.speed = 0f; }
+                if (a.speed > 0f) { animatorSpeeds[a] = a.speed; a.speed = 0f; }
             }
-            else if (animatorSpeeds.TryGetValue(animator, out float savedSpeed))
+            else if (animatorSpeeds.TryGetValue(a, out float speed))
             {
-                if (animator.speed == 0f) animator.speed = savedSpeed;
-                animatorSpeeds.Remove(animator);
+                if (a.speed == 0f) a.speed = speed;
+                animatorSpeeds.Remove(a);
             }
         }
-
-        Animation[] legacyAnimations = FindObjectsByType<Animation>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        foreach (Animation animation in legacyAnimations)
+        for (int i = legacy.Count - 1; i >= 0; --i)
         {
-            if (animation != null && animation.GetComponentInParent<JourneyRabbitGuide>(true) != null) continue;
-            if (animation == null || !animation.isActiveAndEnabled || (playerTransform && animation.transform.IsChildOf(playerTransform))) continue;
-            AnimationState state = animation.clip != null ? animation[animation.clip.name] : null;
+            var a = legacy[i];
+            if (!a) { legacyAnimationSpeeds.Remove(a); legacy.RemoveAt(i); continue; }
+            if (!a.isActiveAndEnabled || !a.clip) continue;
+            var state = a[a.clip.name];
             if (state == null) continue;
-            bool distant = (animation.transform.position - playerPosition).sqrMagnitude > maxDistanceSqr;
-            if (distant)
+            if ((!playerTransform || !a.transform.IsChildOf(playerTransform)) &&
+                (a.transform.position - pos).sqrMagnitude > range * range)
             {
-                if (state.speed > 0f) { legacyAnimationSpeeds[animation] = state.speed; state.speed = 0f; }
+                if (state.speed > 0f) { legacyAnimationSpeeds[a] = state.speed; state.speed = 0f; }
             }
-            else if (legacyAnimationSpeeds.TryGetValue(animation, out float savedSpeed))
+            else if (legacyAnimationSpeeds.TryGetValue(a, out float speed))
             {
-                if (state.speed == 0f) state.speed = savedSpeed;
-                legacyAnimationSpeeds.Remove(animation);
+                if (state.speed == 0f) state.speed = speed;
+                legacyAnimationSpeeds.Remove(a);
             }
+        }
+        if (!mediumMode && pausedFx.Count == 0 && pausedLoops.Count == 0) return;
+        foreach (var ps in scenery)
+        {
+            if (!ps || !ps.gameObject.activeInHierarchy) continue;
+            if (mediumMode && (ps.transform.position - pos).sqrMagnitude > 25f * 25f)
+            {
+                if (ps.isPlaying) { ps.Pause(false); pausedFx.Add(ps); }
+            }
+            else if (pausedFx.Remove(ps) && ps.isPaused) ps.Play(false);
+        }
+        foreach (var sound in ambience)
+        {
+            if (!sound || !sound.isActiveAndEnabled) continue;
+            if (mediumMode && (sound.transform.position - pos).sqrMagnitude > 30f * 30f)
+            {
+                if (sound.isPlaying) { sound.Pause(); pausedLoops.Add(sound); }
+            }
+            else if (pausedLoops.Remove(sound)) sound.UnPause();
         }
     }
 

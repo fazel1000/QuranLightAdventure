@@ -135,7 +135,8 @@ public sealed class JourneyBoyGuide : MonoBehaviour
         float distanceSqr = JourneyRideSession.TryGetObserverPosition(out Vector3 observer)
             ? (observer - transform.position).sqrMagnitude
             : player ? (player.position - transform.position).sqrMagnitude : float.PositiveInfinity;
-        if (distanceSqr > animationDistance * animationDistance) { Sleep(); return; }
+        float range = JourneyGraphicsSettings.Limit(animationDistance, 30f);
+        if (distanceSqr > range * range) { Sleep(); return; }
         if (!GameplayAllowed)
         {
             CancelTap();
@@ -163,7 +164,11 @@ public sealed class JourneyBoyGuide : MonoBehaviour
         else { CancelTap(); pendingGreeting = false; }
 
         if (mode == Mode.Greeting)
-        { Face(player.position - transform.position,dt); return; }
+        {
+            if (!voiceSource.isPlaying) EnterRest(false, .35f);
+            else Face(player.position - transform.position,dt);
+            return;
+        }
         if (mode == Mode.Jumping)
         {
             // Jump.anim has its vertical movement baked into the humanoid pose.
@@ -366,7 +371,7 @@ public sealed class JourneyBoyGuide : MonoBehaviour
         if (mode==Mode.Jumping && jumpTime<jumpClipSeconds) { pendingGreeting=true; CancelTap(); return; }
         mode=Mode.Greeting; travelSpeed=0f; SetPose(Pose.Idle); CancelTap();
         AudioClip clip=JourneyLocalization.Language==1?englishVoice:JourneyLocalization.Language==2?arabicVoice:persianVoice;
-        if (!clip) return;
+        if (!clip) { EnterRest(false, .35f); return; }
         voiceSource.clip=clip; voiceSource.volume=voiceVolume; voiceSource.Play();
     }
     private void StopVoice()

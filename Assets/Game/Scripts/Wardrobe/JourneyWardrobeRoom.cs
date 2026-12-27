@@ -72,6 +72,7 @@ public sealed class JourneyWardrobeRoom : MonoBehaviour
             instance.AddComponent<JourneyWardrobeAppearance>();
         if (!editableOutfit)
             foreach (var appearance in instance.GetComponentsInChildren<JourneyWardrobeAppearance>(true)) appearance.enabled = false;
+        JourneyGraphicsSettings.RegisterAnimations(instance);
         Animator newAnimator = player.Animim.Animator;
         if (newAnimator != null)
         {

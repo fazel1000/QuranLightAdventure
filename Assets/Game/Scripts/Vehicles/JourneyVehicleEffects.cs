@@ -142,9 +142,13 @@ public sealed class JourneyVehicleEffects : MonoBehaviour
             smoke[i] = ps;
         }
     }
+    private bool sleepingEffects;
     private void Update()
     {
         bool active = vehicle.EffectsActive;
+        bool sleep = !vehicle.IsOccupied && JourneyGraphicsSettings.Distant(transform.position, 25f);
+        if (sleep && sleepingEffects) return;
+        sleepingEffects = sleep; // Run one inactive pass to clear smoke, skid links and audio.
         bool skidSound = false;
         for (int i = 0; i < linked.Length; i++)
         {

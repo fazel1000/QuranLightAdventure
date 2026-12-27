@@ -140,6 +140,7 @@ public sealed partial class JourneyReef
                 actor.Driver.ResetVerticalVelocity();
                 actor.Player.IsControllable=false;
                 landed=true;
+                StartWhaleRest(); // Persist even if the app closes during the shore sequence.
                 SetWaterState(false);
                 PlantVine();
             }
@@ -203,7 +204,7 @@ public sealed partial class JourneyReef
         if(pose!=null)pose.Restore();
         pose=null;
         if(vine!=null)vine.Finish();
-        if(landed)StartWhaleRest();
+        if(landed)StartWhaleRest(); // Give the player a full 30 minutes after control returns.
     }
 
     // Drive actual bones without replacing the current outfit, avatar or controller.

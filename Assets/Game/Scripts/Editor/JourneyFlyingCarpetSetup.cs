@@ -92,9 +92,14 @@ public static class JourneyFlyingCarpetSetup
             FaceDock(ride);
             ride.routeReady=island&&dock;
             if (!island) Debug.LogWarning("Island could not be isolated in the terrain grid. Move Island Centre onto your island, set Island Radius to surround it, then run Confirm Route Markers.");
-            if (!dock) Debug.LogWarning("No clear dry dock found. Move Carpet Dock and Boarding Point onto dry, level terrain and run Confirm Route Markers.");
+            if (!dock) Debug.LogWarning("No clear dry dock found. Move Flying Carpet Body and Boarding Point onto dry, level terrain and run Confirm Route Markers.");
+            ride.carpetBody.SetPositionAndRotation(ride.dock.position+Vector3.up*ride.hoverHeight,ride.dock.rotation);
         }
-        ride.carpetBody.SetPositionAndRotation(ride.dock.position+Vector3.up*ride.hoverHeight,ride.dock.rotation);
+        else
+        {
+            Undo.RecordObjects(new Object[]{ride.dock,ride.boardingPoint},"Sync carpet markers");
+            ride.SyncDockFromBody();
+        }
         AssignParkingCollider(ride);
         ride.clothVisual=Child(ride.carpetBody,"Wind-woven carpet");
         var mf=GetOrAdd<MeshFilter>(ride.clothVisual.gameObject);mf.sharedMesh=rugMesh;
@@ -160,6 +165,8 @@ public static class JourneyFlyingCarpetSetup
         var scene=SceneManager.GetActiveScene();var ride=All<JourneyFlyingCarpet>(scene).FirstOrDefault();
         if (!ride || !ride.dock || !ride.boardingPoint || !ride.islandCentre || !ride.waterVolume) return;
         var terrains=All<Terrain>(scene).Where(t=>t.terrainData&&t.isActiveAndEnabled).ToArray();
+        Undo.RecordObjects(new Object[]{ride,ride.dock,ride.boardingPoint},"Confirm carpet route");
+        ride.SyncDockFromBody();
         if (!Ground(terrains,ride.dock.position,out float dockY,out float dockSlope) ||
             !Ground(terrains,ride.boardingPoint.position,out float boardY,out float boardSlope) ||
             dockSlope>22f || boardSlope>22f ||
@@ -167,11 +174,7 @@ public static class JourneyFlyingCarpetSetup
             (ride.waterVolume.ContainsHorizontal(ride.boardingPoint.position)&&boardY<ride.waterVolume.SurfaceY+.04f) ||
             Vector3.Distance(Flat(ride.dock.position),Flat(ride.islandCentre.position))<ride.islandRadius+15f)
         { Debug.LogError("Dock and Boarding Point need dry, level terrain outside the island orbit.");return; }
-        Undo.RecordObjects(new Object[]{ride,ride.dock,ride.boardingPoint,ride.carpetBody},"Confirm carpet route");
-        Vector3 p=ride.dock.position;p.y=dockY+.04f;ride.dock.position=p;
-        p=ride.boardingPoint.position;p.y=boardY+.05f;ride.boardingPoint.position=p;
-        FaceDock(ride);
-        ride.carpetBody.SetPositionAndRotation(ride.dock.position+Vector3.up*ride.hoverHeight,ride.dock.rotation);
+        Vector3 p=ride.boardingPoint.position;p.y=boardY+.05f;ride.boardingPoint.position=p;
         ride.routeReady=true;EditorUtility.SetDirty(ride);EditorSceneManager.MarkSceneDirty(scene);
         Debug.Log("Carpet markers confirmed. Runtime will verify the flight height profile and dry exit before boarding. Save the scene.",ride);
     }

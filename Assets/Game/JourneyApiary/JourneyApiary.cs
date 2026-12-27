@@ -252,7 +252,8 @@ public sealed partial class JourneyApiary : MonoBehaviour
         Transform listener=player?player:(view?view.transform:null);
         float d=listener?Vector3.Distance(listener.position,Center):float.PositiveInfinity;
         bool gameplay=(!menu || menu.IsGameplayActive) && !JourneyQuranReader.IsOpen;
-        showWorkers=d<Mathf.Max(activeDistance,SearchRadius+14);
+        float workerRange=JourneyGraphicsSettings.Limit(Mathf.Max(activeDistance,SearchRadius+14),20f);
+        showWorkers=d<workerRange;
         float dt=Mathf.Min(.06f,Time.unscaledDeltaTime);
 
         TickHoney(gameplay);

@@ -118,7 +118,8 @@ public sealed class JourneyRabbitGuide : MonoBehaviour
         {
             nextDistanceCheck = Time.unscaledTime + Mathf.Max(0.05f, distanceCheckSeconds);
             bool riding = JourneyRideSession.TryGetObserverPosition(out Vector3 observer);
-            SetHidden((!riding && !player) || ((riding ? observer : player.position) - transform.position).sqrMagnitude > visibleDistance * visibleDistance);
+            float limit = JourneyGraphicsSettings.Limit(visibleDistance, 30f);
+            SetHidden((!riding && !player) || ((riding ? observer : player.position) - transform.position).sqrMagnitude > limit * limit);
         }
         if (hidden) return;
         if (!GameplayAllowed)

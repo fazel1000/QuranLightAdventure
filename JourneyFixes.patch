@@ -1,0 +1,474 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyFlyingCarpetSetup.cs b/Assets/Game/Scripts/Editor/JourneyFlyingCarpetSetup.cs
+index c7233d5acef82d3127a318ddbd3e814e89f8cc94..718658c4a402c2fcfd21ad4e366b9487df1c6fec 100644
+--- a/Assets/Game/Scripts/Editor/JourneyFlyingCarpetSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyFlyingCarpetSetup.cs
+@@ -92,9 +92,14 @@ public static class JourneyFlyingCarpetSetup
+             FaceDock(ride);
+             ride.routeReady=island&&dock;
+             if (!island) Debug.LogWarning("Island could not be isolated in the terrain grid. Move Island Centre onto your island, set Island Radius to surround it, then run Confirm Route Markers.");
+-            if (!dock) Debug.LogWarning("No clear dry dock found. Move Carpet Dock and Boarding Point onto dry, level terrain and run Confirm Route Markers.");
++            if (!dock) Debug.LogWarning("No clear dry dock found. Move Flying Carpet Body and Boarding Point onto dry, level terrain and run Confirm Route Markers.");
++            ride.carpetBody.SetPositionAndRotation(ride.dock.position+Vector3.up*ride.hoverHeight,ride.dock.rotation);
++        }
++        else
++        {
++            Undo.RecordObjects(new Object[]{ride.dock,ride.boardingPoint},"Sync carpet markers");
++            ride.SyncDockFromBody();
+         }
+-        ride.carpetBody.SetPositionAndRotation(ride.dock.position+Vector3.up*ride.hoverHeight,ride.dock.rotation);
+         AssignParkingCollider(ride);
+         ride.clothVisual=Child(ride.carpetBody,"Wind-woven carpet");
+         var mf=GetOrAdd<MeshFilter>(ride.clothVisual.gameObject);mf.sharedMesh=rugMesh;
+@@ -160,6 +165,8 @@ public static class JourneyFlyingCarpetSetup
+         var scene=SceneManager.GetActiveScene();var ride=All<JourneyFlyingCarpet>(scene).FirstOrDefault();
+         if (!ride || !ride.dock || !ride.boardingPoint || !ride.islandCentre || !ride.waterVolume) return;
+         var terrains=All<Terrain>(scene).Where(t=>t.terrainData&&t.isActiveAndEnabled).ToArray();
++        Undo.RecordObjects(new Object[]{ride,ride.dock,ride.boardingPoint},"Confirm carpet route");
++        ride.SyncDockFromBody();
+         if (!Ground(terrains,ride.dock.position,out float dockY,out float dockSlope) ||
+             !Ground(terrains,ride.boardingPoint.position,out float boardY,out float boardSlope) ||
+             dockSlope>22f || boardSlope>22f ||
+@@ -167,11 +174,7 @@ public static class JourneyFlyingCarpetSetup
+             (ride.waterVolume.ContainsHorizontal(ride.boardingPoint.position)&&boardY<ride.waterVolume.SurfaceY+.04f) ||
+             Vector3.Distance(Flat(ride.dock.position),Flat(ride.islandCentre.position))<ride.islandRadius+15f)
+         { Debug.LogError("Dock and Boarding Point need dry, level terrain outside the island orbit.");return; }
+-        Undo.RecordObjects(new Object[]{ride,ride.dock,ride.boardingPoint,ride.carpetBody},"Confirm carpet route");
+-        Vector3 p=ride.dock.position;p.y=dockY+.04f;ride.dock.position=p;
+-        p=ride.boardingPoint.position;p.y=boardY+.05f;ride.boardingPoint.position=p;
+-        FaceDock(ride);
+-        ride.carpetBody.SetPositionAndRotation(ride.dock.position+Vector3.up*ride.hoverHeight,ride.dock.rotation);
++        Vector3 p=ride.boardingPoint.position;p.y=boardY+.05f;ride.boardingPoint.position=p;
+         ride.routeReady=true;EditorUtility.SetDirty(ride);EditorSceneManager.MarkSceneDirty(scene);
+         Debug.Log("Carpet markers confirmed. Runtime will verify the flight height profile and dry exit before boarding. Save the scene.",ride);
+     }
+diff --git a/Assets/Game/Scripts/JourneyBoyGuide.cs b/Assets/Game/Scripts/JourneyBoyGuide.cs
+index 9818c682966b4ce8bbe51717dc681304fad5c62f..e706da6ee3d73061f92c95a7b1b119a4440dd922 100644
+--- a/Assets/Game/Scripts/JourneyBoyGuide.cs
++++ b/Assets/Game/Scripts/JourneyBoyGuide.cs
+@@ -163,7 +163,11 @@ public sealed class JourneyBoyGuide : MonoBehaviour
+         else { CancelTap(); pendingGreeting = false; }
+ 
+         if (mode == Mode.Greeting)
+-        { Face(player.position - transform.position,dt); return; }
++        {
++            if (!voiceSource.isPlaying) EnterRest(false, .35f);
++            else Face(player.position - transform.position,dt);
++            return;
++        }
+         if (mode == Mode.Jumping)
+         {
+             // Jump.anim has its vertical movement baked into the humanoid pose.
+@@ -366,7 +370,7 @@ public sealed class JourneyBoyGuide : MonoBehaviour
+         if (mode==Mode.Jumping && jumpTime<jumpClipSeconds) { pendingGreeting=true; CancelTap(); return; }
+         mode=Mode.Greeting; travelSpeed=0f; SetPose(Pose.Idle); CancelTap();
+         AudioClip clip=JourneyLocalization.Language==1?englishVoice:JourneyLocalization.Language==2?arabicVoice:persianVoice;
+-        if (!clip) return;
++        if (!clip) { EnterRest(false, .35f); return; }
+         voiceSource.clip=clip; voiceSource.volume=voiceVolume; voiceSource.Play();
+     }
+     private void StopVoice()
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs b/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs
+index 6480479092c673a17ce4291b86c04bd6a55ee93d..4840dafdceac73fec830e1b3ec2dca23bf363f85 100644
+--- a/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyReefWhale.cs
+@@ -8,8 +8,6 @@ public sealed partial class JourneyReef
+     [Range(.2f,1.2f)] public float whaleSpeed=.58f;
+     [Range(1.2f,3f)] public float mouthDistance=2.25f;
+     [Range(0,.65f)] public float whaleVolume=.38f;
+-    [Tooltip("While checked, ignore the 30-minute wait. Uncheck to resume the remaining time since the last wake-up.")]
+-    [SerializeField] private bool ignoreWhaleCooldown;
+     [Range(3f,12f)] public float mouthApproachRange=8.5f;
+     [Range(1f,5f)] public float mouthApproachSpeed=3.4f;
+     float approach;
+@@ -83,6 +81,7 @@ public sealed partial class JourneyReef
+         song.spatialBlend=0;
+         song.volume=0;
+         song.clip=Resources.Load<AudioClip>("JourneyWhaleSong");
++        HideWhale(); // Only PlaceWhale may activate it after the rest check.
+     }
+ 
+     void MixSong(bool listen)
+@@ -155,7 +154,7 @@ public sealed partial class JourneyReef
+ 
+     void TickWhale(bool listen)
+     {
+-        if(!ignoreWhaleCooldown && Resting()){HideWhale();return;}
++        if(Resting()){HideWhale();return;}
+         if(!whale || !whale.gameObject.activeSelf)
+         {
+             if(listen && Time.time>=nextTry && Time.time>=cooldown)PlaceWhale();
+diff --git a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
+index 2b3878e1bd3f434e39db426550aff149d3a10718..600787b4b1c0f5da0d879301c6a85189923aecf3 100644
+--- a/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
++++ b/Assets/Game/Scripts/SeaTreasures/JourneyWhaleStory.cs
+@@ -140,6 +140,7 @@ public sealed partial class JourneyReef
+                 actor.Driver.ResetVerticalVelocity();
+                 actor.Player.IsControllable=false;
+                 landed=true;
++                StartWhaleRest(); // Persist even if the app closes during the shore sequence.
+                 SetWaterState(false);
+                 PlantVine();
+             }
+@@ -203,7 +204,7 @@ public sealed partial class JourneyReef
+         if(pose!=null)pose.Restore();
+         pose=null;
+         if(vine!=null)vine.Finish();
+-        if(landed)StartWhaleRest();
++        if(landed)StartWhaleRest(); // Give the player a full 30 minutes after control returns.
+     }
+ 
+     // Drive actual bones without replacing the current outfit, avatar or controller.
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyFlyingCarpet.cs b/Assets/Game/Scripts/Vehicles/JourneyFlyingCarpet.cs
+index d1a2a5d06dae4b537eb1866bf63aa75693907c4a..aba3a9ac8f39adc460d52d9f2c61319457dea448 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyFlyingCarpet.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyFlyingCarpet.cs
+@@ -56,7 +56,7 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+     public static bool IsRiding => activeRide != null;
+     private bool occupied, focused = true, appPaused, audioPaused, visualActive;
+     private Vector3 entryFeet, liftFrom, descentFrom;
+-    private Quaternion entryRotation, originalDockRotation;
++    private Quaternion entryRotation, originalDockRotation, liftRotation, descentRotation;
+     private bool oldCharacterEnabled, oldControl, oldJump, oldCameraEnabled, oldRootMotion;
+     private float oldAnimatorSpeed, age, phaseAge, travelled, speed, pathLength, currentProgress;
+     private float nextPromptCheck;
+@@ -85,14 +85,53 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+     private static void ResetStatics() { activeRide=null; }
+ 
++    // The artist places the body. Dock and exit follow its rigid transform.
++    public void SyncDockFromBody()
++    {
++        Vector3 offset = Quaternion.Inverse(dock.rotation) * (boardingPoint.position - dock.position);
++        // Keep a hand-placed exit if it was already moved next to the new body.
++        bool placed = Flat(dock.position - carpetBody.position).sqrMagnitude > boardingDistance * boardingDistance &&
++            Flat(boardingPoint.position - carpetBody.position).sqrMagnitude <= boardingDistance * boardingDistance;
++        dock.SetPositionAndRotation(carpetBody.position - Vector3.up * hoverHeight, carpetBody.rotation);
++        if (!placed)
++        {
++            if (Flat(offset).sqrMagnitude > boardingDistance * boardingDistance)
++                offset = Vector3.right * 3.6f;
++            boardingPoint.position = dock.position + dock.rotation * offset;
++        }
++    }
++
++    private TMP_Text cancelLabel;
++    private void CreateCancelButton()
++    {
++        if (!boardButton || !boardLabel || !statusPanel) return;
++        // Share the existing HUD style and lifecycle, including pause and localization.
++        var cancel = Instantiate(boardButton, statusPanel.transform, false);
++        cancel.name = "Cancel flight";
++        var rect = (RectTransform)cancel.transform;
++        rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
++        rect.anchoredPosition = new Vector2(0f, rect.rect.height * .5f + 12f);
++        cancelLabel = cancel.GetComponentInChildren<TMP_Text>(true);
++        cancel.onClick = new Button.ButtonClickedEvent();
++        cancel.onClick.AddListener(CancelFlight);
++        cancel.gameObject.SetActive(true);
++    }
++
++    public void CancelFlight()
++    {
++        if (occupied && Gameplay) Disembark(true);
++    }
++
+     private void Awake()
+     {
+         if (!Configured) { Debug.LogError("Flying carpet: run Quran Kids > Flying Carpet > Build and Place Carpet.",this); enabled=false; return; }
+         terrains = Terrain.activeTerrains;
++        SyncDockFromBody();
+         originalDockRotation = dock.rotation;
+-        carpetBody.SetPositionAndRotation(ParkedPosition,originalDockRotation);
+         ConfigureParkingCollider();
+         SetPrompt(false); ShowStatus(false);
++        CreateCancelButton();
++        StopRideAudio();
+         if (windSource) { windSource.playOnAwake=false; windSource.loop=true; windSource.clip=windLoop; }
+         if (cueSource) { cueSource.playOnAwake=false; cueSource.loop=false; }
+         visualActive=true;SetEffects(false);
+@@ -107,6 +146,8 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+     private void RefreshLabels()
+     {
+         JourneyLocalizedText.Write(boardLabel,JourneyLocalization.Choose("سوار قالیچه شو","Ride the carpet","اركب البساط"));
++        if (cancelLabel) JourneyLocalizedText.Write(cancelLabel,
++            JourneyLocalization.Choose("لغو پرواز", "Cancel flight", "إلغاء الرحلة"));
+         string title = phase==Phase.Lift ? JourneyLocalization.Choose("پرواز آغاز می‌شود","Taking off","بدء الرحلة") :
+             phase==Phase.Descend || currentProgress>.70f ? JourneyLocalization.Choose("بازگشت به ساحل","Returning to shore","العودة إلى الشاطئ") :
+             JourneyLocalization.Choose("سفر به جزیره","Island adventure","رحلة إلى الجزيرة");
+@@ -130,7 +171,7 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+                 float p=Mathf.SmoothStep(0f,1f,Mathf.Clamp01(phaseAge/Mathf.Max(.5f,liftSeconds)));
+                 Vector3 target=route[0];
+                 carpetBody.position=Vector3.Lerp(liftFrom,target,p);
+-                TurnTowards(route[1]-route[0],dt,50f);
++                carpetBody.rotation=Quaternion.Slerp(liftRotation, Quaternion.LookRotation(Flat(route[1]-route[0])), p);
+                 if (p>=1f) { phase=Phase.Cruise; phaseAge=0f; RefreshLabels(); }
+             }
+             else if (phase==Phase.Cruise)
+@@ -149,13 +190,13 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+                 currentProgress=travelled/Mathf.Max(1f,pathLength);
+                 if (before<=.70f && currentProgress>.70f) RefreshLabels();
+                 if (travelled>=pathLength-.05f)
+-                { phase=Phase.Descend; phaseAge=0f; descentFrom=carpetBody.position; RefreshLabels(); PlayCue(landingSound); }
++                { phase=Phase.Descend; phaseAge=0f; descentFrom=carpetBody.position; descentRotation=carpetBody.rotation; RefreshLabels(); PlayCue(landingSound); }
+             }
+             else if (phase==Phase.Descend)
+             {
+                 float p=Mathf.SmoothStep(0f,1f,Mathf.Clamp01(phaseAge/Mathf.Max(.5f,descentSeconds)));
+                 carpetBody.position=Vector3.Lerp(descentFrom,ParkedPosition,p);
+-                carpetBody.rotation=Quaternion.Slerp(carpetBody.rotation,originalDockRotation,1f-Mathf.Exp(-3f*dt));
++                carpetBody.rotation=Quaternion.Slerp(descentRotation,originalDockRotation,p);
+                 if (p>=1f) { Disembark(true); return; }
+             }
+             if (progressFill) progressFill.fillAmount=phase==Phase.Lift?0f:phase==Phase.Descend?1f:currentProgress;
+@@ -164,7 +205,7 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         }
+         bool nearby=(player.transform.position-dock.position).sqrMagnitude <= animationDistance*animationDistance;
+         bool active=nearby && gameplay;
+-        SetEffects(active); PauseAudio(!active);
++        SetEffects(active);
+         if (Time.unscaledTime>=nextPromptCheck)
+         {
+             nextPromptCheck=Time.unscaledTime+.15f;
+@@ -234,9 +275,11 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         RightScreenDragArea.ClearInput(); RightScreenDragArea.Capture(this);
+         JourneyMovementSettings.RefreshPuzzleInput();
+         phase=Phase.Lift; phaseAge=0f; travelled=speed=currentProgress=0f; pathIndex=0;
+-        liftFrom=carpetBody.position;
++        liftFrom=carpetBody.position; liftRotation=carpetBody.rotation;
+         SetPrompt(false); ShowStatus(true); RefreshLabels();
+-        SetEffects(true); PauseAudio(false); PlayCue(takeoffSound);
++        SetEffects(true);
++        if (windSource && windLoop) { windSource.volume=0f; windSource.Play(); }
++        PlayCue(takeoffSound);
+         FollowCamera(true);
+     }
+ 
+@@ -248,12 +291,12 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         behaviours[item]=item.enabled; item.enabled=false;
+     }
+ 
+-    private void Disembark(bool completed)
++    private void Disembark(bool useDockExit)
+     {
+         if (!occupied) return;
+         Vector3 feet=entryFeet;
+         Quaternion rotation=entryRotation;
+-        if (completed && FindSafeExit(out Vector3 exit)) { feet=exit; rotation=originalDockRotation; }
++        if (useDockExit && FindSafeExit(out Vector3 exit)) { feet=exit; rotation=originalDockRotation; }
+         occupied=false; if (activeRide==this) activeRide=null;
+         JourneyRideSession.Release(this); RightScreenDragArea.Release(this); RightScreenDragArea.ClearInput();
+         if (player)
+@@ -285,7 +328,8 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         phase=Phase.Parked; speed=0f; currentProgress=0f;
+         ShowStatus(false); SetPrompt(false);
+         JourneyMovementSettings.RefreshPuzzleInput();
+-        if (!completed && cueSource) cueSource.Stop();
++        StopRideAudio();
++        if (flightTrail) flightTrail.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+     }
+ 
+     private void TurnTowards(Vector3 direction,float dt,float rate)
+@@ -323,10 +367,11 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         result=boardingPoint.position;
+         float radius=Mathf.Max(.22f,player.Motion.Radius);
+         float height=Mathf.Max(radius*2,player.Motion.Height);
+-        for (int i=0;i<17;i++)
++        for (int i=0;i<33;i++)
+         {
+             Vector3 p=boardingPoint.position;
+-            if (i>0) p+=Quaternion.Euler(0,(i-1)*45f,0)*Vector3.forward*(i<=8?1.4f:2.8f);
++            if (i>16) p=dock.position+Quaternion.Euler(0,(i-17)*22.5f,0)*Vector3.forward*3.7f;
++            else if (i>0) p+=Quaternion.Euler(0,(i-1)*45f,0)*Vector3.forward*(i<=8?1.4f:2.8f);
+             if (!TerrainAt(p,out float floor)) continue;
+             p.y=floor+.07f;
+             // Never dismount inside the solid box that is about to re-enable.
+@@ -404,30 +449,25 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         Vector3 start=Flat(dock.position), center=Flat(islandCentre.position);
+         Vector3 outward=start-center;
+         float radius=Mathf.Max(15f,islandRadius);
+-        if (outward.magnitude<radius+15f) return false;
++        float distance = outward.magnitude;
++        if (distance < radius + 15f) return false;
+         outward.Normalize();
+-        Vector3 tangent=Vector3.Cross(Vector3.up,outward);
+-        Vector3 entry=center+outward*radius;
+-        var controls=new List<Vector3>(20) { start, Vector3.Lerp(start,entry,.55f),
+-            entry-tangent*Mathf.Min(radius*.42f,32f), entry };
+-        for (int i=1;i<=12;i++) controls.Add(center+Quaternion.Euler(0,i*30f,0)*outward*radius);
+-        controls.Add(entry+tangent*Mathf.Min(radius*.42f,32f));
+-        controls.Add(Vector3.Lerp(start,entry,.50f)+tangent*Mathf.Min(12f,radius*.2f));
+-        controls.Add(start);
+-        for (int i=0;i<controls.Count-1;i++)
+-        {
+-            Vector3 a=controls[Mathf.Max(0,i-1)], b=controls[i], c=controls[i+1], d=controls[Mathf.Min(controls.Count-1,i+2)];
+-            int steps=Mathf.Max(4,Mathf.CeilToInt(Vector3.Distance(b,c)/3.2f));
+-            for (int j=0;j<steps;j++)
+-            {
+-                Vector3 p=Catmull(a,b,c,d,j/(float)steps);
+-                if (!SurfaceAt(p,out float y)) return false;
+-                p.y=y+cruiseHeight;
+-                Append(p);
+-            }
+-        }
+-        if (!SurfaceAt(start,out float lastY)) return false;
+-        start.y=lastY+cruiseHeight; Append(start);
++        // Tangent legs meet the circle with identical headings. The extra
++        // revolution guarantees a full tour before taking the return tangent.
++        float angle = Mathf.Acos(radius / distance);
++        float sweep = 4f * Mathf.PI - 2f * angle;
++        float leg = Mathf.Sqrt(distance * distance - radius * radius);
++        Vector3 Orbit(float radians) =>
++            center + Quaternion.AngleAxis(radians * Mathf.Rad2Deg, Vector3.up) * outward * radius;
++        Vector3 entry = Orbit(angle), exit = Orbit(angle + sweep);
++        int straightSteps = Mathf.CeilToInt(leg / 3f);
++        int arcSteps = Mathf.CeilToInt(sweep * radius / 2f);
++        for (int i = 0; i < straightSteps; i++)
++            if (!AppendSurface(Vector3.Lerp(start, entry, (float)i / straightSteps))) return false;
++        for (int i = 0; i <= arcSteps; i++)
++            if (!AppendSurface(Orbit(angle + sweep * i / arcSteps))) return false;
++        for (int i = 1; i <= straightSteps; i++)
++            if (!AppendSurface(Vector3.Lerp(exit, start, (float)i / straightSteps))) return false;
+         if (route.Count<4 || pathLength<30f) return false;
+         float slope=Mathf.Max(.1f,maximumClimbSlope);
+         for (int i=1;i<route.Count;i++)
+@@ -440,8 +480,13 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         }
+         return true;
+     }
+-    private static Vector3 Catmull(Vector3 a,Vector3 b,Vector3 c,Vector3 d,float t) =>
+-        .5f*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*(t*t)+(-a+3*b-3*c+d)*(t*t*t));
++    private bool AppendSurface(Vector3 point)
++    {
++        if (!SurfaceAt(point, out float y)) return false;
++        point.y = y + cruiseHeight;
++        Append(point);
++        return true;
++    }
+     private void Append(Vector3 p)
+     {
+         if (route.Count>0)
+@@ -484,11 +529,12 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         if (aura) aura.SetActive(value);
+         if (motes) { if (value) motes.Play(); else motes.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear); }
+         if (!value && flightTrail) flightTrail.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+-        if (windSource)
+-        {
+-            if (value && windLoop && !windSource.isPlaying) { windSource.clip=windLoop; windSource.Play(); }
+-            else if (!value) windSource.Stop();
+-        }
++    }
++    private void StopRideAudio()
++    {
++        if (windSource) windSource.Stop();
++        if (cueSource) cueSource.Stop();
++        audioPaused=false;
+     }
+     private void PauseAudio(bool pause)
+     {
+@@ -507,7 +553,7 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         if (clothVisual)
+             clothVisual.localRotation=Quaternion.Slerp(clothVisual.localRotation,
+                 Quaternion.Euler(Mathf.Sin(age*1.35f)*1.5f,0f,Mathf.Sin(age*.92f)*2.0f),1f-Mathf.Exp(-3f*dt));
+-        if (windSource) windSource.volume=Mathf.Lerp(windSource.volume,Mathf.Lerp(idleWindVolume,flightWindVolume,riding?.35f+travel*.65f:0f),1f-Mathf.Exp(-2.5f*dt));
++        if (riding && windSource) windSource.volume=Mathf.Lerp(windSource.volume,Mathf.Lerp(idleWindVolume,flightWindVolume,.35f+travel*.65f),1f-Mathf.Exp(-2.5f*dt));
+         if (flightTrail)
+         {
+             if (travel>.05f && !flightTrail.isPlaying) flightTrail.Play();
+@@ -524,7 +570,7 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         if (activeRide==this) activeRide=null;
+         JourneyRideSession.Release(this); RightScreenDragArea.Release(this);
+         SetPrompt(false); ShowStatus(false); SetEffects(false);
+-        if (windSource) windSource.Stop(); if (cueSource) cueSource.Stop();
++        StopRideAudio();
+     }
+     private void OnDrawGizmosSelected()
+     {
+@@ -533,8 +579,14 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
+         Vector3 center=islandCentre.position;
+         Vector3 prev=center+Vector3.forward*islandRadius;
+         for (int i=1;i<=64;i++) { Vector3 next=center+Quaternion.Euler(0,i*360f/64f,0)*Vector3.forward*islandRadius; Gizmos.DrawLine(prev,next); prev=next; }
+-        Vector3 near=Flat(dock.position-center).normalized*islandRadius+center;
+-        Gizmos.DrawLine(dock.position,near);
++        Vector3 origin = !Application.isPlaying && carpetBody ? carpetBody.position : dock.position;
++        Vector3 radial = Flat(origin-center);
++        if (radial.magnitude > islandRadius)
++        {
++            float angle = Mathf.Acos(islandRadius / radial.magnitude) * Mathf.Rad2Deg;
++            Gizmos.DrawLine(origin,center+Quaternion.AngleAxis(angle,Vector3.up)*radial.normalized*islandRadius);
++            Gizmos.DrawLine(origin,center+Quaternion.AngleAxis(-angle,Vector3.up)*radial.normalized*islandRadius);
++        }
+         if (Application.isPlaying) for (int i=1;i<route.Count;i++) Gizmos.DrawLine(route[i-1],route[i]);
+     }
+ }
+diff --git a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs
+index cc727bad4cb6f33dffa89fada308ac449fd7a96a..f5269f2dd6a45e25332208fc6298bc6bcbf71542 100644
+--- a/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs
++++ b/Assets/Game/Scripts/Wardrobe/JourneyWardrobeAppearance.cs
+@@ -9,10 +9,11 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+     public GameObject[] hatOptions = Array.Empty<GameObject>();
+     public bool preserveAuthoredOutfitUntilChoice;
+     public static event Action Changed;
++    private const int DefaultBoyHair = 3;
+     private const string Key = "JourneyOfLight.Outfit.v1";
+     [Serializable] private class Outfit
+     {
+-        public int[] values = { 1, 1, 1, 1, 0, 0, 0, 0 };
++        public int[] values = { 1, 1, 1, DefaultBoyHair, 0, 0, 0, 0 };
+         public int[] girlColors; // Zero means the authored material, one entry per garment.
+     }
+     public bool isGirl;
+@@ -69,9 +70,9 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+             values = new[]
+             {
+                 Active("dress") ? 5 : Selected("top", 4), Selected("pants", 4),
+-                Selected("shoes", 5), Selected("hair", 4),
++                Selected("shoes", 5), DefaultBoyHair,
+                 Active("glasses 2") ? 2 : Active("glasses1") ? 1 : 0,
+-                Active("scarf") ? 1 : 0, Active("backpack") ? 1 : 0, 0
++                0, Active("backpack") ? 1 : 0, 0
+             }
+         };
+     }
+@@ -170,8 +171,10 @@ public sealed class JourneyWardrobeAppearance : MonoBehaviour
+         if (isGirl) { ApplyGirl(); return; }
+         if (preserveAuthoredOutfitUntilChoice && !PlayerPrefs.HasKey(Key))
+         {
+-            // Fix only the lower-body visibility, preserving the actual
+-            // authored clothes on the player's initial scene model.
++            // Start with visible hair while preserving the authored clothing.
++            Set("scarf", false);
++            foreach (var hatOption in hatOptions) if (hatOption) hatOption.SetActive(false);
++            for (int i = 1; i <= 4; i++) Set("hair" + i, i == DefaultBoyHair);
+             ApplyBoyLowerBody(PartActive("dress"), PartActive("pants1"));
+             return;
+         }
+diff --git a/Assets/Scenes/First Grade of Elementary School.unity b/Assets/Scenes/First Grade of Elementary School.unity
+index 05e9cd0a696686ef72d57147c45188c7e3081619..49208ec02a6fbe55e4fba6d014559ccd61f7ace6 100644
+--- a/Assets/Scenes/First Grade of Elementary School.unity	
++++ b/Assets/Scenes/First Grade of Elementary School.unity	
+@@ -194682,7 +194682,6 @@ MonoBehaviour:
+   whaleSpeed: 0.58
+   mouthDistance: 2.25
+   whaleVolume: 0.38
+-  ignoreWhaleCooldown: 1
+   mouthApproachRange: 8.5
+   mouthApproachSpeed: 3.4
+   playWhaleRecitation: 1
+@@ -251918,7 +251917,7 @@ Transform:
+   m_GameObject: {fileID: 960769641}
+   serializedVersion: 2
+   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+-  m_LocalPosition: {x: -769.4541, y: 45.5901, z: -36.08914}
++  m_LocalPosition: {x: -1032.22345, y: 45.5901, z: -59.2687}
+   m_LocalScale: {x: 1, y: 1, z: 1}
+   m_ConstrainProportionsScale: 0
+   m_Children: []
+@@ -283785,7 +283784,7 @@ Transform:
+   m_GameObject: {fileID: 1079426852}
+   serializedVersion: 2
+   m_LocalRotation: {x: -0, y: 0.9107449, z: -0, w: -0.4129695}
+-  m_LocalPosition: {x: -767.23065, y: 45.5801, z: -38.92044}
++  m_LocalPosition: {x: -1030, y: 45.5801, z: -62.1}
+   m_LocalScale: {x: 1, y: 1, z: 1}
+   m_ConstrainProportionsScale: 0
+   m_Children: []

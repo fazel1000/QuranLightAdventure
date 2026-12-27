@@ -10,7 +10,12 @@ internal static class JourneyTreeLodSetup
     private const string Folder = "Assets/Game/JourneyTreeLODs";
 
     [MenuItem("Tools/Journey/Graphics/Register Selected Tree LODs")]
-    private static void Register()
+    private static void Register() => RegisterTrees(false);
+
+    [MenuItem("Tools/Journey/Graphics/Prepare Birch and Spruce Terrain LODs")]
+    private static void PrepareForest() => RegisterTrees(true);
+
+    private static void RegisterTrees(bool fromTerrain)
     {
         var scene = SceneManager.GetActiveScene();
         JourneyGraphicsSettings settings = null;
@@ -25,7 +30,28 @@ internal static class JourneyTreeLodSetup
             return;
         }
         var sources = new HashSet<GameObject>();
-        foreach (var selected in Selection.gameObjects)
+        if (fromTerrain)
+        {
+            foreach (var root in scene.GetRootGameObjects())
+            foreach (var terrain in root.GetComponentsInChildren<Terrain>(true))
+            {
+                if (!terrain.terrainData) continue;
+                foreach (var prototype in terrain.terrainData.treePrototypes)
+                {
+                    var source = prototype.prefab;
+                    var group = source ? source.GetComponent<LODGroup>() : null;
+                    if (group && JourneyTreeQuality.IsLightTree(group.GetLODs()) &&
+                        !AssetDatabase.GetAssetPath(source).StartsWith(Folder + "/"))
+                        sources.Add(source);
+                }
+            }
+            if (sources.Count == 0)
+            {
+                Debug.Log("No matching Birch or Spruce prototypes on this scene's Terrains.");
+                return;
+            }
+        }
+        else foreach (var selected in Selection.gameObjects)
         {
             string path = AssetDatabase.GetAssetPath(selected);
             if (string.IsNullOrEmpty(path))
@@ -46,8 +72,24 @@ internal static class JourneyTreeLodSetup
         Undo.RecordObject(quality, "Register tree LODs");
         foreach (var source in sources)
         {
+            if (JourneyTreeQuality.IsLightTree(source.GetComponent<LODGroup>().GetLODs()))
+            {
+                string prefix = Folder + "/" + AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(source));
+                var near = Bake(source, 0, prefix + "_ForestHigh.prefab", true);
+                var far = Bake(source, 1, prefix + "_ForestMedium.prefab", true);
+                var mapping = quality.trees.Find(t => t.original == source);
+                if (mapping == null)
+                {
+                    mapping = new JourneyTreeQuality.Tree { original = source };
+                    quality.trees.Add(mapping);
+                }
+                mapping.high = near;
+                mapping.low = far;
+                continue;
+            }
             string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(source));
-            var high = Bake(source, 1, Folder + "/" + guid + "_High.prefab");
+            bool reduced = JourneyTreeQuality.IsReducedForestTree(source.GetComponent<LODGroup>());
+            var high = reduced ? source : Bake(source, 1, Folder + "/" + guid + "_High.prefab");
             var low = source.GetComponent<LODGroup>().lodCount > 2
                 ? Bake(source, 2, Folder + "/" + guid + "_Low.prefab") : high;
             var tree = quality.trees.Find(t => t.original == source);
@@ -61,7 +103,7 @@ internal static class JourneyTreeLodSetup
         Debug.Log($"Registered {sources.Count} tree prefab(s). Save the scene.");
     }
 
-    private static GameObject Bake(GameObject source, int first, string path)
+    private static GameObject Bake(GameObject source, int first, string path, bool forest = false)
     {
         var copy = UnityEngine.Object.Instantiate(source);
         try
@@ -73,7 +115,14 @@ internal static class JourneyTreeLodSetup
             Array.Copy(lods, first, reduced, 0, reduced.Length);
             var keep = new HashSet<Renderer>();
             foreach (var lod in reduced) keep.UnionWith(lod.renderers);
-            group.SetLODs(reduced);
+            if (forest)
+            {
+                // Main camera 60 degrees, High bias 2, Medium bias 0.75.
+                // Painted instance scales also scale these nominal distances.
+                float factor = (first == 0 ? 2f : 0.75f) / (2f * Mathf.Tan(30f * Mathf.Deg2Rad));
+                JourneyTreeQuality.ConfigureLightTree(group, lods, first != 0, factor);
+            }
+            else group.SetLODs(reduced);
             for (int i = 0; i < first; i++)
                 foreach (var renderer in lods[i].renderers)
                 {

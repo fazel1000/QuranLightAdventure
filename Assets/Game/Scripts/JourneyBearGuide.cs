@@ -92,7 +92,7 @@ public sealed class JourneyBearGuide : MonoBehaviour
         bearAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash("Base Layer." + name);
     private void LateUpdate()
     {
-        if (!player || !GameplayAllowed) return;
+        if (!player || !GameplayAllowed || JourneyGraphicsSettings.Distant(transform.position, 30f)) return;
         if (!awakeBear && !waking && !speaking && !celebrating) return;
 
         Vector3 direction = player.position - transform.position;
@@ -108,6 +108,7 @@ public sealed class JourneyBearGuide : MonoBehaviour
 
     private void Update()
     {
+        if (JourneyGraphicsSettings.Distant(transform.position, 30f)) { Suspend(); return; }
         if (!GameplayAllowed)
         {
             Suspend();
