@@ -217,6 +217,7 @@ public sealed partial class JourneyReef : MonoBehaviour
         if(!skin) PrepareVisuals();
         if(!skin) return;
         SetWaterState(true);
+        if (JourneyPerformanceMonitor.AnimalsPaused) return;
         TickWhale(listen);
         if(story) return;
         if(Time.time>=nextSpawn && sea.ContainsHorizontal(Player.position) && Player.position.y<sea.SurfaceY+3f)

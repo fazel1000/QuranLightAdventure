@@ -161,6 +161,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
 
     private void ApplyMode(bool useMedium, bool savePreference)
     {
+        GetComponent<JourneyPerformanceMonitor>()?.BeforeQualityChange();
         mediumMode = useMedium;
         nextAnimationScanTime = 0f;
 

@@ -86,6 +86,7 @@ public sealed class JourneyEmberwing : MonoBehaviour
     }
     void Update()
     {
+        if (JourneyPerformanceMonitor.EnemiesPaused) return;
         if (!player || !player.WorldGameplayActive) return;
         float dt = Time.deltaTime;
         if (dt <= 0) return;

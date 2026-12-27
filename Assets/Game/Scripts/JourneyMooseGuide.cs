@@ -166,6 +166,7 @@ public sealed class JourneyMooseGuide : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (JourneyPerformanceMonitor.AnimalsPaused) return;
         if (!player) return;
         bool suspend = JourneyGraphicsSettings.Distant(transform.position, 30f) || (menu && !menu.IsGameplayActive) || AudioListener.pause || Time.timeScale <= 0f;
         if (paused != suspend)

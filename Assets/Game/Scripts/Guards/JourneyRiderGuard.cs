@@ -148,6 +148,7 @@ public sealed class JourneyRiderGuard : MonoBehaviour
     }
     private void Update()
     {
+        if (JourneyPerformanceMonitor.EnemiesPaused) return;
         if (!ready) return;
         EvaluateDistance(); ApplyFreeze();
         if (frozen) return;

@@ -148,6 +148,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
 
     private void Update()
     {
+        if (JourneyPerformanceMonitor.EnemiesPaused) return;
         if (!ready || aerial) return;
         bool gameplay = playerCombat != null && playerCombat.WorldGameplayActive;
         PauseAnimation(!gameplay);
@@ -315,6 +316,7 @@ public sealed class JourneySkeletonEnemy : MonoBehaviour
     // Query after animation evaluation, using the visible blade pose.
     private void LateUpdate()
     {
+        if (JourneyPerformanceMonitor.EnemiesPaused) return;
         if (!ready || IsDead || !attacking || playerCombat == null || !playerCombat.GameplayActive) return;
         if (rebounding) { UpdateRebound(); return; }
         if (Time.frameCount <= swingRequestFrame) return;

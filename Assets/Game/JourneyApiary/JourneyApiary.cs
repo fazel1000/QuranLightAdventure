@@ -142,6 +142,7 @@ public sealed partial class JourneyApiary : MonoBehaviour
     // The hive has no bee GameObjects or per-bee Renderer toggles.
     void LateUpdate()
     {
+        if (JourneyPerformanceMonitor.AnimalsPaused) return;
         AnimateHoney();
         if(!showWorkers || !beeMesh || !material || !hive)return;
         float dt=Mathf.Min(.06f,Time.deltaTime);
@@ -223,6 +224,7 @@ public sealed partial class JourneyApiary : MonoBehaviour
     float retry,pulse;
     void Update()
     {
+        if (JourneyPerformanceMonitor.AnimalsPaused) return;
         if(!hive)return;
         if((!player || !menu) && Time.unscaledTime>=retry)
         {

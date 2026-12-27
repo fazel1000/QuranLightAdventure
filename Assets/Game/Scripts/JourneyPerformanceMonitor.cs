@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using UnityEngine.AI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -157,7 +161,10 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
         if (!overlay) Build();
         overlay.gameObject.SetActive(true);
         Layout();
+        if (owner && owner != this) owner.Hide();
+        owner = this;
         visible = true;
+        PaintTools();
         triangles = Counter(ProfilerCategory.Render, "Triangles Count");
         draws = Counter(ProfilerCategory.Render, "Draw Calls Count");
         passes = Counter(ProfilerCategory.Render, "SetPass Calls Count");
@@ -173,6 +180,8 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
         mixed = false;
         firstMedium = graphics.IsMediumMode;
         skipFrame = true;
+        mainSum = renderSum = gpuSum = 0;
+        mainN = renderN = gpuN = 0;
         title.text = "FPS   ...";
         title.color = Color.white;
         details.text = "Sampling...";
@@ -183,6 +192,9 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
     {
         if (!visible) return;
         if (recording) Finish("hidden");
+        RestoreTests();
+        if (tools) tools.gameObject.SetActive(false);
+        if (owner == this) owner = null;
         visible = false;
         if (overlay) overlay.gameObject.SetActive(false);
         triangles.Dispose();
@@ -195,7 +207,12 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
     void OnDestroy() { if (overlay) Destroy(overlay.gameObject); }
     void OnApplicationPause(bool paused)
     {
-        if (paused && recording) Finish("paused");
+        if (paused && visible)
+        {
+            if (recording) Finish("paused");
+            RestoreTests();
+            BeginLive("Paused / tests reset");
+        }
         skipFrame = true;
         taps = 0;
     }
@@ -214,6 +231,11 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
         bool timed = FrameTimingManager.GetLatestTimings(1, timings) > 0;
         string cpu = timed ? Ms(timings[0].cpuFrameTime) : "N/A";
         string gpu = timed ? Ms(timings[0].gpuFrameTime) : "N/A";
+        double mainMs = timed ? timings[0].cpuMainThreadFrameTime : 0;
+        double renderMs = timed ? timings[0].cpuRenderThreadFrameTime : 0;
+        double gpuMs = timed ? timings[0].gpuFrameTime : 0;
+        string wait = timed ? Ms(timings[0].cpuMainThreadPresentWaitTime) : "N/A";
+        int cameras = Camera.allCamerasCount;
         string tri = Count(Read(triangles)), dc = Count(Read(draws)), sp = Count(Read(passes));
         long bytes = Read(memory);
         string ram = bytes > 0 ? N(bytes / 1048576.0) : "N/A";
@@ -222,11 +244,17 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
         title.color = fps >= 50 ? new Color(.4f, 1, .6f) : fps >= 30 ? Color.yellow :
             fps >= 20 ? new Color(1, .58f, .15f) : new Color(1, .32f, .32f);
         details.text = $"Avg  {N(total.Fps)}      1% low  {low}\nFrame  {N(1000 / fps)} ms\n" +
-            $"CPU  {cpu}    GPU  {gpu} ms\nTriangles  {tri}\nDraw  {dc}    SetPass  {sp}\nRAM  {ram} MiB";
+            $"CPU  {cpu}    GPU  {gpu} ms\n" +
+            $"Main  {Ms(mainMs)}   Render  {Ms(renderMs)}\nWait  {wait} ms    Cams  {cameras}\n" +
+            $"URP scale  {ScaleText}\nTriangles  {tri}\nDraw  {dc}    SetPass  {sp}\nRAM  {ram} MiB";
         if (recording)
         {
+            if (mainMs > 0) { mainSum += mainMs; mainN++; }
+            if (renderMs > 0) { renderSum += renderMs; renderN++; }
+            if (gpuMs > 0) { gpuSum += gpuMs; gpuN++; }
             csv.AppendLine(string.Join(",", N(total.Seconds), quality, N(fps), N(total.Fps), low,
-                N(1000 / fps), cpu, gpu, tri, dc, sp, ram, N(window.WorstMs), window.Frames.ToString(Inv)));
+                N(1000 / fps), cpu, gpu, tri, dc, sp, ram, N(window.WorstMs), window.Frames.ToString(Inv),
+                ScaleText, cameras.ToString(Inv), Ms(mainMs), Ms(renderMs), wait, Configuration()));
             status.text = "REC   " + N(total.Seconds) + " / 60 s    " + Mode;
         }
         else if (notice != null && Time.realtimeSinceStartupAsDouble >= noticeUntil)
@@ -241,9 +269,11 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
     {
         if (recording) { Finish("manual"); return; }
         csv = new StringBuilder(24576);
-        csv.AppendLine("elapsed_s,quality,fps,avg_fps,low_1pct_fps,frame_ms,cpu_ms,gpu_ms,triangles,draw_calls,setpass,ram_mib,worst_frame_ms,frames");
+        csv.AppendLine("elapsed_s,quality,fps,avg_fps,low_1pct_fps,frame_ms,cpu_ms,gpu_ms,triangles,draw_calls,setpass,ram_mib,worst_frame_ms,frames,urp_scale,cameras,main_ms,render_ms,present_wait_ms,disabled");
         ResetSample();
         recording = true;
+        tools.gameObject.SetActive(false);
+        PaintTools();
         action.text = "STOP + SAVE";
         status.text = "REC   0 / 60 s";
     }
@@ -252,11 +282,14 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
     {
         Refresh();
         recording = false;
+        PaintTools();
         action.text = "START 60s";
         if (total.Frames == 0) { status.text = "No frames captured"; return; }
         string low = total.Frames >= 100 ? N(total.Low()) : "N/A";
         lastSummary = $"{SystemInfo.deviceModel} | {Application.version} | {Screen.width}x{Screen.height} | " +
-            $"{Mode} | {N(total.Seconds)}s ({reason}) | Avg {N(total.Fps)} FPS | 1% low {low} | Worst {N(total.WorstMs)} ms";
+            $"{Mode} | {N(total.Seconds)}s ({reason}) | Avg {N(total.Fps)} FPS | 1% low {low} | Worst {N(total.WorstMs)} ms" +
+            $" | URP {ScaleText} | Cams {Camera.allCamerasCount} | OFF {Configuration()}" +
+            $" | Sample means (ms) Main {Ms(mainSum / Math.Max(1, mainN))} Render {Ms(renderSum / Math.Max(1, renderN))} GPU {Ms(gpuSum / Math.Max(1, gpuN))}";
         string file = "FPS_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff", Inv) + ".csv";
         try
         {
@@ -321,16 +354,16 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
         return text;
     }
 
-    Text ButtonAt(string caption, float x, float width, UnityEngine.Events.UnityAction click)
+    Text ButtonAt(string caption, float x, float width, UnityEngine.Events.UnityAction click, float y = 346, RectTransform parent = null, float height = 52)
     {
-        var rt = Box(caption, panel, x, 269, width, 52);
+        var rt = Box(caption, parent ? parent : panel, x, y, width, height);
         var image = rt.gameObject.AddComponent<Image>();
         image.color = new Color(.06f, .39f, .43f, 1);
         var button = rt.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         button.onClick.AddListener(click);
-        var label = Label(Box("Label", rt, 4, 0, width - 8, 52), 19);
+        var label = Label(Box("Label", rt, 4, 0, width - 8, height), 19);
         label.alignment = TextAnchor.MiddleCenter;
         label.text = caption;
         return label;
@@ -346,17 +379,353 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
         overlay = root.GetComponent<Canvas>();
         overlay.renderMode = RenderMode.ScreenSpaceOverlay;
         overlay.sortingOrder = 32760;
-        panel = Box("Monitor", root.transform, 0, 0, 344, 335);
+        panel = Box("Monitor", root.transform, 0, 0, 344, 473);
         var bg = panel.gameObject.AddComponent<Image>();
         bg.color = new Color(.01f, .04f, .08f, .84f);
         bg.raycastTarget = false;
         title = Label(Box("FPS", panel, 14, 7, 316, 39), 27);
-        details = Label(Box("Metrics", panel, 14, 46, 316, 177), 22);
-        status = Label(Box("Run", panel, 14, 225, 316, 36), 18);
+        details = Label(Box("Metrics", panel, 14, 46, 316, 253), 22);
+        status = Label(Box("Run", panel, 14, 302, 316, 36), 18);
         status.color = new Color(.62f, .94f, 1);
         action = ButtonAt("START 60s", 12, 148, StartOrStop);
         ButtonAt("COPY", 168, 99, Copy);
         ButtonAt("X", 275, 57, Hide);
+        BuildTools();
+    }
+
+    // Overrides live only while this monitor is visible. No changes to PlayerPrefs or TerrainData.
+    enum Test { Terrain, Trees, Grass, Bushes, Water, MiniMap, Shadows, PostFX, Enemies, Animals, Particles, Cameras }
+    static JourneyPerformanceMonitor owner;
+    internal static bool EnemiesPaused => owner && owner.changes.ContainsKey(Test.Enemies);
+    internal static bool AnimalsPaused => owner && owner.changes.ContainsKey(Test.Animals);
+    readonly Dictionary<Test, List<Action>> changes = new Dictionary<Test, List<Action>>();
+    readonly Dictionary<Test, Text> switches = new Dictionary<Test, Text>();
+    readonly float[] scales = { .5f, .65f, .8f, 1f };
+    readonly Text[] presets = new Text[4];
+    RectTransform tools;
+    Text lab, caption;
+    UniversalRenderPipelineAsset scaledAsset;
+    float savedScale;
+    double mainSum, renderSum, gpuSum;
+    int mainN, renderN, gpuN;
+
+    static UniversalRenderPipelineAsset Pipeline =>
+        GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+    static string ScaleText => Pipeline ? Pipeline.renderScale.ToString("0.00", Inv) : "N/A";
+    string Configuration()
+    {
+        var result = new StringBuilder();
+        foreach (var pair in switches)
+            if (changes.ContainsKey(pair.Key))
+            {
+                if (result.Length > 0) result.Append('+');
+                result.Append(pair.Key);
+            }
+        return result.Length == 0 ? "none" : result.ToString();
+    }
+
+    void BuildTools()
+    {
+        lab = ButtonAt("TESTS", 12, 320, () => {
+            tools.gameObject.SetActive(!tools.gameObject.activeSelf);
+            PaintTools();
+        }, 407);
+        tools = Box("Isolation tests", panel, 355, 0, 388, 473);
+        var background = tools.gameObject.AddComponent<Image>();
+        background.color = new Color(.01f, .04f, .08f, .94f);
+        background.raycastTarget = false;
+        caption = Label(Box("Heading", tools, 12, 4, 364, 36), 18);
+        for (int i = 0; i < scales.Length; i++)
+        {
+            float value = scales[i];
+            presets[i] = ButtonAt(value.ToString("0.00", Inv), 12 + i * 93, 85, () => SetScale(value), 43, tools, 44);
+        }
+        foreach (Test item in Enum.GetValues(typeof(Test)))
+        {
+            Test key = item;
+            int n = (int)item;
+            switches[key] = ButtonAt(key.ToString(), 12 + n % 2 * 186, 178,
+                () => ToggleTest(key), 97 + n / 2 * 52, tools, 46);
+        }
+        ButtonAt("RESET ALL", 12, 364, () => {
+            if (recording) Finish("reset");
+            RestoreTests();
+            BeginLive("Defaults restored");
+        }, 412, tools, 48);
+        tools.gameObject.SetActive(false);
+    }
+
+    static void Mark(Text text, bool active)
+    {
+        text.transform.parent.GetComponent<Image>().color = active ?
+            new Color(.68f, .22f, .09f) : new Color(.06f, .39f, .43f);
+    }
+
+    void PaintTools()
+    {
+        if (!tools) return;
+        lab.text = (tools.gameObject.activeSelf ? "FOLD" : "TESTS") + "   /   " + changes.Count + " OFF" +
+            (scaledAsset ? "   Scale " + ScaleText : "");
+        caption.text = recording ? "Recording  /  STOP before changing" : "URP scale " + ScaleText + "   /   Tap to disable";
+        for (int i = 0; i < scales.Length; i++)
+            Mark(presets[i], Pipeline && Mathf.Approximately(scales[i], Pipeline.renderScale));
+        foreach (var pair in switches)
+        {
+            bool off = changes.ContainsKey(pair.Key);
+            string name = pair.Key == Test.Cameras ? "Extra cams" : pair.Key.ToString();
+            pair.Value.text = name + (off ? " OFF" : "");
+            Mark(pair.Value, off);
+        }
+    }
+
+    void BeginLive(string message)
+    {
+        ResetSample();
+        status.text = message;
+        PaintTools();
+    }
+
+    void SetScale(float value)
+    {
+        if (recording) return;
+        var asset = Pipeline;
+        if (!asset) { status.text = "No active URP asset"; return; }
+        if (scaledAsset != asset)
+        {
+            if (scaledAsset) scaledAsset.renderScale = savedScale;
+            scaledAsset = asset;
+            savedScale = asset.renderScale;
+        }
+        asset.renderScale = value;
+        BeginLive("URP scale   " + ScaleText);
+    }
+
+    static void UndoChanges(List<Action> list)
+    {
+        for (int i = list.Count - 1; i >= 0; i--)
+            try { list[i](); } catch (Exception error) { Debug.LogException(error); }
+    }
+
+    void ToggleTest(Test key)
+    {
+        if (recording) return;
+        if (changes.TryGetValue(key, out var list))
+        {
+            changes.Remove(key);
+            UndoChanges(list);
+            BeginLive(key + " restored");
+            return;
+        }
+        list = new List<Action>();
+        try
+        {
+            DisableFeature(key, list);
+            if (list.Count == 0) { status.text = key + "  /  no active targets"; return; }
+            changes.Add(key, list);
+            BeginLive(key + " OFF");
+        }
+        catch (Exception error)
+        {
+            changes.Remove(key);
+            UndoChanges(list);
+            Debug.LogException(error);
+            status.text = "Test unavailable";
+        }
+    }
+
+    void RestoreTests()
+    {
+        foreach (var entry in changes) UndoChanges(entry.Value);
+        changes.Clear();
+        if (scaledAsset) scaledAsset.renderScale = savedScale;
+        scaledAsset = null;
+        PaintTools();
+    }
+
+    internal void BeforeQualityChange()
+    {
+        if (!visible) return;
+        if (recording) Finish("quality change");
+        RestoreTests();
+        BeginLive("Quality changed / tests reset");
+    }
+
+    T[] All<T>() where T : Component => FindObjectsByType<T>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+
+    static bool Matches(Transform t, Test key)
+    {
+        for (; t; t = t.parent)
+        {
+            var n = t.name.ToLowerInvariant();
+            switch (key)
+            {
+                case Test.Trees:
+                    if (n.StartsWith("tree_") || n.StartsWith("birch_") || n.StartsWith("spruce_") ||
+                        n.StartsWith("p_ffe_tree_") || n.StartsWith("p_ffe_birch_") ||
+                        n.StartsWith("p_ffe_spruce_") || n.StartsWith("palm_")) return true;
+                    break;
+                case Test.Bushes:
+                    if (n.StartsWith("bush") || n.StartsWith("p_ffe_bush") || n.StartsWith("sm_env_bush")) return true;
+                    break;
+                case Test.Grass:
+                    if (n.StartsWith("grass_") || n.StartsWith("p_ffe_grass")) return true;
+                    break;
+                case Test.Water:
+                    if (n.StartsWith("water plane") || n.StartsWith("water_plane") ||
+                        n.StartsWith("p_ffe_waterfall") || n == "ocean") return true;
+                    break;
+            }
+        }
+        return false;
+    }
+
+    static void Suppress(Renderer r, List<Action> undo)
+    {
+        if (!r || r.forceRenderingOff) return;
+        undo.Add(() => { if (r) r.forceRenderingOff = false; });
+        r.forceRenderingOff = true;
+    }
+
+    void DisableFeature(Test key, List<Action> undo)
+    {
+        switch (key)
+        {
+            case Test.Terrain:
+            case Test.Grass:
+            case Test.Trees:
+            case Test.Bushes:
+            case Test.Water:
+                foreach (var t in All<Terrain>())
+                {
+                    if (!t.enabled) continue;
+                    if (key == Test.Terrain && t.drawHeightmap)
+                    {
+                        undo.Add(() => { if (t) t.drawHeightmap = true; });
+                        t.drawHeightmap = false;
+                    }
+                    if (key == Test.Trees && t.treeDistance > 0)
+                    {
+                        float d = t.treeDistance;
+                        undo.Add(() => { if (t) t.treeDistance = d; });
+                        t.treeDistance = 0;
+                    }
+                    if (key == Test.Grass && t.detailObjectDistance > 0)
+                    {
+                        float d = t.detailObjectDistance;
+                        undo.Add(() => { if (t) t.detailObjectDistance = d; });
+                        t.detailObjectDistance = 0;
+                    }
+                }
+                if (key != Test.Terrain)
+                    foreach (var r in All<MeshRenderer>())
+                        if (Matches(r.transform, key)) Suppress(r, undo);
+                break;
+            case Test.MiniMap:
+                foreach (var map in All<JourneyMinimap>())
+                {
+                    if (!map.enabled) continue;
+                    var root = map.rootUI;
+                    bool shown = root && root.activeSelf;
+                    undo.Add(() => {
+                        if (map) map.enabled = true;
+                        if (root) root.SetActive(shown);
+                    });
+                    map.enabled = false;
+                }
+                break;
+            case Test.Shadows:
+                var pipeline = Pipeline;
+                if (pipeline && pipeline.shadowDistance > 0)
+                {
+                    float previous = pipeline.shadowDistance;
+                    undo.Add(() => { if (pipeline) pipeline.shadowDistance = previous; });
+                    pipeline.shadowDistance = 0;
+                }
+                foreach (var light in All<Light>())
+                {
+                    if (!light.enabled || light.shadows == LightShadows.None) continue;
+                    var shadow = light.shadows;
+                    undo.Add(() => { if (light) light.shadows = shadow; });
+                    light.shadows = LightShadows.None;
+                }
+                break;
+            case Test.PostFX:
+                foreach (var data in All<UniversalAdditionalCameraData>())
+                {
+                    if (!data.renderPostProcessing) continue;
+                    undo.Add(() => { if (data) data.renderPostProcessing = true; });
+                    data.renderPostProcessing = false;
+                }
+                break;
+            case Test.Cameras:
+                var main = Camera.main;
+                if (!main || !main.isActiveAndEnabled || main.targetTexture) break;
+                foreach (var cam in Camera.allCameras)
+                {
+                    if (cam == main || cam.CompareTag("MainCamera") || cam.cameraType != CameraType.Game) continue;
+                    if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var extra) &&
+                        extra.renderType == CameraRenderType.Overlay) continue;
+                    if (!cam.targetTexture && (cam.cullingMask & ~(1 << 5)) == 0) continue;
+                    undo.Add(() => { if (cam) cam.enabled = true; });
+                    cam.enabled = false;
+                }
+                break;
+            case Test.Particles:
+                foreach (var p in All<ParticleSystem>())
+                {
+                    Suppress(p.GetComponent<ParticleSystemRenderer>(), undo);
+                    if (!p.isPlaying) continue;
+                    undo.Add(() => { if (p && p.isPaused && p.gameObject.activeInHierarchy) p.Play(false); });
+                    p.Pause(false);
+                }
+                break;
+            case Test.Enemies:
+            case Test.Animals:
+                PauseActors(key, undo);
+                break;
+        }
+    }
+
+    void PauseActors(Test key, List<Action> undo)
+    {
+        // Gate gameplay ticks rather than calling destructive OnDisable handlers.
+        var animated = new HashSet<Animator>();
+        var actors = new List<MonoBehaviour>();
+        if (key == Test.Enemies)
+        {
+            foreach (var e in All<JourneySkeletonEnemy>()) { actors.Add(e); animated.Add(e.modelAnimator); }
+            foreach (var e in All<JourneyRiderGuard>()) { actors.Add(e); animated.Add(e.animator); }
+            actors.AddRange(All<JourneyEmberwing>());
+        }
+        else
+        {
+            foreach (var a in All<JourneyBearGuide>()) { actors.Add(a); animated.Add(a.bearAnimator); }
+            foreach (var a in All<JourneyRabbitGuide>()) { actors.Add(a); animated.Add(a.rabbitAnimator); }
+            actors.AddRange(All<JourneyMooseGuide>());
+            actors.AddRange(All<JourneyApiary>());
+            actors.AddRange(All<JourneyReef>());
+        }
+        if (actors.Count == 0) return;
+        undo.Add(() => { }); // The switch itself guards Update/LateUpdate, even without an Animator.
+        foreach (var actor in actors)
+        {
+            if (actor is JourneyApiary || actor is JourneyReef) continue;
+            foreach (var a in actor.GetComponentsInChildren<Animator>()) animated.Add(a);
+            var agent = actor.GetComponent<NavMeshAgent>();
+            if (agent && agent.isActiveAndEnabled && agent.isOnNavMesh && !agent.isStopped)
+            {
+                undo.Add(() => { if (agent && agent.isActiveAndEnabled && agent.isOnNavMesh) agent.isStopped = false; });
+                agent.isStopped = true;
+            }
+        }
+        foreach (var a in animated)
+        {
+            if (!a || !a.isActiveAndEnabled) continue;
+            bool keep = a.keepAnimatorStateOnDisable;
+            undo.Add(() => { if (a) { a.enabled = true; a.keepAnimatorStateOnDisable = keep; } });
+            a.keepAnimatorStateOnDisable = true;
+            a.enabled = false;
+        }
     }
 
     void Layout()

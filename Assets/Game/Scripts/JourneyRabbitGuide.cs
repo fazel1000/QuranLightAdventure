@@ -98,6 +98,7 @@ public sealed class JourneyRabbitGuide : MonoBehaviour
     private static void SaveFlag(string key) { PlayerPrefs.SetInt(key, 1); PlayerPrefs.Save(); }
     private void LateUpdate()
     {
+        if (JourneyPerformanceMonitor.AnimalsPaused) return;
         if (!player || !GameplayAllowed) return;
         if (hidden || phase == Phase.Sleeping) return;
 
@@ -114,6 +115,7 @@ public sealed class JourneyRabbitGuide : MonoBehaviour
 
     private void Update()
     {
+        if (JourneyPerformanceMonitor.AnimalsPaused) return;
         if (Time.unscaledTime >= nextDistanceCheck)
         {
             nextDistanceCheck = Time.unscaledTime + Mathf.Max(0.05f, distanceCheckSeconds);

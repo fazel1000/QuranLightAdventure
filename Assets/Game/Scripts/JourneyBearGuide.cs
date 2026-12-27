@@ -92,6 +92,7 @@ public sealed class JourneyBearGuide : MonoBehaviour
         bearAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash("Base Layer." + name);
     private void LateUpdate()
     {
+        if (JourneyPerformanceMonitor.AnimalsPaused) return;
         if (!player || !GameplayAllowed || JourneyGraphicsSettings.Distant(transform.position, 30f)) return;
         if (!awakeBear && !waking && !speaking && !celebrating) return;
 
@@ -108,6 +109,7 @@ public sealed class JourneyBearGuide : MonoBehaviour
 
     private void Update()
     {
+        if (JourneyPerformanceMonitor.AnimalsPaused) return;
         if (JourneyGraphicsSettings.Distant(transform.position, 30f)) { Suspend(); return; }
         if (!GameplayAllowed)
         {
