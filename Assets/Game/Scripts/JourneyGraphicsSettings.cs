@@ -43,7 +43,11 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
     [SerializeField, Min(10f)] private float mediumDetailDistance = 25f;
     [SerializeField, Range(0f, 1f)] private float mediumDetailDensity = 0.2f;
     [SerializeField, Min(0f)] private float mediumShadowDistance = 25f;
-    [SerializeField, Range(0.5f, 1f)] private float mediumRenderScale = 0.8f;
+    [SerializeField] private Button veryLowQualityButton;
+    public int Profile { get; private set; }
+    public string ProfileName => Profile == 2 ? "Very Low" : Profile == 1 ? "Medium" : "High";
+    public const string GroundGroup = "JourneyGround2048";
+    private JourneyPerformanceMonitor monitor;
     [SerializeField] private bool mediumDisablesTerrainShadows = true;
 
     private readonly List<TerrainSnapshot> terrainSnapshots = new List<TerrainSnapshot>();
@@ -89,12 +93,14 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
     {
         CacheOriginalSettings();
         if (!TryGetComponent<JourneyPerformanceMonitor>(out _)) gameObject.AddComponent<JourneyPerformanceMonitor>();
+        monitor = GetComponent<JourneyPerformanceMonitor>();
         ResolveButtons();
+        if (mediumQualityButton && highQualityButton)
+            veryLowQualityButton = monitor.CreateQualityControls(this, highQualityButton, mediumQualityButton, veryLowQualityButton);
         initialized = true;
         animationPauseDistance = UnifiedAnimationSleepDistance;
 
-        bool savedMedium = PlayerPrefs.GetInt(PreferenceKey, 1) == 1;
-        ApplyMode(savedMedium, false);
+        ApplyMode(Mathf.Clamp(PlayerPrefs.GetInt(PreferenceKey, 1), 0, 2), false);
     }
 
     private void OnEnable()
@@ -137,6 +143,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
 
     private void OnDisable()
     {
+        if (veryLowQualityButton) veryLowQualityButton.onClick.RemoveListener(SelectVeryLowQuality);
         SceneManager.sceneLoaded -= SceneAdded;
         if (current == this) current = null;
         RestoreManaged();
@@ -146,22 +153,27 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
 
     public void SelectHighQuality()
     {
-        ApplyMode(false, true);
+        ApplyMode(0, true);
     }
 
     public void SelectMediumQuality()
     {
-        ApplyMode(true, true);
+        ApplyMode(1, true);
     }
 
     public void ToggleQuality()
     {
-        ApplyMode(!mediumMode, true);
+        ApplyMode(mediumMode ? 0 : 1, true);
     }
 
-    private void ApplyMode(bool useMedium, bool savePreference)
+    public void SelectVeryLowQuality() => ApplyMode(2, true);
+
+    private void ApplyMode(int profile, bool savePreference)
     {
-        GetComponent<JourneyPerformanceMonitor>()?.BeforeQualityChange();
+        monitor.BeforeQualityChange();
+        monitor.ReleasePlayerOptions();
+        Profile = profile;
+        bool useMedium = profile != 0;
         mediumMode = useMedium;
         nextAnimationScanTime = 0f;
 
@@ -176,11 +188,19 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
 
         GetComponent<JourneyTreeQuality>()?.Apply(useMedium);
         SetHighQualityOnlyObjectsActive(!useMedium);
+        if (TextureMipmapLimitGroups.HasGroup(GroundGroup))
+        {
+            var settings = QualitySettings.GetTextureMipmapLimitSettings(GroundGroup);
+            settings.limitBiasMode = TextureMipmapLimitBiasMode.OverrideGlobalLimit;
+            settings.limitBias = profile == 2 ? 1 : 0;
+            QualitySettings.SetTextureMipmapLimitSettings(GroundGroup, settings);
+        }
+        monitor.ApplyPlayerOptions(this);
         RefreshButtonState();
 
         if (savePreference)
         {
-            PlayerPrefs.SetInt(PreferenceKey, useMedium ? 1 : 0);
+            PlayerPrefs.SetInt(PreferenceKey, profile);
             PlayerPrefs.Save();
         }
     }
@@ -217,7 +237,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
         if (highQualityButton == null)
             highQualityButton = FindButton("Near", "High", "High Quality", "با کیفیت");
         if (mediumQualityButton == null)
-            mediumQualityButton = FindButton("Away", "Medium", "Medium Quality", "کیفیت متوسط");
+            mediumQualityButton = FindButton("Low Quality", "Away", "Medium", "Medium Quality", "کیفیت متوسط");
     }
 
     private bool rebuildCache;
@@ -389,6 +409,11 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
 
     private void SubscribeButtons()
     {
+        if (veryLowQualityButton)
+        {
+            veryLowQualityButton.onClick.RemoveListener(SelectVeryLowQuality);
+            veryLowQualityButton.onClick.AddListener(SelectVeryLowQuality);
+        }
         if (highQualityButton != null)
         {
             highQualityButton.onClick.RemoveListener(SelectHighQuality);
@@ -410,7 +435,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
         QualitySettings.antiAliasing = 0;
         QualitySettings.lodBias = Mathf.Min(highLodBias, 0.75f);
 
-        if (pipelineAsset != null) pipelineAsset.renderScale = mediumRenderScale;
+        if (pipelineAsset != null) pipelineAsset.renderScale = Profile == 2 ? 0.4f : 0.5f;
 
         foreach (Terrain terrain in GetTargetTerrains())
         {
@@ -494,17 +519,21 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
 
     private void SetHighQualityOnlyObjectsActive(bool active)
     {
+        foreach (var v in FindObjectsByType<Volume>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (v.gameObject.scene == gameObject.scene && v.name == "Global Volume")
+                v.gameObject.SetActive(Profile != 2);
         if (highQualityOnlyObjects == null) return;
         foreach (GameObject item in highQualityOnlyObjects)
         {
-            if (item != null) item.SetActive(active);
+            if (item != null) item.SetActive(item.name == "Global Volume" ? Profile != 2 : active);
         }
     }
 
     private void RefreshButtonState()
     {
         if (highQualityButton != null) highQualityButton.interactable = mediumMode;
-        if (mediumQualityButton != null) mediumQualityButton.interactable = !mediumMode;
+        if (mediumQualityButton != null) mediumQualityButton.interactable = Profile != 1;
+        if (veryLowQualityButton) veryLowQualityButton.interactable = Profile != 2;
     }
 
     private sealed class TerrainSnapshot

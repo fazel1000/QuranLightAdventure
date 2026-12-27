@@ -1,0 +1,635 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyTextureBuildOptimization.cs b/Assets/Game/Scripts/Editor/JourneyTextureBuildOptimization.cs
+index fd5d687f63640779656609b1b73ee798f7b00da9..f83fa2af92094cf5129afae9186f156f1c625153 100644
+--- a/Assets/Game/Scripts/Editor/JourneyTextureBuildOptimization.cs
++++ b/Assets/Game/Scripts/Editor/JourneyTextureBuildOptimization.cs
+@@ -14,6 +14,7 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
+ {
+     internal const int MaximumTextureSize = 1024;
+     private const int MainTerrainTextureSize = 2048;
++    private static readonly HashSet<string> GroundTextures = new HashSet<string>(StringComparer.Ordinal);
+     private const string TerrainGuid = "aa400634e1f2a3640903e697800a12d7";
+     private const string Backups = "Library/JourneyTextureBuildBackup";
+     internal const string ModelMarkers = "Library/JourneyTextureBuildModelImports";
+@@ -71,6 +72,8 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
+             Notes.Clear();
+             BuildLimits.Clear();
+             ReadConfiguredLimits(true);
++            if (GroundTextures.Count > 0 && !TextureMipmapLimitGroups.HasGroup(JourneyGraphicsSettings.GroundGroup))
++                TextureMipmapLimitGroups.CreateGroup(JourneyGraphicsSettings.GroundGroup);
+             string[] initial = BuildDependencies(requestedScenes);
+             JourneyPlayerNormalBuildPolicy.Collect(initial, Notes);
+             string platform = PlatformName(report.summary.platform);
+@@ -305,6 +308,7 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
+     private static void ReadConfiguredLimits(bool logMissingTerrain)
+     {
+         ConfiguredLimits.Clear();
++        GroundTextures.Clear();
+         // Keep the original configurable Terrain GUID and fallback intact.
+         string terrainPath = AssetDatabase.GUIDToAssetPath(JourneyTerrainBuildSettings.instance.ResolveGuid(TerrainGuid));
+         var terrainData = string.IsNullOrEmpty(terrainPath) ? null : AssetDatabase.LoadAssetAtPath<TerrainData>(terrainPath);
+@@ -314,7 +318,11 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
+             {
+                 if (!layer || !layer.diffuseTexture) continue;
+                 string path = AssetDatabase.GetAssetPath(layer.diffuseTexture);
+-                if (EditableAsset(path)) ConfiguredLimits[path] = MainTerrainTextureSize;
++                if (EditableAsset(path))
++                {
++                    GroundTextures.Add(path);
++                    ConfiguredLimits[path] = MainTerrainTextureSize;
++                }
+             }
+         }
+         else if (logMissingTerrain)
+@@ -324,6 +332,7 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
+         }
+         // A selected individual texture can override the general or terrain limit.
+         JourneyTerrainBuildSettings.instance.AddTextureSizeExceptions(ConfiguredLimits);
++        foreach (var ground in GroundTextures) ConfiguredLimits[ground] = MainTerrainTextureSize;
+     }
+ 
+     private static int ResolveLimit(string path, TextureImporter importer, string platform, out string reason)
+@@ -362,8 +371,21 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
+     private static void ApplyConfiguredLimit(string path, TextureImporter importer, string platform, int limit)
+     {
+         var settings = importer.GetPlatformTextureSettings(platform);
+-        if (settings.overridden && settings.maxTextureSize == limit) return;
++        bool ground = GroundTextures.Contains(path) && limit == MainTerrainTextureSize;
++        if (ground)
++        {
++            importer.GetSourceTextureWidthAndHeight(out int w, out int h);
++            ground = Mathf.Max(w, h) > MaximumTextureSize;
++        }
++        if (!ground && settings.overridden && settings.maxTextureSize == limit) return;
+         Backup(path + ".meta");
++        if (ground)
++        {
++            importer.mipmapEnabled = true;
++            importer.ignoreMipmapLimit = false;
++            importer.mipmapLimitGroupName = JourneyGraphicsSettings.GroundGroup;
++            Notes.Add("Main terrain diffuse group 2048 / 1024: " + path);
++        }
+         if (!settings.overridden)
+         {
+             settings = importer.GetDefaultPlatformTextureSettings();
+@@ -374,7 +396,9 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
+         importer.SetPlatformTextureSettings(settings);
+         importer.SaveAndReimport();
+         var refreshed = AssetImporter.GetAtPath(path) as TextureImporter;
+-        if (refreshed == null || EffectiveLimit(refreshed, platform) != limit)
++        if (refreshed == null || EffectiveLimit(refreshed, platform) != limit ||
++            (ground && (!refreshed.mipmapEnabled || refreshed.ignoreMipmapLimit ||
++                refreshed.mipmapLimitGroupName != JourneyGraphicsSettings.GroundGroup)))
+             throw new BuildFailedException("Another import rule prevented the configured Journey texture exception: " + path);
+     }
+ 
+diff --git a/Assets/Game/Scripts/JourneyGraphicsSettings.cs b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+index adde90f61002e944d5a40eed726e43f199e5c321..1f1a536318e17226d48a0d276abc5e16574f1404 100644
+--- a/Assets/Game/Scripts/JourneyGraphicsSettings.cs
++++ b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+@@ -43,7 +43,11 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+     [SerializeField, Min(10f)] private float mediumDetailDistance = 25f;
+     [SerializeField, Range(0f, 1f)] private float mediumDetailDensity = 0.2f;
+     [SerializeField, Min(0f)] private float mediumShadowDistance = 25f;
+-    [SerializeField, Range(0.5f, 1f)] private float mediumRenderScale = 0.8f;
++    [SerializeField] private Button veryLowQualityButton;
++    public int Profile { get; private set; }
++    public string ProfileName => Profile == 2 ? "Very Low" : Profile == 1 ? "Medium" : "High";
++    public const string GroundGroup = "JourneyGround2048";
++    private JourneyPerformanceMonitor monitor;
+     [SerializeField] private bool mediumDisablesTerrainShadows = true;
+ 
+     private readonly List<TerrainSnapshot> terrainSnapshots = new List<TerrainSnapshot>();
+@@ -89,12 +93,14 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+     {
+         CacheOriginalSettings();
+         if (!TryGetComponent<JourneyPerformanceMonitor>(out _)) gameObject.AddComponent<JourneyPerformanceMonitor>();
++        monitor = GetComponent<JourneyPerformanceMonitor>();
+         ResolveButtons();
++        if (mediumQualityButton && highQualityButton)
++            veryLowQualityButton = monitor.CreateQualityControls(this, highQualityButton, mediumQualityButton, veryLowQualityButton);
+         initialized = true;
+         animationPauseDistance = UnifiedAnimationSleepDistance;
+ 
+-        bool savedMedium = PlayerPrefs.GetInt(PreferenceKey, 1) == 1;
+-        ApplyMode(savedMedium, false);
++        ApplyMode(Mathf.Clamp(PlayerPrefs.GetInt(PreferenceKey, 1), 0, 2), false);
+     }
+ 
+     private void OnEnable()
+@@ -137,6 +143,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+ 
+     private void OnDisable()
+     {
++        if (veryLowQualityButton) veryLowQualityButton.onClick.RemoveListener(SelectVeryLowQuality);
+         SceneManager.sceneLoaded -= SceneAdded;
+         if (current == this) current = null;
+         RestoreManaged();
+@@ -146,22 +153,27 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+ 
+     public void SelectHighQuality()
+     {
+-        ApplyMode(false, true);
++        ApplyMode(0, true);
+     }
+ 
+     public void SelectMediumQuality()
+     {
+-        ApplyMode(true, true);
++        ApplyMode(1, true);
+     }
+ 
+     public void ToggleQuality()
+     {
+-        ApplyMode(!mediumMode, true);
++        ApplyMode(mediumMode ? 0 : 1, true);
+     }
+ 
+-    private void ApplyMode(bool useMedium, bool savePreference)
++    public void SelectVeryLowQuality() => ApplyMode(2, true);
++
++    private void ApplyMode(int profile, bool savePreference)
+     {
+-        GetComponent<JourneyPerformanceMonitor>()?.BeforeQualityChange();
++        monitor.BeforeQualityChange();
++        monitor.ReleasePlayerOptions();
++        Profile = profile;
++        bool useMedium = profile != 0;
+         mediumMode = useMedium;
+         nextAnimationScanTime = 0f;
+ 
+@@ -176,11 +188,19 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+ 
+         GetComponent<JourneyTreeQuality>()?.Apply(useMedium);
+         SetHighQualityOnlyObjectsActive(!useMedium);
++        if (TextureMipmapLimitGroups.HasGroup(GroundGroup))
++        {
++            var settings = QualitySettings.GetTextureMipmapLimitSettings(GroundGroup);
++            settings.limitBiasMode = TextureMipmapLimitBiasMode.OverrideGlobalLimit;
++            settings.limitBias = profile == 2 ? 1 : 0;
++            QualitySettings.SetTextureMipmapLimitSettings(GroundGroup, settings);
++        }
++        monitor.ApplyPlayerOptions(this);
+         RefreshButtonState();
+ 
+         if (savePreference)
+         {
+-            PlayerPrefs.SetInt(PreferenceKey, useMedium ? 1 : 0);
++            PlayerPrefs.SetInt(PreferenceKey, profile);
+             PlayerPrefs.Save();
+         }
+     }
+@@ -217,7 +237,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+         if (highQualityButton == null)
+             highQualityButton = FindButton("Near", "High", "High Quality", "با کیفیت");
+         if (mediumQualityButton == null)
+-            mediumQualityButton = FindButton("Away", "Medium", "Medium Quality", "کیفیت متوسط");
++            mediumQualityButton = FindButton("Low Quality", "Away", "Medium", "Medium Quality", "کیفیت متوسط");
+     }
+ 
+     private bool rebuildCache;
+@@ -389,6 +409,11 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+ 
+     private void SubscribeButtons()
+     {
++        if (veryLowQualityButton)
++        {
++            veryLowQualityButton.onClick.RemoveListener(SelectVeryLowQuality);
++            veryLowQualityButton.onClick.AddListener(SelectVeryLowQuality);
++        }
+         if (highQualityButton != null)
+         {
+             highQualityButton.onClick.RemoveListener(SelectHighQuality);
+@@ -410,7 +435,7 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+         QualitySettings.antiAliasing = 0;
+         QualitySettings.lodBias = Mathf.Min(highLodBias, 0.75f);
+ 
+-        if (pipelineAsset != null) pipelineAsset.renderScale = mediumRenderScale;
++        if (pipelineAsset != null) pipelineAsset.renderScale = Profile == 2 ? 0.4f : 0.5f;
+ 
+         foreach (Terrain terrain in GetTargetTerrains())
+         {
+@@ -494,17 +519,21 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+ 
+     private void SetHighQualityOnlyObjectsActive(bool active)
+     {
++        foreach (var v in FindObjectsByType<Volume>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            if (v.gameObject.scene == gameObject.scene && v.name == "Global Volume")
++                v.gameObject.SetActive(Profile != 2);
+         if (highQualityOnlyObjects == null) return;
+         foreach (GameObject item in highQualityOnlyObjects)
+         {
+-            if (item != null) item.SetActive(active);
++            if (item != null) item.SetActive(item.name == "Global Volume" ? Profile != 2 : active);
+         }
+     }
+ 
+     private void RefreshButtonState()
+     {
+         if (highQualityButton != null) highQualityButton.interactable = mediumMode;
+-        if (mediumQualityButton != null) mediumQualityButton.interactable = !mediumMode;
++        if (mediumQualityButton != null) mediumQualityButton.interactable = Profile != 1;
++        if (veryLowQualityButton) veryLowQualityButton.interactable = Profile != 2;
+     }
+ 
+     private sealed class TerrainSnapshot
+diff --git a/Assets/Game/Scripts/JourneyPerformanceMonitor.cs b/Assets/Game/Scripts/JourneyPerformanceMonitor.cs
+index cb85b9b82b483e046952c70ec6efd68f2047f42b..441fea3ba6d8a223ba3359340945e11535428be1 100644
+--- a/Assets/Game/Scripts/JourneyPerformanceMonitor.cs
++++ b/Assets/Game/Scripts/JourneyPerformanceMonitor.cs
+@@ -22,7 +22,8 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+     Font font;
+     int taps;
+     double lastTap;
+-    bool visible, recording, skipFrame, firstMedium, mixed;
++    bool visible, recording, skipFrame, mixed;
++    string firstProfile;
+     ProfilerRecorder triangles, draws, passes, memory;
+     readonly FrameTiming[] timings = new FrameTiming[1];
+     FrameStats total, window;
+@@ -78,7 +79,16 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+ 
+     void Awake() => graphics = GetComponent<JourneyGraphicsSettings>();
+ 
+-    void Start() => FindStars();
++    void Start()
++    {
++        FindStars();
++        if (graphics && playerOwner == this && playerOff.Count > 0)
++        {
++            // Re-scan after scene Awake/OnEnable has spawned gameplay actors and FX.
++            ReleasePlayerOptions();
++            ApplyPlayerOptions(graphics);
++        }
++    }
+ 
+     void FindStars()
+     {
+@@ -134,7 +144,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+     {
+         if (ToggleRequested())
+         {
+-            if (visible) Hide(); else Show();
++            if (visible) Hide(); else if (!advanced || !advanced.gameObject.activeInHierarchy) Show();
+             return;
+         }
+         if (!visible) return;
+@@ -145,7 +155,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+         if (dt <= 0) return;
+         total.Add(dt);
+         window.Add(dt);
+-        mixed |= firstMedium != graphics.IsMediumMode;
++        mixed |= firstProfile != graphics.ProfileName;
+         if (recording && total.Seconds >= 60) Finish("60s");
+         else if (window.Seconds >= 0.5) Refresh();
+     }
+@@ -178,7 +188,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+         total.Clear();
+         window.Clear();
+         mixed = false;
+-        firstMedium = graphics.IsMediumMode;
++        firstProfile = graphics.ProfileName;
+         skipFrame = true;
+         mainSum = renderSum = gpuSum = 0;
+         mainN = renderN = gpuN = 0;
+@@ -204,7 +214,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+     }
+ 
+     void OnDisable() => Hide();
+-    void OnDestroy() { if (overlay) Destroy(overlay.gameObject); }
++    void OnDestroy() { Hide(); ReleasePlayerOptions(); if (overlay) Destroy(overlay.gameObject); }
+     void OnApplicationPause(bool paused)
+     {
+         if (paused && visible)
+@@ -217,7 +227,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+         taps = 0;
+     }
+ 
+-    string Mode => mixed ? "Mixed" : firstMedium ? "Medium" : "High";
++    string Mode => mixed ? "Mixed" : firstProfile;
+     static string N(double n) => n.ToString("0.0", Inv);
+     static string Ms(double n) => n > 0 && !double.IsInfinity(n) ? N(n) : "N/A";
+     static long Read(ProfilerRecorder r) => r.Valid && r.Count > 0 ? r.LastValue : -1;
+@@ -239,7 +249,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+         string tri = Count(Read(triangles)), dc = Count(Read(draws)), sp = Count(Read(passes));
+         long bytes = Read(memory);
+         string ram = bytes > 0 ? N(bytes / 1048576.0) : "N/A";
+-        string quality = graphics.IsMediumMode ? "Medium" : "High";
++        string quality = graphics.ProfileName;
+         title.text = "FPS  " + N(fps) + "     /     " + quality;
+         title.color = fps >= 50 ? new Color(.4f, 1, .6f) : fps >= 30 ? Color.yellow :
+             fps >= 20 ? new Color(1, .58f, .15f) : new Color(1, .32f, .32f);
+@@ -315,7 +325,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+         noticeUntil = Time.realtimeSinceStartupAsDouble + 12;
+         total.Clear();
+         window.Clear();
+-        firstMedium = graphics.IsMediumMode;
++        firstProfile = graphics.ProfileName;
+         mixed = false;
+         skipFrame = true;
+     }
+@@ -393,11 +403,224 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+         BuildTools();
+     }
+ 
++    // Player options outlive the diagnostics overlay. Always undo diagnostic changes first.
++    static JourneyPerformanceMonitor playerOwner;
++    readonly Dictionary<Test, List<Action>> playerOff = new Dictionary<Test, List<Action>>();
++    readonly Dictionary<Test, Button> playerButtons = new Dictionary<Test, Button>();
++    RectTransform advanced;
++    Button template, resolution;
++    readonly float[] playerScales = { 0, .4f, .5f, .65f, .8f, 1f };
++    int customScale;
++    float baseScale;
++    UniversalRenderPipelineAsset customAsset;
++
++    void SetPlayerScale()
++    {
++        if (customAsset) customAsset.renderScale = baseScale;
++        customAsset = null;
++        if (customScale == 0 || !Pipeline) return;
++        customAsset = Pipeline;
++        baseScale = customAsset.renderScale;
++        customAsset.renderScale = playerScales[customScale];
++    }
++    string PlayerKey => "JourneyOfLight.Graphics.Off.v1." + graphics.Profile;
++    int preference;
++    static int Bit(Test t) => 1 << (int)t;
++    static readonly Test[] Options = { Test.MiniMap, Test.Animals, Test.Trees, Test.Grass,
++        Test.Bushes, Test.Shadows, Test.PostFX, Test.Particles };
++
++    static void Place(Button b, float x, float y, float w, float h)
++    {
++        var rect = (RectTransform)b.transform;
++        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
++        rect.anchoredPosition = new Vector2(x, y);
++        rect.sizeDelta = new Vector2(w, h);
++        rect.localScale = Vector3.one;
++    }
++
++    static void Caption(Button b, string fa, string en, string ar)
++    {
++        var text = b.GetComponentInChildren<TMPro.TMP_Text>(true);
++        if (!text) return;
++        var tr = text.GetComponent<JourneyLocalizedText>();
++        if (!tr) tr = text.gameObject.AddComponent<JourneyLocalizedText>();
++        tr.target = text;
++        tr.persian = fa;
++        tr.english = en;
++        tr.arabic = ar;
++        tr.Refresh();
++        text.enableAutoSizing = true;
++        text.fontSizeMin = 16;
++        text.fontSizeMax = 35;
++    }
++
++    Button CloneControl(Transform parent, string id, float x, float y, float w, float h,
++        UnityEngine.Events.UnityAction clicked)
++    {
++        var b = Instantiate(template, parent, false);
++        b.name = id;
++        b.onClick = new Button.ButtonClickedEvent();
++        if (clicked != null) b.onClick.AddListener(clicked);
++        b.interactable = true;
++        Place(b, x, y, w, h);
++        b.gameObject.SetActive(true);
++        return b;
++    }
++
++    internal Button CreateQualityControls(JourneyGraphicsSettings settings, Button high, Button low, Button veryLow)
++    {
++        graphics = settings;
++        template = low;
++        Transform group = low.transform.parent;
++        if (!veryLow)
++            foreach (var b in group.GetComponentsInChildren<Button>(true))
++                if (b.name.Replace(" ", "").Equals("VeryLowQuality", StringComparison.OrdinalIgnoreCase))
++                { veryLow = b; break; }
++        if (!veryLow) veryLow = CloneControl(group, "Very Low Quality", 0, -133, 365, 121, null);
++        Place(high, 0, 142, 365, 121);
++        Place(low, 0, 4, 365, 121);
++        Place(veryLow, 0, -134, 365, 121);
++        veryLow.gameObject.SetActive(true);
++        Caption(veryLow, "کیفیت خیلی پایین", "Very Low Quality", "جودة منخفضة جدا");
++        var open = CloneControl(group, "Advanced Graphics", 0, -281, 425, 121, () => {
++            if (visible) Hide();
++            advanced.SetAsLastSibling();
++            advanced.gameObject.SetActive(true);
++            PaintPlayer();
++        });
++        Caption(open, "تنظیمات تخصصی", "Advanced Settings", "إعدادات متقدمة");
++
++        // Attached to page two so existing page navigation and menu visibility still apply.
++        advanced = new GameObject("Advanced Graphics Panel", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
++        advanced.SetParent(group.parent, false);
++        advanced.anchorMin = Vector2.zero;
++        advanced.anchorMax = Vector2.one;
++        advanced.offsetMin = advanced.offsetMax = Vector2.zero;
++        advanced.GetComponent<Image>().color = new Color(.015f, .07f, .12f, .97f);
++        advanced.gameObject.SetActive(false);
++        var content = Box("Settings", advanced, 0, 0, 1120, 820);
++        content.anchorMin = content.anchorMax = content.pivot = Vector2.one * .5f;
++        content.anchoredPosition = Vector2.zero;
++        int i = 0;
++        foreach (var item in Options)
++        {
++            Test key = item;
++            playerButtons[key] = CloneControl(content, "Option " + item, i % 2 == 0 ? 264 : -264,
++                212 - (i / 2) * 131, 490, 113, () => FlipPlayer(key));
++            i++;
++        }
++        resolution = CloneControl(content, "Render scale", 0, 340, 610, 100, () => {
++            BeforeQualityChange();
++            customScale = (customScale + 1) % playerScales.Length;
++            SetPlayerScale();
++            PlayerPrefs.SetInt(PlayerKey + ".Scale", customScale);
++            PlayerPrefs.Save();
++            PaintPlayer();
++        });
++        var reset = CloneControl(content, "Restore profile", 264, -330, 490, 120, () => {
++            PlayerPrefs.DeleteKey(PlayerKey);
++            PlayerPrefs.DeleteKey(PlayerKey + ".Scale");
++            PlayerPrefs.Save();
++            BeforeQualityChange();
++            ReleasePlayerOptions();
++            ApplyPlayerOptions(graphics);
++        });
++        Caption(reset, "بازنشانی این کیفیت", "Reset this profile", "إعادة ضبط الجودة");
++        var back = CloneControl(content, "Close advanced", -264, -330, 490, 120,
++            () => advanced.gameObject.SetActive(false));
++        Caption(back, "بازگشت", "Back", "رجوع");
++        return veryLow;
++    }
++
++    void PaintPlayer()
++    {
++        if (!advanced || !graphics || !resolution) return;
++        Caption(resolution, "مقیاس رندر " + ScaleText + (customScale == 0 ? " (پیش‌فرض)" : ""),
++            "Render scale " + ScaleText + (customScale == 0 ? " (Default)" : ""),
++            "دقة العرض " + ScaleText + (customScale == 0 ? " (افتراضي)" : ""));
++        Rect area = advanced.rect;
++        if (area.width > 0 && area.height > 0)
++            advanced.GetChild(0).localScale = Vector3.one * Mathf.Min(area.width / 1150f, area.height / 850f);
++        string[] fa = { "نقشه", "حیوانات (این اجرا)", "درخت‌ها", "علف‌ها", "بوته‌ها", "سایه‌ها", "جلوه‌های تصویر", "ذرات" };
++        string[] ar = { "الخريطة", "الحيوانات (مؤقت)", "الأشجار", "العشب", "الشجيرات", "الظلال", "مؤثرات الصورة", "الجسيمات" };
++        for (int i = 0; i < Options.Length; ++i)
++        {
++            var key = Options[i];
++            Button b = playerButtons[key];
++            bool locked = key == Test.Trees && graphics.Profile == 2;
++            bool off = locked || (preference & Bit(key)) != 0;
++            b.interactable = !locked;
++            Caption(b, fa[i] + (off ? "  |  خاموش" : "  |  پیش‌فرض"),
++                (key == Test.Animals ? "Animals (session)" : key.ToString()) + (off ? "  |  Off" : "  |  Default"),
++                ar[i] + (off ? "  |  إيقاف" : "  |  افتراضي"));
++            if (b.targetGraphic) b.targetGraphic.color = off ? new Color(1f,.68f,.48f) : Color.white;
++        }
++    }
++
++    void FlipPlayer(Test key)
++    {
++        if (key == Test.Trees && graphics.Profile == 2) return;
++        BeforeQualityChange();
++        bool requested = (preference & Bit(key)) == 0;
++        if (requested) preference |= Bit(key); else preference &= ~Bit(key);
++        ApplyOption(key, requested);
++        // A new session must never begin with animal quests suspended.
++        PlayerPrefs.SetInt(PlayerKey, preference & ~Bit(Test.Animals));
++        PlayerPrefs.Save();
++        PaintPlayer();
++    }
++
++    void ApplyOption(Test key, bool disable)
++    {
++        if (playerOff.TryGetValue(key, out var old))
++        {
++            if (disable) return;
++            playerOff.Remove(key);
++            UndoChanges(old);
++        }
++        if (!disable) return;
++        var list = new List<Action>();
++        try
++        {
++            DisableFeature(key, list, true);
++            playerOff.Add(key, list);
++        }
++        catch (Exception ex)
++        {
++            UndoChanges(list);
++            preference &= ~Bit(key);
++            Debug.LogException(ex);
++        }
++    }
++
++    internal void ApplyPlayerOptions(JourneyGraphicsSettings settings)
++    {
++        graphics = settings;
++        playerOwner = this;
++        customScale = Mathf.Clamp(PlayerPrefs.GetInt(PlayerKey + ".Scale", 0), 0, playerScales.Length - 1);
++        SetPlayerScale();
++        preference = PlayerPrefs.GetInt(PlayerKey, 0) & ~Bit(Test.Animals);
++        foreach (var key in Options)
++            if ((preference & Bit(key)) != 0 || (key == Test.Trees && graphics.Profile == 2))
++                ApplyOption(key, true);
++        PaintPlayer();
++    }
++
++    internal void ReleasePlayerOptions()
++    {
++        if (customAsset) customAsset.renderScale = baseScale;
++        customAsset = null;
++        if (playerOwner == this) playerOwner = null;
++        foreach (var item in playerOff) UndoChanges(item.Value);
++        playerOff.Clear();
++    }
++
+     // Overrides live only while this monitor is visible. No changes to PlayerPrefs or TerrainData.
+     enum Test { Terrain, Trees, Grass, Bushes, Water, MiniMap, Shadows, PostFX, Enemies, Animals, Particles, Cameras }
+     static JourneyPerformanceMonitor owner;
+     internal static bool EnemiesPaused => owner && owner.changes.ContainsKey(Test.Enemies);
+-    internal static bool AnimalsPaused => owner && owner.changes.ContainsKey(Test.Animals);
++    internal static bool AnimalsPaused => (owner && owner.changes.ContainsKey(Test.Animals)) ||
++        (playerOwner && playerOwner.playerOff.ContainsKey(Test.Animals));
+     readonly Dictionary<Test, List<Action>> changes = new Dictionary<Test, List<Action>>();
+     readonly Dictionary<Test, Text> switches = new Dictionary<Test, Text>();
+     readonly float[] scales = { .5f, .65f, .8f, 1f };
+@@ -416,7 +639,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+     {
+         var result = new StringBuilder();
+         foreach (var pair in switches)
+-            if (changes.ContainsKey(pair.Key))
++            if (changes.ContainsKey(pair.Key) || playerOff.ContainsKey(pair.Key))
+             {
+                 if (result.Length > 0) result.Append('+');
+                 result.Append(pair.Key);
+@@ -471,7 +694,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+             Mark(presets[i], Pipeline && Mathf.Approximately(scales[i], Pipeline.renderScale));
+         foreach (var pair in switches)
+         {
+-            bool off = changes.ContainsKey(pair.Key);
++            bool off = changes.ContainsKey(pair.Key) || playerOff.ContainsKey(pair.Key);
+             string name = pair.Key == Test.Cameras ? "Extra cams" : pair.Key.ToString();
+             pair.Value.text = name + (off ? " OFF" : "");
+             Mark(pair.Value, off);
+@@ -509,6 +732,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+     void ToggleTest(Test key)
+     {
+         if (recording) return;
++        if (playerOff.ContainsKey(key)) { status.text = key + " already off in settings"; return; }
+         if (changes.TryGetValue(key, out var list))
+         {
+             changes.Remove(key);
+@@ -550,6 +774,9 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+         BeginLive("Quality changed / tests reset");
+     }
+ 
++    T[] Targets<T>(bool player) where T : Component => FindObjectsByType<T>(
++        player ? FindObjectsInactive.Include : FindObjectsInactive.Exclude, FindObjectsSortMode.None);
++
+     T[] All<T>() where T : Component => FindObjectsByType<T>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+ 
+     static bool Matches(Transform t, Test key)
+@@ -586,7 +813,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+         r.forceRenderingOff = true;
+     }
+ 
+-    void DisableFeature(Test key, List<Action> undo)
++    void DisableFeature(Test key, List<Action> undo, bool player = false)
+     {
+         switch (key)
+         {
+@@ -595,9 +822,9 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+             case Test.Trees:
+             case Test.Bushes:
+             case Test.Water:
+-                foreach (var t in All<Terrain>())
++                foreach (var t in Targets<Terrain>(player))
+                 {
+-                    if (!t.enabled) continue;
++                    if (!player && !t.enabled) continue;
+                     if (key == Test.Terrain && t.drawHeightmap)
+                     {
+                         undo.Add(() => { if (t) t.drawHeightmap = true; });
+@@ -617,11 +844,11 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+                     }
+                 }
+                 if (key != Test.Terrain)
+-                    foreach (var r in All<MeshRenderer>())
++                    foreach (var r in Targets<MeshRenderer>(player))
+                         if (Matches(r.transform, key)) Suppress(r, undo);
+                 break;
+             case Test.MiniMap:
+-                foreach (var map in All<JourneyMinimap>())
++                foreach (var map in Targets<JourneyMinimap>(player))
+                 {
+                     if (!map.enabled) continue;
+                     var root = map.rootUI;
+@@ -650,7 +877,7 @@ public sealed class JourneyPerformanceMonitor : MonoBehaviour
+                 }
+                 break;
+             case Test.PostFX:
+-                foreach (var data in All<UniversalAdditionalCameraData>())
++                foreach (var data in Targets<UniversalAdditionalCameraData>(player))
+                 {
+                     if (!data.renderPostProcessing) continue;
+                     undo.Add(() => { if (data) data.renderPostProcessing = true; });

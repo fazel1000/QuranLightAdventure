@@ -14,6 +14,7 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
 {
     internal const int MaximumTextureSize = 1024;
     private const int MainTerrainTextureSize = 2048;
+    private static readonly HashSet<string> GroundTextures = new HashSet<string>(StringComparer.Ordinal);
     private const string TerrainGuid = "aa400634e1f2a3640903e697800a12d7";
     private const string Backups = "Library/JourneyTextureBuildBackup";
     internal const string ModelMarkers = "Library/JourneyTextureBuildModelImports";
@@ -71,6 +72,8 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
             Notes.Clear();
             BuildLimits.Clear();
             ReadConfiguredLimits(true);
+            if (GroundTextures.Count > 0 && !TextureMipmapLimitGroups.HasGroup(JourneyGraphicsSettings.GroundGroup))
+                TextureMipmapLimitGroups.CreateGroup(JourneyGraphicsSettings.GroundGroup);
             string[] initial = BuildDependencies(requestedScenes);
             JourneyPlayerNormalBuildPolicy.Collect(initial, Notes);
             string platform = PlatformName(report.summary.platform);
@@ -305,6 +308,7 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
     private static void ReadConfiguredLimits(bool logMissingTerrain)
     {
         ConfiguredLimits.Clear();
+        GroundTextures.Clear();
         // Keep the original configurable Terrain GUID and fallback intact.
         string terrainPath = AssetDatabase.GUIDToAssetPath(JourneyTerrainBuildSettings.instance.ResolveGuid(TerrainGuid));
         var terrainData = string.IsNullOrEmpty(terrainPath) ? null : AssetDatabase.LoadAssetAtPath<TerrainData>(terrainPath);
@@ -314,7 +318,11 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
             {
                 if (!layer || !layer.diffuseTexture) continue;
                 string path = AssetDatabase.GetAssetPath(layer.diffuseTexture);
-                if (EditableAsset(path)) ConfiguredLimits[path] = MainTerrainTextureSize;
+                if (EditableAsset(path))
+                {
+                    GroundTextures.Add(path);
+                    ConfiguredLimits[path] = MainTerrainTextureSize;
+                }
             }
         }
         else if (logMissingTerrain)
@@ -324,6 +332,7 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
         }
         // A selected individual texture can override the general or terrain limit.
         JourneyTerrainBuildSettings.instance.AddTextureSizeExceptions(ConfiguredLimits);
+        foreach (var ground in GroundTextures) ConfiguredLimits[ground] = MainTerrainTextureSize;
     }
 
     private static int ResolveLimit(string path, TextureImporter importer, string platform, out string reason)
@@ -362,8 +371,21 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
     private static void ApplyConfiguredLimit(string path, TextureImporter importer, string platform, int limit)
     {
         var settings = importer.GetPlatformTextureSettings(platform);
-        if (settings.overridden && settings.maxTextureSize == limit) return;
+        bool ground = GroundTextures.Contains(path) && limit == MainTerrainTextureSize;
+        if (ground)
+        {
+            importer.GetSourceTextureWidthAndHeight(out int w, out int h);
+            ground = Mathf.Max(w, h) > MaximumTextureSize;
+        }
+        if (!ground && settings.overridden && settings.maxTextureSize == limit) return;
         Backup(path + ".meta");
+        if (ground)
+        {
+            importer.mipmapEnabled = true;
+            importer.ignoreMipmapLimit = false;
+            importer.mipmapLimitGroupName = JourneyGraphicsSettings.GroundGroup;
+            Notes.Add("Main terrain diffuse group 2048 / 1024: " + path);
+        }
         if (!settings.overridden)
         {
             settings = importer.GetDefaultPlatformTextureSettings();
@@ -374,7 +396,9 @@ internal sealed class JourneyTextureBuildOptimization : BuildPlayerProcessor, IP
         importer.SetPlatformTextureSettings(settings);
         importer.SaveAndReimport();
         var refreshed = AssetImporter.GetAtPath(path) as TextureImporter;
-        if (refreshed == null || EffectiveLimit(refreshed, platform) != limit)
+        if (refreshed == null || EffectiveLimit(refreshed, platform) != limit ||
+            (ground && (!refreshed.mipmapEnabled || refreshed.ignoreMipmapLimit ||
+                refreshed.mipmapLimitGroupName != JourneyGraphicsSettings.GroundGroup)))
             throw new BuildFailedException("Another import rule prevented the configured Journey texture exception: " + path);
     }
 
