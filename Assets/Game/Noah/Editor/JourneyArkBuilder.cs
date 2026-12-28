@@ -13,19 +13,9 @@ using Object = UnityEngine.Object;
 
 internal static class JourneyArkBuilder
 {
-    const string Dir = "Assets/Game/Noah/Baked/";
-    const string Source = "Assets/Game/Noah/Editor/Shipyard.bytes";
+    const string Dir = "Assets/Game/Noah/BakedV3/";
+    const string Source = "Assets/Game/Noah/Editor/ShipyardV3.bytes";
     static readonly Dictionary<string,Mesh> meshes = new Dictionary<string,Mesh>();
-    static readonly Vector3[] stations = new Vector3[8];
-    static readonly Vector3[] joints = {
-        Vector3.zero,new Vector3(0,.91f,0),new Vector3(0,1.49f,0),
-        new Vector3(-.3f,1.39f,0),new Vector3(-.32f,1.07f,0),
-        new Vector3(.3f,1.39f,0),new Vector3(.32f,1.07f,0),
-        new Vector3(-.131f,.87f,0),new Vector3(-.136f,.483f,0),
-        new Vector3(.131f,.87f,0),new Vector3(.136f,.483f,0)
-    };
-    static readonly int[] parent = {-1,0,1,1,3,1,5,0,7,0,9};
-    static readonly string[] jointNames = {"Root","Chest","Head","Shoulder L","Elbow L","Shoulder R","Elbow R","Hip L","Knee L","Hip R","Knee R"};
     static Material paint, light;
 
     static T Store<T>(T item,string name) where T : Object
@@ -41,7 +31,7 @@ internal static class JourneyArkBuilder
 
     static void Bake()
     {
-        if(!AssetDatabase.IsValidFolder(Dir.TrimEnd('/'))) AssetDatabase.CreateFolder("Assets/Game/Noah","Baked");
+        if(!AssetDatabase.IsValidFolder(Dir.TrimEnd('/'))) AssetDatabase.CreateFolder("Assets/Game/Noah","BakedV3");
         var lit=Shader.Find("Universal Render Pipeline/Simple Lit");
         if(!lit) lit=Shader.Find("Universal Render Pipeline/Lit");
         var flat=Shader.Find("Universal Render Pipeline/Unlit");
@@ -55,7 +45,7 @@ internal static class JourneyArkBuilder
             File.WriteAllBytes(path,reader.ReadBytes(reader.ReadInt32()));
             AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
             var imp=(TextureImporter)AssetImporter.GetAtPath(path);
-            imp.mipmapEnabled=true; imp.maxTextureSize=512; imp.wrapMode=TextureWrapMode.Clamp;
+            imp.mipmapEnabled=true; imp.maxTextureSize=1024; imp.wrapMode=TextureWrapMode.Clamp;
             imp.sRGBTexture=true; imp.isReadable=false;
             imp.textureCompression=TextureImporterCompression.Compressed;
             imp.SaveAndReimport();
@@ -75,30 +65,17 @@ internal static class JourneyArkBuilder
                 var points=new Vector3[reader.ReadInt32()];
                 var tris=new int[reader.ReadInt32()];
                 var uv=new Vector2[points.Length];
-                bool person=name.StartsWith("Man",StringComparison.Ordinal);
-                var weights=person?new BoneWeight[points.Length]:null;
+                var normals=new Vector3[points.Length];
                 for(int i=0;i<points.Length;i++)
                 {
                     points[i]=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
                     uv[i]=new Vector2(reader.ReadSingle(),reader.ReadSingle());
-                    int b=reader.ReadByte();
-                    if(person)weights[i]=new BoneWeight{boneIndex0=b,weight0=1};
+                    normals[i]=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
                 }
                 for(int i=0;i<tris.Length;i++)tris[i]=reader.ReadInt32();
-                var mesh=new Mesh{name=name,vertices=points,uv=uv,triangles=tris};
-                mesh.RecalculateNormals(); mesh.RecalculateBounds();
-                if(person)
-                {
-                    var bind=new Matrix4x4[joints.Length];
-                    for(int i=0;i<bind.Length;i++)bind[i]=Matrix4x4.Translate(-joints[i]);
-                    mesh.bindposes=bind;mesh.boneWeights=weights;
-                }
+                var mesh=new Mesh{name=name,vertices=points,uv=uv,normals=normals,triangles=tris};
+                mesh.RecalculateBounds();
                 meshes[name]=Store(mesh,name+".asset");
-            }
-            for(int i=0;i<8;i++)
-            {
-                stations[i]=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
-                reader.ReadSingle();
             }
         }
         AssetDatabase.SaveAssets();
@@ -120,25 +97,100 @@ internal static class JourneyArkBuilder
         var tr=Child(host,name,p);
         tr.gameObject.AddComponent<MeshFilter>().sharedMesh=meshes[name];
         var r=tr.gameObject.AddComponent<MeshRenderer>();
-        r.sharedMaterial=name=="Light"?light:paint;
-        Configure(r,name=="Hull");
+        r.sharedMaterial=name=="Veil"?light:paint;
+        Configure(r,false);
         return tr;
     }
-    static JourneyArk.Actor Character(Transform actors,int index)
+    const string Models="Assets/Hodaart/ModularBoysCharacters/";
+    static readonly string[] Skins={
+        "Man_01_Ochre","Ancient flood-era boat builder atlas","Man_03_Sage",
+        "Ivory linen, umber trousers, chestnut vest","Ancient Shepherd Garment Texture Atlas",
+        "Ancient shepherd clothing texture atlas","Man_05_Teal","Man_06_Ivory",
+        "Man_02_Sky","Man_Indigo","Prophet - Color"
+    };
+    static readonly int[] X={-7,7,-21,21,-16,-6,6,12,22,9,-2};
+    static readonly string[] Tools={"Hammer","Saw","Plane","Hammer","Saw","Hammer","Plane","Saw","Hammer","Plank","Staff"};
+    static T Require<T>(string file) where T:Object
     {
-        var root=Child(actors,index==7?"Noah - peace be upon him":"Builder "+(index+1),stations[index]);
-        var rig=new Transform[joints.Length];
-        for(int j=0;j<rig.Length;j++)
-        {
-            int p=parent[j];rig[j]=Child(p<0?root:rig[p],jointNames[j],joints[j]-(p<0?Vector3.zero:joints[p]));
-        }
-        var r=root.gameObject.AddComponent<SkinnedMeshRenderer>();
-        r.sharedMesh=meshes["Man"+index];r.sharedMaterial=paint;r.bones=rig;r.rootBone=rig[0];
-        r.localBounds=new Bounds(Vector3.up*1.06f,new Vector3(2.7f,2.95f,2.9f));
-        r.quality=SkinQuality.Bone1;r.updateWhenOffscreen=false;Configure(r,false);
-        if(index==7) Surface(rig[2],"Light",-joints[2]);
-        return new JourneyArk.Actor{root=root,joints=rig,body=r};
+        var obj=AssetDatabase.LoadAssetAtPath<T>(file);
+        if(!obj)throw new FileNotFoundException("Missing shipyard dependency "+file);
+        return obj;
     }
+    // Cap only workshop copies. Preserve the original Hodaart import settings for the rest of the game.
+    static Texture2D Fabric(string path,int i)
+    {
+        var original=Require<Texture2D>(path);
+        if(Mathf.Max(original.width,original.height)<=1024)return original;
+        string copy=Dir+"Cloth"+i+".png";
+        File.Copy(path,copy,true);
+        AssetDatabase.ImportAsset(copy,ImportAssetOptions.ForceSynchronousImport);
+        var importer=(TextureImporter)AssetImporter.GetAtPath(copy);
+        importer.mipmapEnabled=true;importer.maxTextureSize=1024;importer.isReadable=false;
+        importer.textureCompression=TextureImporterCompression.Compressed;
+        importer.SaveAndReimport();
+        return Require<Texture2D>(copy);
+    }
+    static JourneyArk.Actor Character(Transform actors,int i)
+    {
+        bool elder=i==1 || i==3 || i==4 || i==5;
+        string model=i==10?"Prophet":elder?"Old Man":"Man";
+        var place=new Vector3(X[i],i>=4 && i<9?6.4f:0,i==10?-27:i==9?-23.87f:i<4?-20.6f+.55f*(elder?1.75f/1.1f:1.5f):-14.7f+.55f*(elder?1.75f/1.1f:1.5f));
+        var root=Child(actors,i==10?"Noah - peace be upon him":model+" | "+Tools[i]+" "+i,place);
+        var body=Object.Instantiate(Require<GameObject>(Models+"Models/"+model+".fbx"),root,false);
+        var animator=body.GetComponent<Animator>();
+        if(animator)Object.DestroyImmediate(animator);
+        var rig=body.GetComponentsInChildren<Transform>(true);
+        Transform Bone(string name)
+        {
+            var bone=Array.Find(rig,x=>x.name==name || x.name.EndsWith(":"+name,StringComparison.Ordinal));
+            if(!bone)throw new InvalidOperationException(model+" missing bone "+name);
+            return bone;
+        }
+        var joints=Array.ConvertAll(JourneyArk.Bones, name=>Bone(name));
+        var front=Vector3.ProjectOnPlane(Bone("LeftToeBase").position+Bone("RightToeBase").position-
+            Bone("LeftFoot").position-Bone("RightFoot").position,root.up);
+        body.transform.rotation=Quaternion.FromToRotation(front,root.forward)*body.transform.rotation;
+        float scale=i==10 || elder?1.75f:1.35f;
+        float ratio=scale/(i==10?1.14f:elder?1.1f:.9f);
+        body.transform.localScale=Vector3.one*scale;
+        var r=body.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        var material=new Material(paint){name=Skins[i]};
+        material.SetTexture("_BaseMap",Fabric(Models+"Textures/"+model+"/"+Skins[i]+".png",i));
+        r.sharedMaterial=Store(material,"Cloth"+i+".mat");
+        Configure(r,false);r.quality=SkinQuality.Bone2;r.updateWhenOffscreen=false;
+        var bounds=r.localBounds;bounds.Expand(bounds.size*.52f);r.localBounds=bounds;
+        var tool=Surface(root,Tools[i]);tool.localScale=Vector3.one*ratio;
+        // Curl the gripping fingers toward the palm in the hand's own bind frame.
+        for(int hand=0;hand<2;hand++)
+        {
+            if(hand==0 && i!=9)continue;
+            string prefix=hand==0?"LeftHand":"RightHand";
+            var palm=Bone(prefix);
+            Vector3 inward=Vector3.ProjectOnPlane(-root.up,Bone(prefix+"Middle1").position-palm.position).normalized;
+            Vector3 axis=Vector3.Cross((Bone(prefix+"Middle1").position-palm.position).normalized,inward);
+            foreach(string digit in new[]{"Index","Middle","Ring","Pinky"})
+            for(int phalanx=1;phalanx<=3;phalanx++)
+            {
+                var part=Bone(prefix+digit+phalanx);
+                part.rotation=Quaternion.AngleAxis((i==9?16:phalanx==1?23:43),axis)*part.rotation;
+            }
+        }
+        if(i==10)
+        {
+            var veil=Surface(root,"Veil");
+            veil.localPosition=root.InverseTransformPoint(joints[2].position)+new Vector3(0,.101f,.175f)*ratio;
+            veil.localScale=Vector3.one*ratio;
+            veil.SetParent(joints[2],true);
+        }
+        root.localRotation=Quaternion.Euler(0,i==10?90:180,0);
+        var source=root.gameObject.AddComponent<AudioSource>();
+        source.spatialBlend=.86f;source.rolloffMode=AudioRolloffMode.Linear;
+        source.minDistance=1.5f;source.maxDistance=14;source.playOnAwake=false;
+        return new JourneyArk.Actor{root=root,joints=joints,body=r,ratio=ratio,elder=elder,tool=tool,
+            sound=source,rest=Array.ConvertAll(joints,x=>x.localRotation),hip=joints[0].localPosition,
+            right=Mathf.Sign(root.InverseTransformPoint(joints[6].position).x)};
+    }
+    static AudioClip Sound(string key)=>Require<AudioClip>("Assets/Game/Noah/Audio/"+key+".ogg");
     static void Barrier(Transform root,float x,float y,float z,float w,float h,float d)
     {
         var box=root.gameObject.AddComponent<BoxCollider>();
@@ -166,31 +218,39 @@ internal static class JourneyArkBuilder
         return true;
     }
 
-    [MenuItem("Tools/Journey/Noah/Build shipyard at beach")]
+    [MenuItem("Tools/Journey/Noah/Build or upgrade coastal shipyard V3")]
     static void Build()
     {
         if(EditorApplication.isPlayingOrWillChangePlaymode)return;
         var scene=SceneManager.GetActiveScene();
-        Button low=null;
+        Button low=null;JourneyArk previous=null;
         foreach(var root in scene.GetRootGameObjects())
         {
             var old=root.GetComponentInChildren<JourneyArk>(true);
-            if(old){Selection.activeGameObject=old.gameObject;Debug.Log("Shipyard already exists. Move the selected root or remove it before rebuilding.");return;}
+            if(old)previous=old;
             foreach(var b in root.GetComponentsInChildren<Button>(true))
                 if(b.name=="Low Quality")low=b;
         }
+        if(previous && previous.template)low=previous.template;
         if(!low || !low.GetComponentInChildren<TMPro.TMP_Text>(true))
         {Debug.LogError("Open First Grade of Elementary School with the Low Quality button first.");return;}
-        if(!Spot(out var point,out var yaw))
+        Vector3 point;Quaternion yaw;
+        if(previous)
+        {
+            if(!EditorUtility.DisplayDialog("Replace shipyard?",
+                "Replace the selected scene’s existing shipyard at its current origin? Local changes to its children will be replaced. Undo is available.","Replace","Cancel"))return;
+            point=previous.transform.position;yaw=Quaternion.Euler(0,previous.transform.eulerAngles.y,0);
+        }
+        else if(!Spot(out point,out yaw))
         {EditorUtility.DisplayDialog("Noah","Aim the Scene view at a flat beach or select an empty named ArkPoint at sand level.","OK");return;}
         // Only sample placement. Never modify TerrainData or flatten the beach.
         var terrain=Terrain.activeTerrains;
         float error=0;
         int measured=0;
         for(int k=-4;k<=4;k++)
-        for(int j=-5;j<=-2;j++)
+        for(int j=-8;j<=-4;j++)
         {
-            Vector3 sample=point+yaw*new Vector3(k*4.5f,0,j*4);
+            Vector3 sample=point+yaw*new Vector3(k*6.1f,0,j*4);
             foreach(var ground in terrain)
             {
                 if(!ground || !ground.terrainData)continue;
@@ -201,45 +261,72 @@ internal static class JourneyArkBuilder
                 measured++;break;
             }
         }
-        if((measured<36 || error>.38f) && !EditorUtility.DisplayDialog("Check workshop ground",
+        if((measured<45 || error>.38f) && !EditorUtility.DisplayDialog("Check workshop ground",
             "The work area may be uneven or outside the terrain. Check the gold rectangle before saving. No terrain changes will be made.",
             "Place anyway","Cancel"))return;
         Bake();
-        var go=new GameObject("Noah | Shipyard");
+        var go=new GameObject("Noah | Shipyard V3");
         try
         {
             go.transform.SetPositionAndRotation(point,yaw);
             var a=go.AddComponent<JourneyArk>();a.template=low;
+            a.portrait=Require<Texture2D>("Assets/Game/Noah/ArkPortrait.png");
             var close=Child(go.transform,"Working shipyard",Vector3.zero);
             a.near=close.gameObject;
             a.far=Surface(go.transform,"Distant").gameObject;a.far.SetActive(false);
             Surface(close,"Hull");Surface(close,"Works");Surface(close,"Yard");
-            a.crank=Surface(close,"Crank",new Vector3(1.24f,.97f,-12.1f));
-            a.lift=Surface(close,"Lift",new Vector3(0,5,-7.45f));
-            a.ropes=Surface(close,"Lines",new Vector3(0,5.93f,-7.45f));
-            a.ropes.localScale=new Vector3(1,5.86f,1);
+            if(previous){a.combat=previous.combat;a.siteId=previous.siteId;a.reward=previous.reward;}
+            a.crank=Surface(close,"Crank",new Vector3(1.24f,.97f,-18));
+            a.lift=Surface(close,"Lift",new Vector3(0,5,-18.72f));
+            a.ropes=Surface(close,"Lines",new Vector3(0,5.93f,-18.72f));
+            a.ropes.localScale=new Vector3(1,12.99f,1);
             a.banner=Surface(close,"Flag");a.banner.gameObject.SetActive(false);
             a.bundle=Surface(close,"Bundle");a.bundle.gameObject.SetActive(false);
             a.actors=Child(close,"Crew",Vector3.zero).gameObject;
-            a.people=new JourneyArk.Actor[8];
-            for(int i=0;i<8;i++) a.people[i]=Character(a.actors.transform,i);
+            a.people=new JourneyArk.Actor[11];
+            for(int i=0;i<11;i++)a.people[i]=Character(a.actors.transform,i);
+            a.lumber=new Transform[5];
+            for(int i=0;i<5;i++)a.lumber[i]=Surface(close,"Plank");
             a.chips=Surface(close,"Chip");a.chips.gameObject.SetActive(false);
-            Barrier(go.transform,0,3.7f,0,31,9,10);
+            a.knock=Sound("Hammer");a.mallet=Sound("Mallet");a.saw=Sound("Saw");
+            a.winch=Sound("Winch");a.timber=Sound("Timber");
+            a.speech=new AudioClip[18];
+            for(int lang=0;lang<3;lang++)
+            for(int j=0;j<6;j++)
+            {
+                int index=6*lang+j;
+                if(previous && previous.speech!=null && previous.speech.Length>index)
+                    a.speech[index]=previous.speech[index];
+                string key=(lang==1?"en":lang==0?"fa":"ar")+j;
+                if(!a.speech[index])a.speech[index]=AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Game/Noah/Audio/"+key+".ogg");
+            }
+            Barrier(go.transform,0,5,0,59,11,19);
             foreach(int side in new[]{-1,1})
             {
-                Barrier(go.transform,side*17,4,0,3,9,5);
-                Barrier(go.transform,side*6,.48f,-11.6f,2.64f,1.25f,.95f);
-                Barrier(go.transform,side*5,2,-7,.58f,5,.6f);
+                Barrier(go.transform,side*34,6,0,9,11,13);
+                Barrier(go.transform,side*41,8,0,6,11,6);
+                foreach(int x in new[]{7,21})Barrier(go.transform,side*x,.77f,-20.6f,3.15f,1.55f,1.05f);
             }
-            Barrier(go.transform,0,.66f,-12.1f,2.8f,1.61f,1.15f);
-            Barrier(go.transform,-15,.5f,-12,4.23f,1.17f,1.62f);
-            Barrier(go.transform,13,.5f,-12,4.23f,1.17f,1.62f);
-            Barrier(go.transform,0,1.93f,-8.27f,28.4f,4.84f,2.02f);
-            Barrier(go.transform,-17,.5f,-8,4.25f,1.23f,1.65f);
-            foreach(var p in new[]{new Vector2(-17.9f,-12),new Vector2(-17.3f,-13),new Vector2(10,-12),new Vector2(15.7f,-11.4f),new Vector2(-4,-11.3f),new Vector2(7.95f,-12.4f)})
-                Barrier(go.transform,p.x,.5f,p.y,.86f,1.2f,.86f);
+            Barrier(go.transform,0,.66f,-20.6f,2.8f,1.61f,1.15f);
+            Barrier(go.transform,-15,.5f,-20.6f,4.23f,1.17f,1.62f);
+            Barrier(go.transform,14,.5f,-20.6f,4.23f,1.17f,1.62f);
+            Barrier(go.transform,0,3,-14.28f,56.4f,6.4f,2.46f);
+            Barrier(go.transform,0,6.30f,-16.65f,56.4f,.20f,2.36f);
+            Barrier(go.transform,0,7.12f,-15.23f,56.4f,1.48f,.16f);
+            Barrier(go.transform,0,7.04f,-17.78f,18.42f,1.38f,.12f);
+            foreach(int side in new[]{-1,1})
+            {
+                Barrier(go.transform,19.4f*side,7.04f,-17.78f,17.21f,1.38f,.12f);
+                Barrier(go.transform,28*side,7.04f,-16.55f,.18f,1.38f,2.58f);
+                Barrier(go.transform,10*side,2.95f,-18.43f,1.48f,5.9f,1.73f);
+                Barrier(go.transform,side<0?9:18.45f,.54f,-24.5f,3.36f,1.08f,.77f);
+            }
+            foreach(float x in new[]{-17.7f,-18.4f,-12.4f,17,18,4})
+                Barrier(go.transform,x,.5f,x==-18.4f || x==18?-21.1f:-20.6f,.84f,1.2f,.84f);
             a.Pose(0,0,0);
+            AssetDatabase.SaveAssets();
             Undo.RegisterCreatedObjectUndo(go,"Place Noah shipyard");
+            if(previous)Undo.DestroyObjectImmediate(previous.gameObject);
             Selection.activeGameObject=go;
             EditorSceneManager.MarkSceneDirty(scene);
             Debug.Log("Noah shipyard created. Keep the gold work area on flat dry sand. Save the scene.");
