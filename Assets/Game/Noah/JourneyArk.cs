@@ -20,6 +20,7 @@ public sealed class JourneyArk : MonoBehaviour
         public AudioSource sound;
         [NonSerialized] public float lastPhase;
     }
+    public TimberCrew timberCrew;
     public Actor[] people;
     public GameObject near,far,actors;
     public Transform lift,ropes,banner,bundle,chips,crank;
@@ -184,6 +185,7 @@ public sealed class JourneyArk : MonoBehaviour
         for(int i=0;i<people.Length;i++)
         {
             var a=people[i];
+            if(timberCrew && timberCrew.Owns(i,a.root,t,speaker==i && talkUntil>sim))continue;
             if(i!=9 && !a.root.gameObject.activeSelf)continue;
             if(Application.isPlaying && i<9 && !a.body.isVisible &&
                (player.position-a.root.position).sqrMagnitude>12*12)continue;
@@ -410,6 +412,7 @@ public sealed class JourneyArk : MonoBehaviour
         bool hint=false;
         for(int i=0;i<11;i++)
         {
+            if(timberCrew && i==9){Active(buttons[i].gameObject,false);continue;}
             var a=people[i];var rt=buttons[i];
             var pos=a.root.position;
             var p=view.WorldToScreenPoint(pos+Vector3.up*(1.04f*a.ratio));
@@ -610,7 +613,7 @@ public sealed class JourneyArk : MonoBehaviour
         reading=true;HoldPlayer();
         openedAt=Time.unscaledTime;
         HideUI();Conversation(false);Active(ladderUI,false);Active(book,true);
-        foreach(var actor in people)if(actor.sound.isPlaying)actor.sound.Stop();
+        foreach(var actor in people)if(actor.sound && actor.sound.isPlaying)actor.sound.Stop();
         PaintPage();FitPaper();
     }
     float openedAt;
