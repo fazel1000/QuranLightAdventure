@@ -10,7 +10,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object=UnityEngine.Object;
 
-internal static class TimberArkBuilder
+internal static partial class TimberArkBuilder
 {
     const string Folder="Assets/Game/TimberArk/";
     const string Art="Assets/Hodaart/ModularBoysCharacters/";

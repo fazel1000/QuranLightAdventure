@@ -180,6 +180,113 @@ public sealed class JourneyArk : MonoBehaviour
         a.joints[1].rotation=Quaternion.AngleAxis(bend,axis)*a.joints[1].rotation;
         a.joints[2].rotation=Quaternion.AngleAxis(nod-bend*.43f,axis)*a.joints[2].rotation;
     }
+    [HideInInspector] public bool dawnYard;
+    // Phase windows have zero velocity at the start and the finish.
+    static float Window5(float u,float a,float b,float c,float d)
+        => Ease((u-a)/(b-a))*(1-Ease((u-c)/(d-c)));
+
+    // Two steps along the bench. Each foot stays planted until its own lift window.
+    static void CrossBench(Actor a,int i,float phase)
+    {
+        float home=i==0?-7:i==1?7:i==2?-21:i==3?21:i==4?-27:i==5?-6:i==6?27:i==7?13.6f:-16;
+        float sign=i%2==0?1:-1;
+        float delta=.58f*sign;
+        float outward=Ease((phase-6.84f)/1.22f);
+        float back=Ease((phase-12.78f)/1.02f);
+        float travel=delta*(outward-back);
+        var origin=a.root.localPosition;
+        origin.x=home+travel;
+        a.root.localPosition=origin;
+        for(int leg=0;leg<2;leg++)
+        {
+            int bone=leg==0?9:12;
+            var foot=a.joints[bone+2];
+            var rotation=foot.rotation;
+            var local=a.root.InverseTransformPoint(foot.position);
+            float delay=local.x*sign<0?0:1;
+            float outStep=Ease((phase-6.84f-.61f*delay)/.61f);
+            float inStep=Ease((phase-12.78f-.51f*(1-delay))/.51f);
+            float height=.12f*Mathf.Sin(Mathf.PI*(outStep+inStep));
+            local.x+=travel-delta*(outStep-inStep);
+            local.y+=Mathf.Abs(height);
+            Reach(a,bone,local,Vector3.forward);
+            foot.rotation=rotation;
+        }
+    }
+
+    void Craft5(Actor a,int i,float t)
+    {
+        bool sawyer=i==1 || i==4 || i==7;
+        bool shave=i==2 || i==6;
+        float hand=a.right;
+        float clock=t+i*2.41f;
+        float phase=Mathf.Repeat(clock,15+i*.54f);
+        CrossBench(a,i,phase);
+        float study=Window5(phase,6,6.8f,8.15f,9);
+        float rest=Window5(phase,12,12.74f,13.83f,14.84f);
+        float greet=speaker==i && sim<talkUntil?Ease((sim-talkStart)*4)*Ease((talkUntil-sim)*3):0;
+        float pause=Mathf.Max(study,Mathf.Max(rest,greet));
+        float rate=sawyer?(i==4?.72f:i==7?1.03f:1.29f):shave?(i==6?.58f:.83f):(.64f+i*.042f);
+        float u=Mathf.Repeat(clock*rate,1);
+        float pulse=0.5f-0.5f*Mathf.Cos(u*2*Mathf.PI);
+        float surface=1.61f/a.ratio;
+        float lean,yaw,pitch;
+        var left=new Vector3(-.235f*hand,surface+.025f,.48f);
+        Vector3 grip;
+        if(sawyer)
+        {
+            float draw=(pulse-.5f)*(i==4?.42f:.31f);
+            float angle=i==7?-.11f:i==4?.12f:0;
+            grip=new Vector3((.20f+draw*angle)*hand,surface+.10f,.35f+draw);
+            left.x=-.14f*hand;
+            lean=22+draw*36; yaw=-draw*52*hand; pitch=3+draw*15;
+        }
+        else if(shave)
+        {
+            float push=Window5(u,0,.61f,.66f,1);
+            float lift=Window5(u,.62f,.72f,.91f,1);
+            grip=new Vector3(.11f*hand,surface+.09f+lift*.095f,.22f+.31f*push);
+            left=grip+new Vector3(-.16f*hand,.024f,.085f);
+            lean=16+13*push; yaw=hand*(5-10*push); pitch=-lift*12;
+        }
+        else
+        {
+            // Anticipation, descending swing, contact and a smaller rebound.
+            float swing=Window5(u,.05f,.54f,.61f,.82f)+.14f*Window5(u,.82f,.88f,.9f,.99f);
+            if(i==0 && flash>0 && !wrong)swing=0;
+            float reach=i==8?.29f:i==3?.21f:.18f;
+            grip=new Vector3(hand*(reach+.04f*swing),surface+.115f+(.32f+i*.009f)*swing,.36f-.12f*swing);
+            lean=24-17*swing; yaw=hand*(swing*16-7); pitch=87-93*swing;
+            if(i==5)left=Vector3.Lerp(left,grip+new Vector3(-hand*.135f,-.045f,0),.76f);
+        }
+        float contact=shave?.14f:sawyer?.46f:.82f;
+        if(u>=contact && a.lastPhase<contact && u-a.lastPhase<.25f && pause<.08f)
+            Foley(a,sawyer||shave?saw:i%2==0?knock:mallet,shave?.68f:.88f+.027f*i,shave||sawyer?.23f:.43f);
+        a.lastPhase=u;
+        float breath=Mathf.Sin(clock*2.12f);
+        float shift=.032f*Mathf.Sin(clock*rate*Mathf.PI*2);
+        a.joints[0].localPosition=a.hip;
+        Tilt(a,Mathf.Lerp(lean,3,pause)+breath,9+8*study-13*rest);
+        a.joints[1].rotation=Quaternion.AngleAxis(yaw*(1-pause)+study*12*hand,a.root.up)*a.joints[1].rotation;
+        float glance=rest*(i%2==0?36:-34)+study*12*hand;
+        if(greet>0 && player)
+        {
+            var delta=a.root.InverseTransformPoint(player.position);
+            glance=Mathf.Lerp(glance,Mathf.Clamp(Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,-56,56),greet);
+        }
+        a.joints[2].rotation=Quaternion.AngleAxis(glance,a.root.up)*a.joints[2].rotation;
+        grip=Vector3.Lerp(grip,new Vector3(hand*.31f,1.12f,.24f),pause);
+        left=Vector3.Lerp(left,new Vector3(-hand*.13f+shift,1.32f,.4f),study);
+        var breakPose=i%3==1?new Vector3(-hand*.32f,1.02f,.06f):
+            i%3==0?new Vector3(-hand*.12f+shift,1.56f,.24f):new Vector3(-hand*.49f,1.32f,.35f);
+        left=Vector3.Lerp(left,breakPose,rest);
+        left=Vector3.Lerp(left,new Vector3(-hand*(.35f+.1f*Mathf.Sin(t*8)),1.46f,.35f),greet);
+        a.tool.localPosition=grip*a.ratio;
+        a.tool.localRotation=Quaternion.Euler(Mathf.Lerp(pitch,12,pause),study*hand*25,rest*hand*12);
+        Hand(a,true,grip,Vector3.forward);
+        Hand(a,false,left,new Vector3(0,-.48f+greet*1.6f,1));
+    }
+
     public void Pose(float t,float stride,float motion)
     {
         for(int i=0;i<people.Length;i++)
@@ -198,7 +305,12 @@ public sealed class JourneyArk : MonoBehaviour
             {
                 Step(a,9,stride,motion);Step(a,12,stride+Mathf.PI,motion);
                 float swing=Mathf.Sin(stride)*motion;
-                Tilt(a,4+3*prayer,13*prayer+1.7f*Mathf.Sin(t*1.5f));
+                Tilt(a,4+(dawnYard?7:3)*prayer,13*prayer+1.7f*Mathf.Sin(t*1.5f));
+                if(dawnYard)
+                {
+                    float look=16*Mathf.Sin(.65f*t)*motion*(1-prayer);
+                    j[2].rotation=Quaternion.AngleAxis(look,a.root.up)*j[2].rotation;
+                }
                 var grip=new Vector3(.32f*side,1.02f+motion*.082f*Mathf.Max(0,Mathf.Cos(stride)),.25f+.16f*swing);
                 grip=Vector3.Lerp(grip,new Vector3(.22f*side,1.26f,.36f),prayer);
                 a.tool.localPosition=(grip-Vector3.up*(.24f*prayer))*a.ratio;
@@ -208,6 +320,7 @@ public sealed class JourneyArk : MonoBehaviour
                     new Vector3(-.18f*side,1.32f,.4f),prayer),new Vector3(0,prayer*.95f,1));
                 continue;
             }
+            if(dawnYard){Craft5(a,i,t);continue;}
             bool cut=i==1 || i==4 || i==7;
             bool plane=i==2 || i==6;
             float cycle=Mathf.Repeat(t*(cut?.94f:plane?.72f:.77f+i*.046f)+i*.367f,1);
@@ -443,8 +556,8 @@ public sealed class JourneyArk : MonoBehaviour
         var g=people[10].root;
         Vector3 offset=player.position-g.position;offset.y=0;
         bool listen=offset.sqrMagnitude<16;
-        float period=Mathf.Repeat(sim,28);
-        bool praying=!listen && period>=16 && period<22;
+        float period=Mathf.Repeat(sim,dawnYard?36:28);
+        bool praying=!listen && (dawnYard ? period>=23 && period<31 : period>=16 && period<22);
         prayer=Mathf.MoveTowards(prayer,praying?1:0,dt*1.25f);
         walkBlend=Mathf.MoveTowards(walkBlend,listen || praying?0:1,dt*3);
         // An oval route avoids sudden 180 degree turns at the ends.
