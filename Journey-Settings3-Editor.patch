@@ -1,0 +1,495 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs b/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs
+index 1d13cbba4566f82b81a4657288cc55d9bfda03a2..1cdabcaeda5414e99c4a4f9764478542f0ec17e1 100644
+--- a/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs
+@@ -7,7 +7,12 @@ using UnityEngine.SceneManagement;
+ internal static class JourneyPlatformControlsSetup
+ {
+     [MenuItem("Quran Kids/Controls/Install Desktop and Mobile Controls")]
+-    private static void Install()
++    private static void Install() => Setup(false);
++
++    [MenuItem("Quran Kids/Controls/Create or Show Setting Panel (3)")]
++    private static void ShowPanel() => Setup(true);
++
++    private static void Setup(bool showPanel)
+     {
+         if (EditorApplication.isPlayingOrWillChangePlaymode)
+         { Debug.LogError("Exit Play Mode before installing platform controls."); return; }
+@@ -25,11 +30,42 @@ internal static class JourneyPlatformControlsSetup
+         if (!manager || !canvas)
+         { Debug.LogError("Could not find MenuManager and its gameplay Canvas; no changes made."); return; }
+         var controls = manager.GetComponent<JourneyPlatformControls>();
++        if (showPanel && (!controls || !controls.EditorPage) && canvas.transform.Find("Setting Panel (3)"))
++        {
++            Debug.LogError("Found an unlinked Setting Panel (3). Restore its JourneyPlatformControls references before creating another.", canvas);
++            return;
++        }
++        Undo.IncrementCurrentGroup();
++        int group=Undo.GetCurrentGroup();
++        Undo.SetCurrentGroupName(showPanel ? "Show Setting Panel (3)" : "Install controls");
+         if (!controls) controls = Undo.AddComponent<JourneyPlatformControls>(manager.gameObject);
+-        Undo.RecordObject(controls,"Install desktop/mobile controls");
++        Undo.RegisterCompleteObjectUndo(controls,"Install desktop/mobile controls");
+         controls.gameplayCanvas = canvas;
++        if (showPanel)
++        {
++            if (!controls.EditorPage)
++            {
++                controls.BuildSettingsPreview();
++                if (!controls.EditorPage) { Undo.RevertAllDownToGroup(group); return; }
++                Undo.RegisterCreatedObjectUndo(controls.EditorPage.gameObject,"Create Setting Panel (3)");
++                Undo.RegisterCreatedObjectUndo(controls.EditorNextArrow.gameObject,"Create navigation arrow");
++            }
++            var panel=controls.EditorPage;
++            Undo.RecordObject(panel.gameObject,"Show Setting Panel (3)");
++            panel.gameObject.SetActive(true);
++            if (panel.GetSiblingIndex()!=panel.parent.childCount-1)
++            {
++                Undo.RegisterCompleteObjectUndo(panel.parent,"Bring settings to front");
++                panel.SetAsLastSibling();
++            }
++            Selection.activeGameObject=panel.gameObject;
++            EditorGUIUtility.PingObject(panel.gameObject);
++            if (SceneView.lastActiveSceneView) SceneView.lastActiveSceneView.FrameSelected();
++        }
++        Undo.CollapseUndoOperations(group);
+         EditorUtility.SetDirty(controls);
+         EditorSceneManager.MarkSceneDirty(scene);
++        if (showPanel) return;
+         Selection.activeGameObject = manager.gameObject;
+         Debug.Log("Desktop/Mobile controls installed. Save scene. MenuManager > Journey Platform Controls > Editor Preview: Auto / Mobile / Desktop.");
+     }
+diff --git a/Assets/Game/Scripts/JourneyPlatformControls.cs b/Assets/Game/Scripts/JourneyPlatformControls.cs
+index 0fafac1e464ec6cd004b70ef4255dfaa4f88207a..75124bc9b6db38dca583079268090ebea21b1ab2 100644
+--- a/Assets/Game/Scripts/JourneyPlatformControls.cs
++++ b/Assets/Game/Scripts/JourneyPlatformControls.cs
+@@ -55,8 +55,9 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private float nextLayoutScan;
+     private int lastFootChildCount = -1;
+     private int lastSettingsLanguage = -1;
+-    private RectTransform uiRoot, settingsRoot;
+-    private RTLTextMeshPro settingsTitle, sensitivityText, resolutionText, fullscreenText;
++    private RectTransform uiRoot;
++    [SerializeField,HideInInspector] private RectTransform settingsRoot;
++    [SerializeField,HideInInspector] private RTLTextMeshPro settingsTitle, sensitivityText, resolutionText, fullscreenText;
+     private JourneyLanguageTextStyle fontSource;
+     private int lastLanguage = -1;
+     private readonly Vector2Int[] resolutions = { new Vector2Int(1280,720), new Vector2Int(1366,768), new Vector2Int(1600,900), new Vector2Int(1920,1080), new Vector2Int(2560,1440), new Vector2Int(3840,2160) };
+@@ -110,15 +111,19 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     };
+     private Key[] bindings = (Key[])Factory.Clone();
+     private Key[] draft;
+-    private int listening = -1, mapLanguage = -1, toggleLanguage = -1;
+-    private bool mapOpen, guideWasOpen;
++    private int listening = -1, mapLanguage = -1;
++    private bool mapOpen;
+     private enum Help { Timed, Pinned, Hidden }
+     private Help helpMode;
+-    private RectTransform toggleRoot, mapPanel;
+-    private RTLTextMeshPro toggleCaption, toggleKey, secondTitle, mapTitle, mapHint, saveText, cancelText, resetText;
+-    private readonly RTLTextMeshPro[] rowNames = new RTLTextMeshPro[Factory.Length];
+-    private readonly RTLTextMeshPro[] rowKeys = new RTLTextMeshPro[Factory.Length];
+-    private readonly Image[] rowCaps = new Image[Factory.Length];
++    [SerializeField,HideInInspector] private RectTransform mapPanel, previousDesktop, backDesktop;
++    [SerializeField,HideInInspector] private bool authoredSettings;
++    private bool wiredSettings;
++    private Color[] baseCap, baseKey, baseResolution;
++    [SerializeField,HideInInspector] private RectTransform fitRoot;
++    [SerializeField,HideInInspector] private RTLTextMeshPro secondTitle, mapTitle, mapHint, saveText, cancelText, resetText;
++    [SerializeField,HideInInspector] private RTLTextMeshPro[] rowNames = new RTLTextMeshPro[Factory.Length];
++    [SerializeField,HideInInspector] private RTLTextMeshPro[] rowKeys = new RTLTextMeshPro[Factory.Length];
++    [SerializeField,HideInInspector] private Image[] rowCaps = new Image[Factory.Length];
+     private static readonly Color Teal = new Color(.08f,.30f,.33f,1f);
+     private static readonly Color Amber = new Color(1f,.81f,.41f,1f);
+ 
+@@ -195,24 +200,14 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (latinFont) label.font=latinFont;
+         label.Farsi=false; label.ForceFix=false; label.text=text;
+     }
+-    private static void Clickable(RectTransform rect,Action callback)
++    private static void Clickable(RectTransform rect,Action callback=null)
+     {
+         var image=rect.GetComponent<Image>();
+         image.raycastTarget=true;
+         var button=rect.gameObject.AddComponent<Button>();
+         button.targetGraphic=image;
+         button.navigation=new Navigation {mode=Navigation.Mode.None};
+-        button.onClick.AddListener(()=>callback());
+-    }
+-    private void CreateToggle()
+-    {
+-        toggleRoot=Box((RectTransform)gameplayCanvas.transform,"Controls guide",218,62,18,25,new Color(.025f,.14f,.19f,.98f));
+-        Clickable(toggleRoot,ToggleGuide);
+-        var cap=Box(toggleRoot,"Shortcut",65,39,11,12,Amber);
+-        toggleKey=Label(cap,"Key",21,cap.sizeDelta,Vector2.zero);
+-        toggleKey.color=new Color(.04f,.1f,.13f);
+-        toggleCaption=Label(toggleRoot,"Action",22,new Vector2(133,54),new Vector2(79,4));
+-        toggleRoot.gameObject.SetActive(false);
++        if (callback!=null) button.onClick.AddListener(()=>callback());
+     }
+     private bool GuideVisible => helpMode==Help.Pinned ||
+         (helpMode==Help.Timed && hintStarted>=0 && Time.unscaledTime-hintStarted<HintDuration);
+@@ -222,30 +217,6 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         helpMode=GuideVisible ? Help.Hidden : Help.Pinned;
+         UpdateGuide();
+     }
+-    private void UpdateToggle()
+-    {
+-        bool active=Gameplay;
+-        if (toggleRoot.gameObject.activeSelf!=active) toggleRoot.gameObject.SetActive(active);
+-        if (!active) return;
+-        int lang=JourneyLocalization.Language;
+-        bool open=GuideVisible;
+-        if (lang==toggleLanguage && open==guideWasOpen) return;
+-        toggleLanguage=lang; guideWasOpen=open;
+-        toggleRoot.SetParent(open ? uiRoot : (RectTransform)gameplayCanvas.transform,false);
+-        toggleRoot.localScale=Vector3.one;
+-        toggleRoot.anchoredPosition=open ? new Vector2(15,17) : new Vector2(18,25);
+-        toggleRoot.sizeDelta=open ? new Vector2(138,82) : new Vector2(218,62);
+-        var cap=(RectTransform)toggleKey.transform.parent;
+-        cap.sizeDelta=open ? new Vector2(104,34) : new Vector2(65,39);
+-        cap.anchoredPosition=open ? new Vector2(17,41) : new Vector2(11,12);
+-        toggleKey.rectTransform.sizeDelta=cap.sizeDelta;
+-        toggleCaption.rectTransform.sizeDelta=open ? new Vector2(130,38) : new Vector2(133,54);
+-        toggleCaption.rectTransform.anchoredPosition=open ? new Vector2(4,1) : new Vector2(79,4);
+-        EnglishKey(toggleKey,KeyName(Bound(Key.H)));
+-        Caption(toggleCaption,open ? Local("بستن راهنما","Hide guide","إخفاء الدليل") :
+-            Local("راهنمای کلیدها","Key guide","دليل المفاتيح"));
+-    }
+-
+     private static string Local(string fa,string en,string ar) => JourneyLocalization.Choose(fa,en,ar);
+     private static string ActionName(int index)
+     {
+@@ -268,9 +239,9 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         }
+     }
+     private JourneySettingsPages pages;
+-    private RectTransform nextDesktop;
++    [SerializeField,HideInInspector] private RectTransform nextDesktop;
+     private Image keySkin;
+-    private Image[] resolutionButtons;
++    [SerializeField,HideInInspector] private Image[] resolutionButtons;
+     private static readonly Color Ink=new Color(.125f,.125f,.125f);
+     private RectTransform Skin(RectTransform parent,string id,Image source,float w,float h,float x,float y)
+     {
+@@ -283,22 +254,22 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         image.pixelsPerUnitMultiplier=source.pixelsPerUnitMultiplier;
+         return r;
+     }
+-    private RTLTextMeshPro PaperButton(RectTransform parent,string id,float x,float y,float width,float height,Action click)
++    private RTLTextMeshPro PaperButton(RectTransform parent,string id,float x,float y,float width,float height)
+     {
+         var r=Skin(parent,id,keySkin,width,height,x,y);
+-        Clickable(r,click);
++        Clickable(r);
+         var label=Label(r,"Label",28,new Vector2(width-48,height-16),new Vector2(24,8));
+         label.color=Ink;
+         return label;
+     }
+-    private RectTransform Arrow(RectTransform parent,Button original,string id,Action action)
++    private RectTransform Arrow(RectTransform parent,Button original,string id)
+     {
+         var src=(RectTransform)original.transform;
+         var r=Skin(parent,id,original.GetComponent<Image>(),src.sizeDelta.x,src.sizeDelta.y,0,0);
+         r.anchorMin=src.anchorMin; r.anchorMax=src.anchorMax;
+         r.pivot=src.pivot; r.anchoredPosition=src.anchoredPosition;
+         r.localRotation=src.localRotation; r.localScale=src.localScale;
+-        Clickable(r,action);
++        Clickable(r);
+         return r;
+     }
+     private RTLTextMeshPro Heading(RectTransform board)
+@@ -314,18 +285,17 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         shadow.effectDistance=new Vector2(1,-2);
+         for(int i=0;i<Factory.Length;i++)
+         {
+-            int slot=i;
+             var row=Skin(i<7 ? first : second,"Binding "+i,keySkin,470,87,55,636-88*(i%7));
+-            Clickable(row,()=>Listen(slot));
++            Clickable(row);
+             rowNames[i]=Label(row,"Action",27,new Vector2(296,67),new Vector2(25,10));
+             rowNames[i].color=Ink;
+             var cap=Box(row,"Keycap",110,60,332,13,Teal);
+             rowCaps[i]=cap.GetComponent<Image>();
+             rowKeys[i]=Label(cap,"Key",25,cap.sizeDelta,Vector2.zero);
+         }
+-        resetText=PaperButton(mapPanel,"Defaults",130,2,420,90,ResetMap);
+-        cancelText=PaperButton(mapPanel,"Cancel",670,2,420,90,LeavePage);
+-        saveText=PaperButton(mapPanel,"Save",1210,2,420,90,SaveMap);
++        resetText=PaperButton(mapPanel,"Defaults",130,2,420,90);
++        cancelText=PaperButton(mapPanel,"Cancel",670,2,420,90);
++        saveText=PaperButton(mapPanel,"Save",1210,2,420,90);
+     }
+     private void LeavePage()
+     {
+@@ -357,7 +327,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void FitMap()
+     {
+         Rect area=settingsRoot.rect;
+-        mapPanel.localScale=Vector3.one*Mathf.Min((area.width-260f)/1760f,area.height/1050f);
++        if (area.width>260f && area.height>0f)
++            fitRoot.localScale=Vector3.one*Mathf.Min((area.width-260f)/1760f,area.height/1050f);
+     }
+     private void PaintMap(string note=null)
+     {
+@@ -373,11 +344,14 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         for(int i=0;i<draft.Length;i++)
+         {
+             bool rtl=mapLanguage!=1;
+-            rowNames[i].rectTransform.anchoredPosition=new Vector2(rtl?149:25,10);
+-            rowCaps[i].rectTransform.anchoredPosition=new Vector2(rtl?26:332,13);
++            if (!authoredSettings)
++            {
++                rowNames[i].rectTransform.anchoredPosition=new Vector2(rtl?149:25,10);
++                rowCaps[i].rectTransform.anchoredPosition=new Vector2(rtl?26:332,13);
++            }
+             Caption(rowNames[i],ActionName(i));
+-            rowCaps[i].color=listening==i?Amber:Teal;
+-            rowKeys[i].color=listening==i?Color.black:Color.white;
++            rowCaps[i].color=listening==i ? Amber : baseCap==null ? Teal : baseCap[i];
++            rowKeys[i].color=listening==i ? Color.black : baseKey==null ? Color.white : baseKey[i];
+             EnglishKey(rowKeys[i],listening==i?"...":KeyName(draft[i]));
+         }
+     }
+@@ -417,7 +391,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         }
+         PlayerPrefs.Save();
+         LeavePage();
+-        lastContext=toggleLanguage=-1;
++        lastContext=-1;
+         ApplyLayout();
+     }
+     private void EditKeys(Keyboard keyboard)
+@@ -543,6 +517,10 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (instance && instance != this) { enabled = false; return; }
+         instance = this;
+         menu = GetComponent<JourneyMenuController>();
++        pages = GetComponent<JourneySettingsPages>();
++        // A scene saved in preview mode must still start at the normal menu on every platform.
++        if (settingsRoot) settingsRoot.gameObject.SetActive(false);
++        if (nextDesktop) nextDesktop.gameObject.SetActive(false);
+         mouseSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(SensitivityKey, mouseSensitivity), .25f, 2f);
+     }
+     private void OnEnable()
+@@ -583,6 +561,13 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         oldMen = FindObjectsByType<JourneyOldManGuide>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+         boys = FindObjectsByType<JourneyBoyGuide>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+         chests = FindObjectsByType<JourneyChestQuiz>(FindObjectsInactive.Include, FindObjectsSortMode.None);
++        ResolveFonts();
++        LoadMap();
++        initialized = true;
++        ApplyMode();
++    }
++    private void ResolveFonts()
++    {
+         foreach (var s in gameplayCanvas.GetComponentsInChildren<JourneyLanguageTextStyle>(true))
+             if (s.persian != null && s.persian.font && s.english != null && s.english.font && s.arabic != null && s.arabic.font) { fontSource = s; break; }
+         var main = FindRect("Main Menu Panel/Start");
+@@ -590,11 +575,31 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (startStyle && startStyle.target) menuFont = startStyle.target.font;
+         if (startStyle && startStyle.english != null) latinFont = startStyle.english.font;
+         if (!latinFont && fontSource) latinFont = fontSource.english.font;
+-        LoadMap();
+-        initialized = true;
+-        // Construct the PC-only canvas children lazily. Mobile builds incur no extra HUD objects.
+-        ApplyMode();
+     }
++
++#if UNITY_EDITOR
++    public RectTransform EditorPage => settingsRoot;
++    public RectTransform EditorNextArrow => nextDesktop;
++    public void BuildSettingsPreview()
++    {
++        if (Application.isPlaying || settingsRoot) return;
++        menu=GetComponent<JourneyMenuController>();
++        ResolveFonts();
++        CreateSettings();
++        if (!settingsRoot) return;
++        settingsRoot.gameObject.SetActive(true);
++        Canvas.ForceUpdateCanvases();
++        FitMap();
++        draft=(Key[])Factory.Clone();
++        pendingSensitivity=mouseSensitivity;
++        pendingMode=FullScreenMode.FullScreenWindow;
++        pendingSize=3;
++        RefreshSettings();
++        PaintMap();
++        draft=null;
++        authoredSettings=true;
++    }
++#endif
+     private void Update()
+     {
+         if (!initialized) return;
+@@ -724,7 +729,6 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         SetDesktopPage(false);
+         if (desktopApplied) CaptureMouse(false);
+         CloseMap();
+-        if (toggleRoot) toggleRoot.gameObject.SetActive(false);
+         ReleaseHeld(); RestoreLayout();
+         if (uiRoot) uiRoot.gameObject.SetActive(false);
+         if (settingsRoot) settingsRoot.gameObject.SetActive(false);
+@@ -735,10 +739,9 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void OnDestroy()
+     {
+-        if (nextDesktop) Destroy(nextDesktop.gameObject);
+-        if (toggleRoot) Destroy(toggleRoot.gameObject);
++        if (!authoredSettings && nextDesktop) Destroy(nextDesktop.gameObject);
+         if (uiRoot) Destroy(uiRoot.gameObject);
+-        if (settingsRoot) Destroy(settingsRoot.gameObject);
++        if (!authoredSettings && settingsRoot) Destroy(settingsRoot.gameObject);
+         foreach (var item in keyBadges) if (item.Value) Destroy(item.Value);
+         keyBadges.Clear();
+         if (roundBox) Destroy(roundBox);
+@@ -748,7 +751,6 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     {
+         if (desktopApplied) CaptureMouse(false);
+         CloseMap();
+-        if (toggleRoot) toggleRoot.gameObject.SetActive(false);
+         ReleaseHeld(); RestoreLayout();
+         desktopApplied = Desktop;
+         RightScreenDragArea.ClearInput();
+@@ -756,8 +758,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (desktopApplied)
+         {
+             if (!uiRoot) CreateHud();
+-            if (!toggleRoot) CreateToggle();
+             if (!settingsRoot) CreateSettings();
++            WireSettings();
+             // Fit after all gameplay Start methods have created their buttons.
+             nextLayoutScan = 0f;
+             lastFootChildCount = -1;
+@@ -975,8 +977,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private RectTransform timerLine;
+     private Sprite roundBox;
+     private Texture2D roundTexture;
+-    private readonly RTLTextMeshPro[] keys = new RTLTextMeshPro[8], descriptions = new RTLTextMeshPro[8];
+-    private readonly RectTransform[] tiles = new RectTransform[8];
++    private readonly RTLTextMeshPro[] keys = new RTLTextMeshPro[9], descriptions = new RTLTextMeshPro[9];
++    private readonly RectTransform[] tiles = new RectTransform[9];
+     private int lastContext = -1;
+     private TMP_FontAsset latinFont, menuFont;
+ 
+@@ -1011,7 +1013,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         var image = go.GetComponent<Image>();
+         image.color = color;
+         image.raycastTarget = false;
+-        if (h > 24) { image.sprite = RoundBox(); image.type = Image.Type.Sliced; }
++        if (Application.isPlaying && h > 24) { image.sprite = RoundBox(); image.type = Image.Type.Sliced; }
+         return rect;
+     }
+     private void CreateHud()
+@@ -1032,6 +1034,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             descriptions[i] = Label(tile,"Action",24,new Vector2(130,38),new Vector2(4,1));
+             descriptions[i].color = new Color(.96f,1f,.99f);
+         }
++        tiles[8].name="Toggle guide";
++        Clickable(tiles[8],ToggleGuide);
+         timerLine = Box(uiRoot,"Time left",1,3,16,7,new Color(.29f,.93f,.81f));
+         uiRoot.gameObject.SetActive(false);
+     }
+@@ -1102,10 +1106,15 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (context == 3) Shortcut(count++,"E","لغو پرواز","End flight","إلغاء الرحلة");
+         if (context != 4) Shortcut(count++,"Tab","نشانگر","Cursor","المؤشر");
+         Shortcut(count++,"Esc","منو","Menu","القائمة");
++        // Slot 8 always owns the same button, even in vehicles with fewer commands.
++        Shortcut(8,"H","بستن راهنما","Hide guide","إخفاء الدليل");
+         for (int i=0; i<tiles.Length; i++)
+         {
+-            tiles[i].gameObject.SetActive(i<count);
+-            if (i<count) tiles[i].anchoredPosition = new Vector2(161+146*(lastLanguage==1?i:count-1-i),17);
++            bool show=i<count || i==8;
++            tiles[i].gameObject.SetActive(show);
++            if (!show) continue;
++            int slot=i==8 ? count : i;
++            tiles[i].anchoredPosition=new Vector2(15+146*(lastLanguage==1 ? slot : count-slot),17);
+         }
+         uiRoot.sizeDelta = new Vector2(22+146*(count+1),112);
+     }
+@@ -1113,7 +1122,6 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     {
+         if (hintStarted < 0 && Gameplay) hintStarted = Time.unscaledTime;
+         float age = Time.unscaledTime - hintStarted;
+-        UpdateToggle();
+         if (!GuideVisible || !Gameplay)
+         {
+             if (uiRoot.gameObject.activeSelf) uiRoot.gameObject.SetActive(false);
+@@ -1159,10 +1167,12 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         settingsRoot.gameObject.SetActive(false);
+         settingsRoot.GetComponent<Image>().raycastTarget=true;
+         settingsRoot.gameObject.AddComponent<CanvasGroup>();
+-        nextDesktop=Arrow(template,pages.rightArrow,"Right Arrow",pages.Next);
+-        Arrow(settingsRoot,pages.leftArrow,"Left Arrow",LeavePage);
+-        Arrow(settingsRoot,pages.secondBackButton,"Back",()=>{ CloseMap();menu.ShowMainMenu(); });
+-        mapPanel=Box(settingsRoot,"Keyboard and display",1760,1050,0,0,Color.clear);
++        nextDesktop=Arrow(template,pages.rightArrow,"Right Arrow");
++        previousDesktop=Arrow(settingsRoot,pages.leftArrow,"Left Arrow");
++        backDesktop=Arrow(settingsRoot,pages.secondBackButton,"Back");
++        fitRoot=Box(settingsRoot,"Screen fit",1760,1050,0,0,Color.clear);
++        fitRoot.anchorMin=fitRoot.anchorMax=fitRoot.pivot=Vector2.one*.5f;
++        mapPanel=Box(fitRoot,"Keyboard and display",1760,1050,0,0,Color.clear);
+         mapPanel.anchorMin=mapPanel.anchorMax=mapPanel.pivot=Vector2.one*.5f;
+         var left=Skin(mapPanel,"Movement",graphic.GetComponent<Image>(),579,922,0,128);
+         var middle=Skin(mapPanel,"Actions",cameraBoard.GetComponent<Image>(),579,922,590,128);
+@@ -1173,20 +1183,45 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         resolutionButtons=new Image[resolutions.Length];
+         for (int i=0;i<resolutions.Length;i++)
+         {
+-            int index=i;
+             var value=resolutions[i];
+             string name=value.x+" × "+value.y;
+-            var button=PaperButton(display,name,56+236*(i%2),577-101*(i/2),231,98,()=>ChooseResolution(index));
++            var button=PaperButton(display,name,56+236*(i%2),577-101*(i/2),231,98);
+             button.fontSizeMin=17;
+             EnglishKey(button,name+(i==3?"\nFull HD":i==4?"\n2K / QHD":i==5?"\n4K / UHD":""));
+             resolutionButtons[i]=button.transform.parent.GetComponent<Image>();
+         }
+-        sensitivityText=PaperButton(display,"Mouse sensitivity",55,251,470,105,() =>
++        sensitivityText=PaperButton(display,"Mouse sensitivity",55,251,470,105);
++        fullscreenText=PaperButton(display,"Fullscreen",55,133,470,105);
++    }
++    private void WireSettings()
++    {
++        if (wiredSettings || !settingsRoot) return;
++        wiredSettings=true;
++        baseCap=Array.ConvertAll(rowCaps,image=>image.color);
++        baseKey=Array.ConvertAll(rowKeys,label=>label.color);
++        baseResolution=Array.ConvertAll(resolutionButtons,image=>image.color);
++        nextDesktop.GetComponent<Button>().onClick.AddListener(pages.Next);
++        previousDesktop.GetComponent<Button>().onClick.AddListener(LeavePage);
++        backDesktop.GetComponent<Button>().onClick.AddListener(()=>{ CloseMap();menu.ShowMainMenu(); });
++        resetText.GetComponentInParent<Button>(true).onClick.AddListener(ResetMap);
++        cancelText.GetComponentInParent<Button>(true).onClick.AddListener(LeavePage);
++        saveText.GetComponentInParent<Button>(true).onClick.AddListener(SaveMap);
++        for (int i=0;i<rowNames.Length;i++)
++        {
++            int slot=i;
++            rowNames[i].GetComponentInParent<Button>(true).onClick.AddListener(()=>Listen(slot));
++        }
++        for (int i=0;i<resolutionButtons.Length;i++)
++        {
++            int index=i;
++            resolutionButtons[i].GetComponent<Button>().onClick.AddListener(()=>ChooseResolution(index));
++        }
++        sensitivityText.GetComponentInParent<Button>(true).onClick.AddListener(()=>
+         {
+             pendingSensitivity=pendingSensitivity>=1.99f ? .5f : Mathf.Min(2f,pendingSensitivity+.25f);
+             RefreshSettings();
+         });
+-        fullscreenText=PaperButton(display,"Fullscreen",55,133,470,105,() =>
++        fullscreenText.GetComponentInParent<Button>(true).onClick.AddListener(()=>
+         {
+             pendingMode=pendingMode==FullScreenMode.Windowed ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+             RefreshSettings();
+@@ -1215,7 +1250,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         for(int i=0;i<resolutions.Length;i++)
+         {
+             bool selected=size==resolutions[i];
+-            resolutionButtons[i].color=selected ? new Color(.55f,1f,.65f) : Color.white;
++            if (baseResolution!=null)
++                resolutionButtons[i].color=selected ? new Color(.55f,1f,.65f) : baseResolution[i];
+         }
+         Write(fullscreenText,pendingMode == FullScreenMode.Windowed ? JourneyLocalization.Choose("حالت پنجره","Windowed","وضع النافذة") : JourneyLocalization.Choose("تمام صفحه","Fullscreen","ملء الشاشة"));
+     }

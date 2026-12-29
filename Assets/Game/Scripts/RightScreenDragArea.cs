@@ -14,9 +14,10 @@ public sealed class RightScreenDragArea : MonoBehaviour,
     private static int activePointerId = NoPointer;
     private static Object reservedReader;
     private static RightScreenDragArea activeArea;
+    private static int desktopDeltaFrame = -1;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() { reservedReader = null; ClearInput(); }
+    private static void ResetStatics() { reservedReader = null; desktopDeltaFrame = -1; ClearInput(); }
 
     // A disabled GC camera can still have an input provider updating elsewhere.
     // Reserve the delta so only the occupied vehicle consumes that drag.
@@ -45,7 +46,7 @@ public sealed class RightScreenDragArea : MonoBehaviour,
             return;
         }
 
-        if (activePointerId != NoPointer) return;
+        if (JourneyPlatformControls.IsDesktop || activePointerId != NoPointer) return;
 
         activePointerId = eventData.pointerId;
         activeArea = this;
@@ -60,7 +61,7 @@ public sealed class RightScreenDragArea : MonoBehaviour,
             return;
         }
 
-        if (eventData.pointerId != activePointerId) return;
+        if (JourneyPlatformControls.IsDesktop || eventData.pointerId != activePointerId) return;
         accumulatedDelta += eventData.delta;
     }
 
@@ -84,6 +85,12 @@ public sealed class RightScreenDragArea : MonoBehaviour,
             return Vector2.zero;
         }
 
+        if (JourneyPlatformControls.IsDesktop)
+        {
+            if (desktopDeltaFrame == Time.frameCount) return Vector2.zero;
+            desktopDeltaFrame = Time.frameCount;
+            return JourneyPlatformControls.ReadLookDelta();
+        }
         Vector2 result = accumulatedDelta;
         accumulatedDelta = Vector2.zero;
         return result;

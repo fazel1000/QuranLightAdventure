@@ -1,0 +1,605 @@
+diff --git a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+index d8c78b1debb2f61a39054ae19e542818957a859f..1ee2f571e539321e5b76e6e27b3c60c0bb0e7796 100644
+--- a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
++++ b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+@@ -281,7 +281,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+         fire.interactable = CanFire;
+         if (!CanFire && input.Held) input.Cancel();
+ #if UNITY_EDITOR || UNITY_STANDALONE
+-        if ((!JourneyPlatformControls.IsInstalled || JourneyPlatformControls.CanNavigate) && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame && CanFire && !input.Held)
++        if ((JourneyPlatformControls.IsInstalled ? JourneyPlatformControls.KeyPressed(Key.F) : Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame) && CanFire && !input.Held)
+             ReleasePulse(new Vector2(Screen.width * .5f, Screen.height * .5f));
+ #endif
+     }
+diff --git a/Assets/Game/Scripts/JourneyPlatformControls.cs b/Assets/Game/Scripts/JourneyPlatformControls.cs
+index 86a8dca35bf473db2cd668afa55cae12d3fec57d..a987e1a2b06f125384c588d6f1e805a6a9ff87f6 100644
+--- a/Assets/Game/Scripts/JourneyPlatformControls.cs
++++ b/Assets/Game/Scripts/JourneyPlatformControls.cs
+@@ -95,20 +95,307 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private bool Modal => JourneyQuranReader.IsOpen || JourneyChestQuiz.IsBusy || JourneyOpeningFilmSplit.IsPlaying ||
+         JourneyRadialMenu.IsOpen || BusyYard || (wardrobe && wardrobe.IsOpen);
+-    private bool Gameplay => !paused && Application.isFocused && Time.timeScale > 0f && menu && menu.IsGameplayActive &&
++    private bool Gameplay => !mapOpen && !paused && Application.isFocused && Time.timeScale > 0f && menu && menu.IsGameplayActive &&
+         !Modal && !KeyboardFocused;
+     public static bool CanNavigate => IsDesktop && instance.Gameplay && !LightBrushPuzzle.IsMovementBlocked;
+-    public static bool KeyHeld(Key key) => CanNavigate && Keyboard.current != null && Keyboard.current[key].isPressed;
+-    public static bool KeyPressed(Key key) => CanNavigate && Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
++    public static bool KeyHeld(Key key) => CanNavigate && Keyboard.current != null && Down(Keyboard.current,instance.Bound(key));
++    public static bool KeyPressed(Key key) => CanNavigate && Keyboard.current != null && Press(Keyboard.current,instance.Bound(key));
++
++    // Binding IDs are stable across languages. The same movement keys also drive vehicles.
++    private const string MapPreference = "JourneyOfLight.Windows.Keys.1";
++    private static readonly Key[] Factory =
++    {
++        Key.W, Key.S, Key.A, Key.D, Key.Space, Key.E, Key.R,
++        Key.Q, Key.F, Key.LeftShift, Key.LeftCtrl, Key.Tab, Key.H, Key.Escape
++    };
++    private Key[] bindings = (Key[])Factory.Clone();
++    private Key[] draft;
++    private int listening = -1, mapLanguage = -1, toggleLanguage = -1;
++    private bool mapOpen, guideWasOpen;
++    private enum Help { Timed, Pinned, Hidden }
++    private Help helpMode;
++    private RectTransform toggleRoot, mapBackdrop, mapPanel;
++    private RTLTextMeshPro toggleCaption, toggleKey, mappingEntry, mapTitle, mapHint, saveText, cancelText, resetText;
++    private readonly RTLTextMeshPro[] rowNames = new RTLTextMeshPro[Factory.Length];
++    private readonly RTLTextMeshPro[] rowKeys = new RTLTextMeshPro[Factory.Length];
++    private readonly Image[] rowCaps = new Image[Factory.Length];
++    private static readonly Color Teal = new Color(.08f,.30f,.33f,1f);
++    private static readonly Color Amber = new Color(1f,.81f,.41f,1f);
++
++    private static Key Canon(Key key) => key == Key.RightShift ? Key.LeftShift : key == Key.RightCtrl ? Key.LeftCtrl : key;
++    private static Key Mirror(Key key) => key == Key.LeftShift ? Key.RightShift : key == Key.LeftCtrl ? Key.RightCtrl : key;
++    private static bool AllowedKey(Key key)
++    {
++        int k = (int)key;
++        return (k >= (int)Key.A && k <= (int)Key.Z) ||
++            key == Key.Digit0 || (k >= (int)Key.Digit1 && k <= (int)Key.Digit9) ||
++            (k >= (int)Key.F1 && k <= (int)Key.F12 && key != Key.F8 && key != Key.F4) ||
++            key == Key.Space || key == Key.Tab || key == Key.LeftShift || key == Key.LeftCtrl ||
++            key == Key.Backspace || key == Key.Minus || key == Key.Equals ||
++            key == Key.Comma || key == Key.Period || key == Key.Slash;
++    }
++    private static string KeyName(Key key)
++    {
++        switch (key)
++        {
++            case Key.LeftShift: return "Shift";
++            case Key.LeftCtrl: return "Ctrl";
++            case Key.Escape: return "Esc";
++            case Key.Backspace: return "Back";
++            case Key.Minus: return "-";
++            case Key.Equals: return "=";
++            case Key.Comma: return ",";
++            case Key.Period: return ".";
++            case Key.Slash: return "/";
++        }
++        string name = key.ToString();
++        return name.StartsWith("Digit",StringComparison.Ordinal) ? name.Substring(5) : name;
++    }
++    private Key Bound(Key id)
++    {
++        int i = Array.IndexOf(Factory,Canon(id));
++        return i < 0 ? id : bindings[i];
++    }
++    private static bool Down(Keyboard k, Key key) => k[key].isPressed ||
++        (Mirror(key) != key && k[Mirror(key)].isPressed);
++    private static bool Press(Keyboard k, Key key) => k[key].wasPressedThisFrame ||
++        (Mirror(key) != key && k[Mirror(key)].wasPressedThisFrame);
++    private static bool Released(Keyboard k, Key key) => !Down(k,key) &&
++        (k[key].wasReleasedThisFrame || (Mirror(key) != key && k[Mirror(key)].wasReleasedThisFrame));
++    private void LoadMap()
++    {
++        string[] words = PlayerPrefs.GetString(MapPreference,"").Split(',');
++        if (words.Length != Factory.Length) return;
++        var loaded = new Key[words.Length];
++        for (int i=0; i<words.Length; i++)
++        {
++            if (!int.TryParse(words[i],out int code)) return;
++            var key = (Key)code;
++            if ((!AllowedKey(key) && !(key==Key.Escape && Factory[i]==Key.Escape)) ||
++                Array.IndexOf(loaded,key,0,i)>=0) return;
++            loaded[i]=key;
++        }
++        bindings = loaded;
++    }
++    private string Legend(string id)
++    {
++        if (id=="WASD")
++        {
++            string top=KeyName(Bound(Key.W))+" "+KeyName(Bound(Key.A));
++            string bottom=KeyName(Bound(Key.S))+" "+KeyName(Bound(Key.D));
++            return top+(top.Length+bottom.Length>7?"\n":" ")+bottom;
++        }
++        if (id=="W / S") return KeyName(Bound(Key.W))+" / "+KeyName(Bound(Key.S));
++        if (id=="A / D") return KeyName(Bound(Key.A))+" / "+KeyName(Bound(Key.D));
++        for (int i=0;i<Factory.Length;i++) if (KeyName(Factory[i])==id) return KeyName(bindings[i]);
++        return id;
++    }
++    private void EnglishKey(RTLTextMeshPro label,string text)
++    {
++        if (latinFont) label.font=latinFont;
++        label.Farsi=false; label.ForceFix=false; label.text=text;
++    }
++    private static void Clickable(RectTransform rect,Action callback)
++    {
++        var image=rect.GetComponent<Image>();
++        image.raycastTarget=true;
++        var button=rect.gameObject.AddComponent<Button>();
++        button.targetGraphic=image;
++        button.navigation=new Navigation {mode=Navigation.Mode.None};
++        button.onClick.AddListener(()=>callback());
++    }
++    private void CreateToggle()
++    {
++        toggleRoot=Box((RectTransform)gameplayCanvas.transform,"Controls guide",218,62,18,25,new Color(.025f,.14f,.19f,.98f));
++        Clickable(toggleRoot,ToggleGuide);
++        var cap=Box(toggleRoot,"Shortcut",65,39,11,12,Amber);
++        toggleKey=Label(cap,"Key",21,cap.sizeDelta,Vector2.zero);
++        toggleKey.color=new Color(.04f,.1f,.13f);
++        toggleCaption=Label(toggleRoot,"Action",22,new Vector2(133,54),new Vector2(79,4));
++        toggleRoot.gameObject.SetActive(false);
++    }
++    private bool GuideVisible => helpMode==Help.Pinned ||
++        (helpMode==Help.Timed && hintStarted>=0 && Time.unscaledTime-hintStarted<HintDuration);
++    private void ToggleGuide()
++    {
++        if (!Gameplay) return;
++        helpMode=GuideVisible ? Help.Hidden : Help.Pinned;
++        UpdateGuide();
++    }
++    private void UpdateToggle()
++    {
++        bool active=Gameplay;
++        if (toggleRoot.gameObject.activeSelf!=active) toggleRoot.gameObject.SetActive(active);
++        if (!active) return;
++        int lang=JourneyLocalization.Language;
++        bool open=GuideVisible;
++        if (lang==toggleLanguage && open==guideWasOpen) return;
++        toggleLanguage=lang; guideWasOpen=open;
++        EnglishKey(toggleKey,KeyName(Bound(Key.H)));
++        Caption(toggleCaption,open ? Local("بستن راهنما","Hide guide","إخفاء الدليل") :
++            Local("راهنمای کلیدها","Key guide","دليل المفاتيح"));
++    }
++
++    private static string Local(string fa,string en,string ar) => JourneyLocalization.Choose(fa,en,ar);
++    private static string ActionName(int index)
++    {
++        switch (index)
++        {
++            case 0:return Local("جلو و گاز","Forward / gas","تقدم وتسارع");
++            case 1:return Local("عقب و ترمز","Back / brake","رجوع وفرامل");
++            case 2:return Local("حرکت به چپ","Move left","تحرك يسارا");
++            case 3:return Local("حرکت به راست","Move right","تحرك يمينا");
++            case 4:return Local("پرش و صعود","Jump / ascend","قفز وصعود");
++            case 5:return Local("تعامل و سوار شدن","Interact / ride","تفاعل وركوب");
++            case 6:return Local("حمله و پرتاب توپ","Attack / throw","هجوم ورمي الكرة");
++            case 7:return Local("دفاع با سپر","Defend","دفاع بالدرع");
++            case 8:return Local("شلیک نور","Light pulse","إطلاق النور");
++            case 9:return Local("نیترو","Boost","تسريع");
++            case 10:return Local("نزول","Descend","نزول");
++            case 11:return Local("آزاد کردن نشانگر","Toggle cursor","تحرير المؤشر");
++            case 12:return Local("راهنمای کلیدها","Key guide","دليل المفاتيح");
++            default:return Local("منو و بازگشت","Menu / back","القائمة والرجوع");
++        }
++    }
++    private RTLTextMeshPro Footer(string name,float x,Color color,Action callback)
++    {
++        var rect=Box(mapPanel,name,282,58,x,28,color);
++        Clickable(rect,callback);
++        return Label(rect,"Text",25,rect.sizeDelta,Vector2.zero);
++    }
++    private void CreateMap()
++    {
++        mapBackdrop=Box((RectTransform)gameplayCanvas.transform,"Windows / Bindings",1,1,0,0,new Color(.01f,.04f,.08f,.9f));
++        mapBackdrop.anchorMax=Vector2.one;mapBackdrop.sizeDelta=Vector2.zero;
++        mapBackdrop.GetComponent<Image>().raycastTarget=true;
++        mapPanel=Box(mapBackdrop,"Controls",1020,758,0,0,new Color(.025f,.105f,.15f,1));
++        mapPanel.anchorMin=mapPanel.anchorMax=mapPanel.pivot=new Vector2(.5f,.5f);
++        mapTitle=Label(mapPanel,"Title",38,new Vector2(932,64),new Vector2(44,686));
++        mapTitle.color=Amber;
++        mapHint=Label(mapPanel,"Hint",24,new Vector2(952,58),new Vector2(34,625));
++        for(int i=0;i<Factory.Length;i++)
++        {
++            int slot=i;
++            var row=Box(mapPanel,"Binding "+i,463,63,0,0,new Color(.068f,.20f,.245f,1));
++            Clickable(row,()=>Listen(slot));
++            rowNames[i]=Label(row,"Action",25,new Vector2(312,54),new Vector2(10,5));
++            var cap=Box(row,"Keycap",113,44,337,10,Teal);
++            rowCaps[i]=cap.GetComponent<Image>();
++            rowKeys[i]=Label(cap,"Key",23,cap.sizeDelta,Vector2.zero);
++        }
++        resetText=Footer("Defaults",34,new Color(.29f,.23f,.19f),ResetMap);
++        cancelText=Footer("Cancel",369,Teal,CloseMap);
++        saveText=Footer("Save",704,Amber,SaveMap);
++        saveText.color=new Color(.035f,.12f,.16f);
++    }
++    private void OpenMap()
++    {
++        if (!Desktop || !menu.IsSettingsOpen) return;
++        if (!mapBackdrop) CreateMap();
++        ReleaseHeld();
++        draft=(Key[])bindings.Clone();
++        mapOpen=true; listening=-1;
++        if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
++        mapBackdrop.gameObject.SetActive(true);
++        mapBackdrop.SetAsLastSibling();
++        FitMap();
++        PaintMap();
++    }
++    private void FitMap()
++    {
++        Rect area=((RectTransform)gameplayCanvas.transform).rect;
++        mapPanel.localScale=Vector3.one*Mathf.Min(1.2f,Mathf.Min(area.width/1080f,area.height/810f));
++    }
++    private void PaintMap(string note=null)
++    {
++        mapLanguage=JourneyLocalization.Language;
++        Caption(mapTitle,Local("تنظیم کلیدها","Keyboard controls","تخصيص المفاتيح"));
++        Caption(mapHint,note ?? (listening>=0 ?
++            Local("کلید جدید را بزن یا برای لغو کلید خروج را بزن","Press a key or Esc to cancel","اضغط مفتاحا جديدا أو مفتاح الخروج للإلغاء") :
++            Local("یک ردیف را انتخاب کن. کلیدهای تکراری با هم جابه‌جا می‌شوند.","Select a row. Choosing an assigned key swaps the two bindings.","اختر صفا. عند تكرار المفتاح يتم تبديل المفتاحين.")));
++        Caption(resetText,Local("پیش‌فرض‌ها","Defaults","الإعدادات الأصلية"));
++        Caption(cancelText,Local("لغو","Cancel","إلغاء"));
++        Caption(saveText,Local("ذخیره","Save","حفظ"));
++        for(int i=0;i<draft.Length;i++)
++        {
++            bool rtl=mapLanguage!=1;
++            var row=(RectTransform)rowNames[i].transform.parent;
++            row.anchoredPosition=new Vector2(((i<7)==rtl)?523:34,553-73*(i%7));
++            rowNames[i].rectTransform.anchoredPosition=new Vector2(rtl?139:10,5);
++            rowCaps[i].rectTransform.anchoredPosition=new Vector2(rtl?13:337,10);
++            Caption(rowNames[i],ActionName(i));
++            rowCaps[i].color=listening==i?Amber:Teal;
++            rowKeys[i].color=listening==i?Color.black:Color.white;
++            EnglishKey(rowKeys[i],listening==i?"...":KeyName(draft[i]));
++        }
++    }
++    private void Listen(int i)
++    {
++        listening=listening==i?-1:i;
++        if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
++        PaintMap();
++    }
++    private void CloseMap()
++    {
++        listening=-1; mapOpen=false; draft=null;
++        if (mapBackdrop) mapBackdrop.gameObject.SetActive(false);
++    }
++    private void ResetMap()
++    {
++        draft=(Key[])Factory.Clone();listening=-1;PaintMap();
++    }
++    private void SaveMap()
++    {
++        bindings=(Key[])draft.Clone();
++        PlayerPrefs.SetString(MapPreference,string.Join(",",Array.ConvertAll(bindings,k=>((int)k).ToString())));
++        PlayerPrefs.Save();
++        CloseMap();
++        lastContext=toggleLanguage=-1;
++        ApplyLayout();
++    }
++    private void EditKeys(Keyboard keyboard)
++    {
++        if (!menu.IsSettingsOpen || !Desktop) { CloseMap();return; }
++        if (!Application.isFocused || keyboard==null) return;
++        if (keyboard.escapeKey.wasPressedThisFrame)
++        {
++            if (listening<0) CloseMap();
++            else { listening=-1;PaintMap(); }
++            return;
++        }
++        if (listening<0) return;
++        foreach(var button in keyboard.allKeys)
++        {
++            if (!button.wasPressedThisFrame) continue;
++            Key key=Canon(button.keyCode);
++            if(!AllowedKey(key))
++            {
++                PaintMap(Local("این کلید رزرو شده است. کلید دیگری بزن.","Reserved key. Choose another.","هذا المفتاح محجوز. اختر مفتاحا آخر."));
++                return;
++            }
++            int other=Array.IndexOf(draft,key);
++            if(other>=0 && draft[listening]==Key.Escape)
++            {
++                PaintMap(Local("برای منو یک کلید آزاد انتخاب کن.","Choose an unused key for the menu.","اختر مفتاحا غير مستخدم للقائمة."));
++                return;
++            }
++            bool swapped=other>=0 && other!=listening;
++            if(swapped) draft[other]=draft[listening];
++            draft[listening]=key;
++            listening=-1;
++            PaintMap(swapped?Local("دو کلید جابه‌جا شدند. برای تأیید ذخیره کن.","Bindings swapped. Save to confirm.","تم تبديل المفتاحين. اضغط حفظ للتأكيد."):null);
++            return;
++        }
++    }
+ 
+     public static Vector2 ReadMove()
+     {
+         if (!CanNavigate || Keyboard.current == null) return Vector2.zero;
+         var k = Keyboard.current;
+-        float x = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1f : 0f) -
+-                  (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1f : 0f);
+-        float y = (k.wKey.isPressed || k.upArrowKey.isPressed ? 1f : 0f) -
+-                  (k.sKey.isPressed || k.downArrowKey.isPressed ? 1f : 0f);
++        float x = (Down(k,instance.Bound(Key.D)) || k.rightArrowKey.isPressed ? 1f : 0f) -
++                  (Down(k,instance.Bound(Key.A)) || k.leftArrowKey.isPressed ? 1f : 0f);
++        float y = (Down(k,instance.Bound(Key.W)) || k.upArrowKey.isPressed ? 1f : 0f) -
++                  (Down(k,instance.Bound(Key.S)) || k.downArrowKey.isPressed ? 1f : 0f);
+         return Vector2.ClampMagnitude(new Vector2(x, y), 1f);
+     }
+     // One owner for cursor state. Screen-space interactions use the centre while looking.
+@@ -236,6 +523,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (startStyle && startStyle.target) menuFont = startStyle.target.font;
+         if (startStyle && startStyle.english != null) latinFont = startStyle.english.font;
+         if (!latinFont && fontSource) latinFont = fontSource.english.font;
++        LoadMap();
+         initialized = true;
+         // Construct the PC-only canvas children lazily. Mobile builds incur no extra HUD objects.
+         ApplyMode();
+@@ -246,10 +534,15 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (desktopApplied != Desktop) ApplyMode();
+         if (!Desktop) return;
+         var k = Keyboard.current;
+-        if (k != null && k.tabKey.wasPressedThisFrame && Gameplay) pointerMode = !pointerMode;
++        if (mapOpen) { EditKeys(k); return; }
++        if (k != null && Gameplay)
++        {
++            if (Press(k,Bound(Key.Tab))) pointerMode = !pointerMode;
++            if (Press(k,Bound(Key.H))) ToggleGuide();
++        }
+         SyncMouse();
+         if (!Application.isFocused || k == null) { ReleaseHeld(); return; }
+-        if (k.escapeKey.wasPressedThisFrame && !KeyboardFocused && !JourneyOpeningFilmSplit.IsPlaying)
++        if ((k.escapeKey.wasPressedThisFrame || Press(k,Bound(Key.Escape))) && !KeyboardFocused && !JourneyOpeningFilmSplit.IsPlaying)
+         {
+             ReleaseHeld();
+             if (wardrobe && wardrobe.IsOpen) { wardrobe.Close(); return; }
+@@ -270,9 +563,9 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         // Never send a gameplay Space to the last selected UI button.
+         if (EventSystem.current && EventSystem.current.currentSelectedGameObject)
+             EventSystem.current.SetSelectedGameObject(null);
+-        if (defenseHeld && (!k.qKey.isPressed || JourneyRideSession.IsOccupied || !combat || !combat.isActiveAndEnabled))
++        if (defenseHeld && (!Down(k,Bound(Key.Q)) || JourneyRideSession.IsOccupied || !combat || !combat.isActiveAndEnabled))
+             ReleaseDefense();
+-        if (k.eKey.wasPressedThisFrame && CanNavigate)
++        if (Press(k,Bound(Key.E)) && CanNavigate)
+         {
+             ReleaseHeld();
+             Interact();
+@@ -281,14 +574,14 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (jump)
+         {
+             if (CanNavigate && !JourneyRideSession.IsOccupied)
+-                jump.ReadDesktopJump(k.spaceKey.wasPressedThisFrame, k.spaceKey.wasReleasedThisFrame, k.spaceKey.isPressed);
++                jump.ReadDesktopJump(Press(k,Bound(Key.Space)), Released(k,Bound(Key.Space)), Down(k,Bound(Key.Space)));
+             else jump.CancelDesktopJump();
+         }
+         if (combat && combat.isActiveAndEnabled && !JourneyRideSession.IsOccupied)
+         {
+-            if (CanNavigate && k.rKey.wasPressedThisFrame && Available(combat.attackButton))
++            if (CanNavigate && Press(k,Bound(Key.R)) && Available(combat.attackButton))
+                 combat.TryAttack();
+-            if (CanNavigate && k.qKey.wasPressedThisFrame && Available(combat.defendButton))
++            if (CanNavigate && Press(k,Bound(Key.Q)) && Available(combat.defendButton))
+                 defenseHeld = combat.BeginDefenseHold();
+         }
+     }
+@@ -358,6 +651,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     {
+         if (instance != this) return;
+         if (desktopApplied) CaptureMouse(false);
++        CloseMap();
++        if (toggleRoot) toggleRoot.gameObject.SetActive(false);
+         ReleaseHeld(); RestoreLayout();
+         if (uiRoot) uiRoot.gameObject.SetActive(false);
+         if (settingsRoot) settingsRoot.gameObject.SetActive(false);
+@@ -368,6 +663,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void OnDestroy()
+     {
++        if (mapBackdrop) Destroy(mapBackdrop.gameObject);
++        if (toggleRoot) Destroy(toggleRoot.gameObject);
+         if (uiRoot) Destroy(uiRoot.gameObject);
+         if (settingsRoot) Destroy(settingsRoot.gameObject);
+         foreach (var item in keyBadges) if (item.Value) Destroy(item.Value);
+@@ -378,6 +675,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void ApplyMode()
+     {
+         if (desktopApplied) CaptureMouse(false);
++        CloseMap();
++        if (toggleRoot) toggleRoot.gameObject.SetActive(false);
+         ReleaseHeld(); RestoreLayout();
+         desktopApplied = Desktop;
+         RightScreenDragArea.ClearInput();
+@@ -385,6 +684,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (desktopApplied)
+         {
+             if (!uiRoot) CreateHud();
++            if (!toggleRoot) CreateToggle();
+             if (!settingsRoot) CreateSettings();
+             // Fit after all gameplay Start methods have created their buttons.
+             nextLayoutScan = 0f;
+@@ -412,11 +712,21 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         bool settings = menu.IsSettingsOpen && !(wardrobe && wardrobe.IsOpen);
+         if (settingsRoot.gameObject.activeSelf != settings)
+             settingsRoot.gameObject.SetActive(settings);
+-        if (settings && settingsRoot.parent == gameplayCanvas.transform &&
++        if (!mapOpen && settings && settingsRoot.parent == gameplayCanvas.transform &&
+             settingsRoot.GetSiblingIndex() != settingsRoot.parent.childCount - 1) settingsRoot.SetAsLastSibling();
+         if (settings && (!settingsWasVisible || lastSettingsLanguage != JourneyLocalization.Language ||
+             lastWidth != Screen.width || lastHeight != Screen.height || lastMode != Screen.fullScreenMode))
+             RefreshSettings();
++        if (mapOpen)
++        {
++            if (!settings) CloseMap();
++            else
++            {
++                FitMap();
++                if (mapLanguage!=JourneyLocalization.Language) PaintMap();
++                if (mapBackdrop.GetSiblingIndex()!=mapBackdrop.parent.childCount-1) mapBackdrop.SetAsLastSibling();
++            }
++        }
+         settingsWasVisible = settings;
+     }
+ 
+@@ -440,8 +750,16 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void Badge(RectTransform target, string key)
+     {
+         if (!target) return;
++        key = Legend(key);
+         if (keyBadges.TryGetValue(target, out var existing) && existing)
+-        { existing.SetActive(true); return; }
++        {
++            var size = new Vector2(key.Length > 3 ? 95 : 54,35);
++            ((RectTransform)existing.transform).sizeDelta=size;
++            var text=existing.GetComponentInChildren<RTLTextMeshPro>(true);
++            if(text) { text.rectTransform.sizeDelta=size; EnglishKey(text,key); }
++            existing.SetActive(true);
++            return;
++        }
+         // Non-interactive keyboard legend, parented to the existing clickable icon.
+         var go = new GameObject("Desktop key " + key, typeof(RectTransform), typeof(Image));
+         go.layer = target.gameObject.layer;
+@@ -655,6 +973,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             var cap = Box(tile,"Keycap",104,34,17,41,new Color(1f,.82f,.44f));
+             keys[i] = Label(cap,"Key",22,cap.sizeDelta,Vector2.zero);
+             keys[i].color = new Color(.037f,.111f,.143f);
++            keys[i].fontSizeMin = 11;
+             keys[i].fontStyle = FontStyles.Bold;
+             descriptions[i] = Label(tile,"Action",24,new Vector2(130,38),new Vector2(4,1));
+             descriptions[i].color = new Color(.96f,1f,.99f);
+@@ -665,6 +984,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void Shortcut(int index,string key,string fa,string en,string ar)
+     {
+         // ASCII shortcuts and shaped captions never share a bidi run.
++        key = Legend(key);
+         var cap = keys[index];
+         if (key == "Mouse" && lastLanguage != 1)
+             Caption(cap, lastLanguage == 0 ? "ماوس" : "الفأرة");
+@@ -681,10 +1001,11 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void Caption(RTLTextMeshPro text,string value)
+     {
+         Write(text,value);
+-        text.Farsi = lastLanguage == 0;
+-        text.ForceFix = lastLanguage != 1;
++        int language=JourneyLocalization.Language;
++        text.Farsi = language == 0;
++        text.ForceFix = language != 1;
+         text.UpdateText();
+-        if (lastLanguage != 1 && menuFont && menuFont != text.font)
++        if (language != 1 && menuFont && menuFont != text.font)
+         {
+             // Check the actual shaped presentation forms, not the source Unicode alone.
+             string shaped = text.text;
+@@ -738,7 +1059,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     {
+         if (hintStarted < 0 && Gameplay) hintStarted = Time.unscaledTime;
+         float age = Time.unscaledTime - hintStarted;
+-        if (hintStarted < 0 || age >= HintDuration || !Gameplay)
++        UpdateToggle();
++        if (!GuideVisible || !Gameplay)
+         {
+             if (uiRoot.gameObject.activeSelf) uiRoot.gameObject.SetActive(false);
+             return;
+@@ -754,10 +1076,11 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         float width = uiRoot.sizeDelta.x;
+         float room = ((RectTransform)gameplayCanvas.transform).rect.width - 500;
+         uiRoot.localScale = Vector3.one * Mathf.Clamp(room/width,.35f,1f);
+-        float alpha = Mathf.SmoothStep(0,1,Mathf.Min(age/.25f,(HintDuration-age)/.65f));
++        bool pinned = helpMode==Help.Pinned;
++        float alpha = pinned ? 1f : Mathf.SmoothStep(0,1,Mathf.Min(age/.25f,(HintDuration-age)/.65f));
+         guide.alpha = alpha;
+         uiRoot.anchoredPosition = new Vector2(0,12+12*alpha);
+-        timerLine.sizeDelta = new Vector2((width-32)*(1-age/HintDuration),3);
++        timerLine.sizeDelta = new Vector2((width-32)*(pinned?1f:1-age/HintDuration),3);
+         if (!uiRoot.gameObject.activeSelf) uiRoot.gameObject.SetActive(true);
+     }
+     private RTLTextMeshPro SettingButton(RectTransform parent, string name, Vector2 pos, Action action)
+@@ -774,7 +1097,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void CreateSettings()
+     {
+-        settingsRoot = Panel("Desktop Display Settings",new Vector2(382,190), new Vector2(24,24));
++        settingsRoot = Panel("Desktop Display Settings",new Vector2(382,238), new Vector2(24,24));
+         // Put PC display controls in the space vacated by the mobile joystick
+         // preference on settings page 1. Follow existing page transitions.
+         var musicPanel = FindRect("Setting Panel/Gameplay Musics Panel");
+@@ -783,20 +1106,23 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             settingsRoot.SetParent(musicPanel,false);
+             settingsRoot.anchorMin = settingsRoot.anchorMax = new Vector2(.5f,1);
+             settingsRoot.pivot = new Vector2(.5f,1);
+-            settingsRoot.anchoredPosition = new Vector2(0,-105);
++            settingsRoot.anchoredPosition = new Vector2(0,-58);
+             settingsRoot.SetAsLastSibling();
+         }
+-        settingsTitle = Label(settingsRoot,"Title",25,new Vector2(358,32),new Vector2(12,151));
+-        sensitivityText = SettingButton(settingsRoot,"Mouse sensitivity",new Vector2(16,103),() =>
++        settingsTitle = Label(settingsRoot,"Title",25,new Vector2(358,32),new Vector2(12,199));
++        sensitivityText = SettingButton(settingsRoot,"Mouse sensitivity",new Vector2(16,151),() =>
+         {
+             mouseSensitivity = mouseSensitivity >= 1.99f ? .5f : Mathf.Min(2f, mouseSensitivity + .25f);
+             if (!Application.isEditor) { PlayerPrefs.SetFloat(SensitivityKey,mouseSensitivity); PlayerPrefs.Save(); }
+         });
+-        resolutionText = SettingButton(settingsRoot,"Resolution",new Vector2(16,55),CycleResolution);
+-        fullscreenText = SettingButton(settingsRoot,"Fullscreen",new Vector2(16,7),() =>
++        resolutionText = SettingButton(settingsRoot,"Resolution",new Vector2(16,103),CycleResolution);
++        fullscreenText = SettingButton(settingsRoot,"Fullscreen",new Vector2(16,55),() =>
+         {
+             if (!Application.isEditor) Screen.fullScreenMode = Screen.fullScreenMode == FullScreenMode.Windowed ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+         });
++        mappingEntry=SettingButton(settingsRoot,"Keyboard controls",new Vector2(16,7),OpenMap);
++        mappingEntry.transform.parent.GetComponent<Image>().color=Teal;
++        mappingEntry.color=Amber;
+         RefreshSettings(); settingsRoot.gameObject.SetActive(false);
+     }
+     private void CycleResolution()
+@@ -814,6 +1140,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void RefreshSettings()
+     {
+         lastSettingsLanguage = JourneyLocalization.Language;
++        Caption(mappingEntry,Local("تنظیم کلیدها","Keyboard controls","تخصيص المفاتيح"));
+         lastWidth = Screen.width; lastHeight = Screen.height; lastMode = Screen.fullScreenMode;
+         Write(settingsTitle,JourneyLocalization.Choose("تنظیمات ویندوز","Desktop settings","إعدادات ويندوز"));
+         Write(sensitivityText,JourneyLocalization.Choose("حساسیت ماوس","Mouse sensitivity","حساسية الفأرة") + ": " + mouseSensitivity.ToString("0.00"));
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+index 49668a6312076b28fd954aa1f96be541dbf20442..231fdf64c085e11fe4243fa5d3a9f634f40f087c 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+@@ -84,13 +84,11 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
+         Vector3 right = Vector3.Cross(Vector3.up, forward);
+         Controls controls = current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter ? helicopter : submarine;
+         bool up = (controls.up != null && controls.up.Held) || JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.Space);
+-        bool down = (controls.down != null && controls.down.Held) || JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.LeftCtrl) ||
+-            JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.RightCtrl);
++        bool down = (controls.down != null && controls.down.Held) || JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.LeftCtrl);
+         float vertical = (up ? 1f : 0f) - (down ? 1f : 0f);
+         current.SetInput(forward * stick.y + right * stick.x, vertical);
+         if (controls.nitro != null && controls.nitro.IsInteractable() &&
+-            (JourneyPlatformControls.KeyPressed(UnityEngine.InputSystem.Key.LeftShift) ||
+-             JourneyPlatformControls.KeyPressed(UnityEngine.InputSystem.Key.RightShift))) Nitro();
++            JourneyPlatformControls.KeyPressed(UnityEngine.InputSystem.Key.LeftShift)) Nitro();
+     }
+     private void Show(Controls controls, JourneyAirWaterVehicle.VehicleKind kind, JourneyAirWaterVehicle nearest)
+     {
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+index a6e89a4df4311cfda09f6509c8cb04833f8b85ca..d3de50dad772f5551f3ec90bb9c17b9d4a6eb8ee 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+@@ -62,12 +62,12 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+         if (exitButton != null) exitButton.interactable = current.CanExit(exitMaximumSpeed);
+         bool desktop = JourneyPlatformControls.IsDesktop;
+         var keys = desktop ? UnityEngine.InputSystem.Keyboard.current : null;
+-        bool keyboardGas = keys != null && JourneyPlatformControls.CanNavigate && (keys.wKey.isPressed || keys.upArrowKey.isPressed);
+-        bool keyboardBrake = keys != null && JourneyPlatformControls.CanNavigate && (keys.sKey.isPressed || keys.downArrowKey.isPressed);
++        bool keyboardGas = keys != null && JourneyPlatformControls.CanNavigate && (JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.W) || keys.upArrowKey.isPressed);
++        bool keyboardBrake = keys != null && JourneyPlatformControls.CanNavigate && (JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.S) || keys.downArrowKey.isPressed);
+         current.SetInput(JourneyMovementSettings.ReadDrivingSteering(), keyboardGas || (gas != null && gas.Held) ? 1f : 0f,
+             keyboardBrake || (brake != null && brake.Held) ? 1f : 0f, false);
+         bool pedalBoost = nitro != null && nitro.ConsumePress();
+-        if (pedalBoost || (keys != null && JourneyPlatformControls.CanNavigate && (keys.leftShiftKey.wasPressedThisFrame || keys.rightShiftKey.wasPressedThisFrame))) current.RequestNitro();
++        if (pedalBoost || JourneyPlatformControls.KeyPressed(UnityEngine.InputSystem.Key.LeftShift)) current.RequestNitro();
+     }
+     public void Enter()
+     {

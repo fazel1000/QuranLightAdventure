@@ -38,32 +38,124 @@ public sealed class JourneySettingsPages : MonoBehaviour
         secondGroup = secondPage.GetComponent<CanvasGroup>() ?? secondPage.gameObject.AddComponent<CanvasGroup>();
         captured = true;
     }
-    public void Next() { BeginSlide(1); }
-    public void Previous() { BeginSlide(0); }
+    private RectTransform thirdPage;
+    private Button forwardToDesktop;
+
+    private void OpenDesktopPage()
+    {
+        if (!JourneyPlatformControls.IsDesktop || !IsOpen || Sliding || CurrentPage!=1) return;
+        if (!thirdPage)
+        {
+            var controls=GetComponent<JourneyPlatformControls>();
+            if (controls) controls.EnsureDesktopSettings();
+        }
+        if (thirdPage) BeginSlide(2);
+        else Debug.LogError("Journey: Setting Panel (3) is not registered. Check the desktop controls on MenuManager.",this);
+    }
+
+    // Use the blue arrow sprites already present in this scene. Do not copy
+    // any listeners or the active/disabled state of the original button.
+    private void RefreshForwardArrow()
+    {
+        bool show=JourneyPlatformControls.IsDesktop && IsOpen && CurrentPage==1 && secondPage;
+        if (!show)
+        {
+            if (forwardToDesktop) forwardToDesktop.gameObject.SetActive(false);
+            return;
+        }
+        if (!forwardToDesktop)
+        {
+            var go=new GameObject("Desktop page navigation",typeof(RectTransform),typeof(Image),typeof(Button));
+            go.layer=secondPage.gameObject.layer;
+            var rect=(RectTransform)go.transform;
+            rect.SetParent(secondPage,false);
+            rect.anchorMin=rect.anchorMax=new Vector2(1f,.5f);
+            rect.pivot=Vector2.one*.5f;
+            rect.sizeDelta=new Vector2(100,100);
+            rect.anchoredPosition=new Vector2(-95,0);
+            var image=go.GetComponent<Image>();
+            var source=rightArrow ? rightArrow.GetComponent<Image>() : null;
+            if (source && source.sprite) image.sprite=source.sprite;
+            else if (leftArrow && leftArrow.image)
+            {
+                image.sprite=leftArrow.image.sprite;
+                rect.localScale=new Vector3(-1,1,1);
+            }
+            image.color=Color.white;
+            image.preserveAspect=true;
+            image.raycastTarget=true;
+            forwardToDesktop=go.GetComponent<Button>();
+            forwardToDesktop.targetGraphic=image;
+            forwardToDesktop.navigation=new Navigation { mode=Navigation.Mode.None };
+            forwardToDesktop.onClick.AddListener(OpenDesktopPage);
+        }
+        forwardToDesktop.gameObject.SetActive(true);
+        forwardToDesktop.transform.SetAsLastSibling();
+    }
+    private void OnDestroy()
+    {
+        if (forwardToDesktop) Destroy(forwardToDesktop.gameObject);
+    }
+    private CanvasGroup outgoing, incoming;
+    private Vector2 thirdPosition;
+    public bool Sliding => sliding != null;
+    public void SetDesktopPage(RectTransform page)
+    {
+        if (thirdPage == page) { RefreshForwardArrow(); return; }
+        CancelSlide();
+        if (thirdPage) thirdPage.gameObject.SetActive(false);
+        thirdPage = page;
+        if (page)
+        {
+            var group=page.GetComponent<CanvasGroup>();
+            if (!group) group=page.gameObject.AddComponent<CanvasGroup>();
+            group.alpha=1f;
+            group.interactable=true;
+            group.blocksRaycasts=true;
+            // A saved edit-mode preview may have been moved outside of the canvas.
+            thirdPosition = page.anchorMin==Vector2.zero && page.anchorMax==Vector2.one ?
+                Vector2.zero : page.anchoredPosition;
+            page.gameObject.SetActive(false);
+        }
+        if (IsOpen) ShowPageImmediate(CurrentPage);
+        else RefreshForwardArrow();
+    }
+    private RectTransform Page(int i) => i == 0 ? firstPage : i == 1 ? secondPage : thirdPage;
+    private Vector2 Origin(int i) => i == 0 ? firstPosition : i == 1 ? secondPosition : thirdPosition;
+    private void ResetPositions()
+    {
+        firstPage.anchoredPosition = firstPosition;
+        secondPage.anchoredPosition = secondPosition;
+        if (thirdPage) thirdPage.anchoredPosition = thirdPosition;
+    }
+    public void Next() => BeginSlide(CurrentPage + 1);
+    public void Previous() => BeginSlide(CurrentPage - 1);
     private void Back() { if (menu != null) menu.ShowMainMenu(); }
     private void BeginSlide(int page)
     {
-        if (!IsOpen || !captured || sliding != null || page == CurrentPage) return;
+        if (!IsOpen || !captured || Sliding || page < 0 || page > (thirdPage ? 2 : 1)) return;
         sliding = StartCoroutine(Slide(page));
     }
     private IEnumerator Slide(int page)
     {
-        firstInteractable = firstGroup.interactable; firstBlocks = firstGroup.blocksRaycasts;
-        secondInteractable = secondGroup.interactable; secondBlocks = secondGroup.blocksRaycasts;
-        firstGroup.interactable = secondGroup.interactable = false;
-        firstGroup.blocksRaycasts = secondGroup.blocksRaycasts = false;
-        firstPage.gameObject.SetActive(true); secondPage.gameObject.SetActive(true);
-        firstPage.SetAsLastSibling(); secondPage.SetAsLastSibling();
-        float width = Mathf.Max(1f, firstPage.rect.width);
-        float elapsed = 0f;
-        float duration = Mathf.Max(0.05f, slideSeconds);
-        while (elapsed < duration)
+        var from = Page(CurrentPage);
+        var to = Page(page);
+        outgoing = from.GetComponent<CanvasGroup>();
+        incoming = to.GetComponent<CanvasGroup>();
+        firstInteractable = outgoing.interactable; firstBlocks = outgoing.blocksRaycasts;
+        secondInteractable = incoming.interactable; secondBlocks = incoming.blocksRaycasts;
+        outgoing.interactable = incoming.interactable = false;
+        outgoing.blocksRaycasts = incoming.blocksRaycasts = false;
+        from.SetAsLastSibling(); to.SetAsLastSibling();
+        Vector2 offset = Vector2.right * Mathf.Max(1f, firstPage.rect.width) * (page - CurrentPage);
+        to.anchoredPosition = Origin(page) + offset;
+        to.gameObject.SetActive(true);
+        float duration = Mathf.Max(.05f, slideSeconds);
+        for (float elapsed = 0; elapsed < duration; elapsed += Time.unscaledDeltaTime)
         {
-            elapsed += Time.unscaledDeltaTime;
-            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / duration));
-            float progress = page == 1 ? t : 1f - t;
-            firstPage.anchoredPosition = firstPosition + Vector2.left * width * progress;
-            secondPage.anchoredPosition = secondPosition + Vector2.right * width * (1f - progress);
+            float t = Mathf.SmoothStep(0, 1, elapsed / duration);
+            from.anchoredPosition = Origin(CurrentPage) - offset * t;
+            to.anchoredPosition = Origin(page) + offset * (1f - t);
             yield return null;
         }
         RestoreInteraction(); sliding = null;
@@ -71,9 +163,8 @@ public sealed class JourneySettingsPages : MonoBehaviour
     }
     private void RestoreInteraction()
     {
-        if (firstGroup == null || secondGroup == null) return;
-        firstGroup.interactable = firstInteractable; firstGroup.blocksRaycasts = firstBlocks;
-        secondGroup.interactable = secondInteractable; secondGroup.blocksRaycasts = secondBlocks;
+        if (outgoing) { outgoing.interactable = firstInteractable; outgoing.blocksRaycasts = firstBlocks; }
+        if (incoming) { incoming.interactable = secondInteractable; incoming.blocksRaycasts = secondBlocks; }
     }
     private void CancelSlide()
     {
@@ -83,15 +174,26 @@ public sealed class JourneySettingsPages : MonoBehaviour
     public void ShowPageImmediate(int page)
     {
         Capture(); if (!captured) return;
-        CancelSlide(); CurrentPage = Mathf.Clamp(page, 0, 1); IsOpen = true;
-        firstPage.anchoredPosition = firstPosition; secondPage.anchoredPosition = secondPosition;
+        CancelSlide(); CurrentPage = Mathf.Clamp(page, 0, thirdPage ? 2 : 1); IsOpen = true;
+        ResetPositions();
         firstPage.gameObject.SetActive(CurrentPage == 0); secondPage.gameObject.SetActive(CurrentPage == 1);
-        (CurrentPage == 0 ? firstPage : secondPage).SetAsLastSibling();
+        if (thirdPage) thirdPage.gameObject.SetActive(CurrentPage == 2);
+        var current=Page(CurrentPage);
+        current.SetAsLastSibling();
+        RefreshForwardArrow();
+        if (CurrentPage==2)
+        {
+            var group=current.GetComponent<CanvasGroup>();
+            group.alpha=1f;
+            group.interactable=group.blocksRaycasts=true;
+        }
     }
     public void HideAll()
     {
         CancelSlide(); IsOpen = false;
-        if (captured) { firstPage.anchoredPosition = firstPosition; secondPage.anchoredPosition = secondPosition; }
+        RefreshForwardArrow();
+        if (thirdPage) thirdPage.gameObject.SetActive(false);
+        if (captured) { ResetPositions(); }
         if (firstPage != null) firstPage.gameObject.SetActive(false);
         if (secondPage != null) secondPage.gameObject.SetActive(false);
     }

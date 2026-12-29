@@ -16,6 +16,7 @@ public sealed class JourneyChargedJump : MonoBehaviour, IPointerDownHandler, IPo
     private CanvasGroup visibility;
     private float originalAlpha;
     private bool originalInteractable, originalBlocks;
+    private const int DesktopPointer = int.MinValue + 17;
     private int pointer = int.MinValue;
     private float began, takeoffY, height, jumpTime;
     private bool jumping, leftGround;
@@ -37,12 +38,25 @@ public sealed class JourneyChargedJump : MonoBehaviour, IPointerDownHandler, IPo
         (drone == null || !drone.IsFlying) && !LightBrushPuzzle.IsMovementBlocked && !JourneyStoneThrowController.IsMovementBlocked && !JourneyVoiceBoard.IsPointerCaptured;
     public void OnPointerDown(PointerEventData e)
     {
-        if (pointer != int.MinValue || e.button != PointerEventData.InputButton.Left || !Allowed || !player.Driver.IsGrounded || jumping) return;
-        pointer = e.pointerId; began = Time.unscaledTime;
+        if (e.button == PointerEventData.InputButton.Left) BeginCharge(e.pointerId);
     }
-    public void OnPointerUp(PointerEventData e)
+    private void BeginCharge(int id)
     {
-        if (e.pointerId != pointer) return;
+        if (pointer != int.MinValue || !Allowed || !player.Driver.IsGrounded || jumping) return;
+        pointer = id; began = Time.unscaledTime;
+    }
+    internal void ReadDesktopJump(bool pressed, bool released, bool held)
+    {
+        if (!isActiveAndEnabled || !JourneyPlatformControls.IsDesktop) { CancelDesktopJump(); return; }
+        if (pressed) BeginCharge(DesktopPointer);
+        if (released) EndCharge(DesktopPointer);
+        else if (!held) CancelDesktopJump();
+    }
+    internal void CancelDesktopJump() { if (pointer == DesktopPointer) pointer = int.MinValue; }
+    public void OnPointerUp(PointerEventData e) { EndCharge(e.pointerId); }
+    private void EndCharge(int id)
+    {
+        if (id != pointer) return;
         float charge = Charge01; pointer = int.MinValue;
         if (!Allowed || !player.Driver.IsGrounded || !player.Jump.CanJump()) return;
         float cap = Mathf.Clamp(maximumHeight, 0.05f, 1.5f);

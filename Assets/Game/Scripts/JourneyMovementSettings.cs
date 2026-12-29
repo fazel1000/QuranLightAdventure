@@ -38,13 +38,17 @@ public sealed class JourneyMovementSettings : MonoBehaviour
     }
     public static Vector2 ReadFlightSteering()
     {
-        if (!drivingMode || movementInput == null) return Vector2.zero;
+        if (!drivingMode) return Vector2.zero;
+        if (JourneyPlatformControls.IsDesktop) return JourneyPlatformControls.ReadMove();
+        if (movementInput == null) return Vector2.zero;
         Vector2 value = movementInput.ReadJoystickOnly();
         return Finite(value) ? Vector2.ClampMagnitude(value, 1f) : Vector2.zero;
     }
     public static float ReadDrivingSteering()
     {
-        if (!drivingMode || movementInput == null) return 0f;
+        if (!drivingMode) return 0f;
+        if (JourneyPlatformControls.IsDesktop) return JourneyPlatformControls.ReadMove().x;
+        if (movementInput == null) return 0f;
         Vector2 value = movementInput.ReadJoystickOnly();
         return Finite(value) ? Mathf.Clamp(value.x, -1f, 1f) : 0f;
     }
@@ -226,7 +230,8 @@ public sealed class JourneyMovementSettings : MonoBehaviour
         bool gameplay = isActiveAndEnabled && (drivingMode
             ? initialized && hasFocus && !isPaused && !isQuitting && Time.timeScale > 0f && menu != null && menu.IsGameplayActive
             : GameplayAllowsInput());
-        bool showDrag = gameplay && !drivingMode && useLeftDrag && movementInput != null;
+        bool mobile = !JourneyPlatformControls.IsDesktop;
+        bool showDrag = mobile && gameplay && !drivingMode && useLeftDrag && movementInput != null;
 
         if (dragArea != null && dragArea.gameObject.activeSelf != showDrag)
             dragArea.gameObject.SetActive(showDrag);
@@ -237,7 +242,7 @@ public sealed class JourneyMovementSettings : MonoBehaviour
         // Own only the joystick created by the new Input Move provider.
         // Do not change the right drag area or shared Input System actions.
         GameObject joystick = movementInput != null ? movementInput.JoystickRoot : null;
-        bool showJoystick = gameplay && (drivingMode || !useLeftDrag);
+        bool showJoystick = mobile && gameplay && (drivingMode || !useLeftDrag);
         ApplyJoystickSkin(joystick);
         if (joystick != null && joystick.activeSelf != showJoystick)
             joystick.SetActive(showJoystick);
@@ -327,6 +332,12 @@ public sealed class JourneyMovementSettings : MonoBehaviour
         movement = Vector2.zero;
     }
 
+    internal static void PlatformInputChanged()
+    {
+        movementInput?.ResetJoystick();
+        RefreshPuzzleInput();
+    }
+
     internal static void RefreshPuzzleInput()
     {
         if (instance == null) return;
@@ -338,6 +349,11 @@ public sealed class JourneyMovementSettings : MonoBehaviour
     {
         value = Vector2.zero;
         if (JourneyFlyingCarpet.IsRiding || drivingMode || LightBrushPuzzle.IsMovementBlocked || JourneyRadialMenu.IsOpen) return true;
+        if (JourneyPlatformControls.IsDesktop)
+        {
+            value = JourneyPlatformControls.ReadMove();
+            return true;
+        }
         if (instance == null || !instance.isActiveAndEnabled) return false;
 
         if (!instance.GameplayAllowsInput())

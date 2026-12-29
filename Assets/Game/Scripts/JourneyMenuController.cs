@@ -152,6 +152,12 @@ public sealed class JourneyMenuController : MonoBehaviour
         gameplayMusic = FindFirstObjectByType<JourneyShuffleMusic>(FindObjectsInactive.Include);
         if (player != null) CaptureScenePose();
         if (!ValidateReferences()) enabled = false;
+#if UNITY_EDITOR || UNITY_STANDALONE_WIN
+        // Runtime fallback for unmodified scenes. A saved component still owns Preview.
+        if (enabled && gameObject.scene.name == "First Grade of Elementary School" &&
+            !GetComponent<JourneyPlatformControls>())
+            gameObject.AddComponent<JourneyPlatformControls>();
+#endif
     }
 
     private void OnEnable()
@@ -183,14 +189,16 @@ public sealed class JourneyMenuController : MonoBehaviour
 #endif
         RememberGroundedPose();
         if (poseDirty && Time.unscaledTime >= nextSave) SavePose();
-        // Gameplay also uses absolute UI positions for the joystick, camera drag
-        // and radial button. A locked cursor prevents desktop UI raycasts.
-        Cursor.lockState = CursorLockMode.None;
+        // The Windows camera owns capture. Do not unlock it every LateUpdate.
+        if (!JourneyPlatformControls.IsDesktop)
+        {
+            Cursor.lockState = CursorLockMode.None;
 #if UNITY_EDITOR || UNITY_STANDALONE
-        Cursor.visible = true;
+            Cursor.visible = true;
 #else
-        Cursor.visible = false;
+            Cursor.visible = false;
 #endif
+        }
         if (!IsMenuOpen) return;
         RefreshMenuMusicContext();
 
@@ -409,7 +417,7 @@ public sealed class JourneyMenuController : MonoBehaviour
         }
 
         Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = false;
+        Cursor.visible = JourneyPlatformControls.IsDesktop;
     }
 
     private void CaptureGameplayInput()

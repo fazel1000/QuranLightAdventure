@@ -152,11 +152,69 @@ public sealed class JourneyCombatHud : MonoBehaviour
         item.rectTransform.anchoredPosition=p;
         item.rectTransform.localScale=Vector3.one*scale;
     }
+    // Keep the original focused/last-hit bar. Reuse additional bars for nearby enemies.
+    const int MaxNearby=12;
+    readonly JourneySkeletonEnemy[] nearby=new JourneySkeletonEnemy[MaxNearby];
+    readonly JourneyCombatGlyph[] bars=new JourneyCombatGlyph[MaxNearby];
+    int nearbyCount;
+    bool pooledBars;
+    float nextScan;
+    void ScanNearby(Camera cam)
+    {
+        if (Time.unscaledTime<nextScan) return;
+        nextScan=Time.unscaledTime+.12f;
+        nearbyCount=0;
+        foreach (var unit in JourneySkeletonEnemy.ActiveEnemies)
+        {
+            if (!unit || unit.IsDead || !unit.isActiveAndEnabled || unit.playerCombat!=player ||
+                (unit.HitPoint-player.HitPoint).sqrMagnitude>45f*45f) continue;
+            var v=cam.WorldToViewportPoint(unit.HitPoint);
+            if (v.z<=0 || v.x<0 || v.x>1 || v.y<0 || v.y>1 ||
+                !player.HasClearLine(cam.transform.position,unit.HitPoint,unit.transform)) continue;
+            nearby[nearbyCount++]=unit;
+            if (nearbyCount==MaxNearby) break;
+        }
+    }
+    void NearbyBars(Camera cam,JourneySkeletonEnemy primary)
+    {
+        for (int i=0;i<MaxNearby;i++)
+        {
+            var unit=i<nearbyCount ? nearby[i] : null;
+            var item=bars[i];
+            bool visible=unit && unit!=primary && unit.isActiveAndEnabled && !unit.IsDead;
+            Vector2 pos=Vector2.zero;
+            if (visible)
+            {
+                Vector3 sp=cam.WorldToScreenPoint(unit.HitPoint+Vector3.up*1.05f);
+                visible=sp.z>0 && sp.x>=0 && sp.x<=Screen.width && sp.y>=0 && sp.y<=Screen.height;
+                if (visible)
+                {
+                    pos=Local(sp)+Vector2.up*14;
+                    pos.y=Mathf.Min(root.rect.yMax-14,pos.y);
+                    if (!item)
+                    {
+                        item=bars[i]=Make("Nearby vitality",JourneyCombatGlyph.Shape.Bar,Gold);
+                        pooledBars=true;
+                    }
+                    if (item.fraction!=unit.HealthFraction)
+                    {
+                        item.fraction=unit.HealthFraction;
+                        item.SetVerticesDirty();
+                    }
+                }
+            }
+            if (item) Place(item,visible,pos,.85f);
+        }
+    }
     void LateUpdate()
     {
         if(!root || !player) return;
         bool needed=player.GameplayActive && (focus || manual || Time.time-lastHit<3 || Time.time-blockAt<.6f);
-        var cam=needed ? Camera.main : null;
+        bool desktop=JourneyPlatformControls.IsDesktop && player.GameplayActive && JourneyPlatformControls.CanNavigate;
+        var cam=needed || desktop ? Camera.main : null;
+        if (desktop && cam) ScanNearby(cam);
+        else { nearbyCount=0; nextScan=0; }
+        if (!needed && nearbyCount==0) cam=null;
         bool active=cam!=null;
         if(root.gameObject.activeSelf!=active) root.gameObject.SetActive(active);
         if(!active) return;
@@ -174,6 +232,7 @@ public sealed class JourneyCombatHud : MonoBehaviour
             pos.y=Mathf.Min(root.rect.yMax-14,Mathf.Max(pos.y+55,above.y+14));
         }
         Place(bar,show,pos);
+        if (desktop || pooledBars) NearbyBars(cam,enemy);
         sight.color=cancel?Color.red:focus?Gold:Ice;
         Place(sight,manual,Local(cursor));
         float age=Time.time-lastHit;

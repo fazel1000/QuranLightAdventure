@@ -1,0 +1,325 @@
+diff --git a/Assets/Game/Scripts/Combat/JourneyCombatHud.cs b/Assets/Game/Scripts/Combat/JourneyCombatHud.cs
+index 891a7fd97ca87bd7a22c88ab0fa55705b3948a19..e5df79394ae1c347a4efc110df05f3739807c8aa 100644
+--- a/Assets/Game/Scripts/Combat/JourneyCombatHud.cs
++++ b/Assets/Game/Scripts/Combat/JourneyCombatHud.cs
+@@ -152,11 +152,69 @@ public sealed class JourneyCombatHud : MonoBehaviour
+         item.rectTransform.anchoredPosition=p;
+         item.rectTransform.localScale=Vector3.one*scale;
+     }
++    // Keep the original focused/last-hit bar. Reuse additional bars for nearby enemies.
++    const int MaxNearby=12;
++    readonly JourneySkeletonEnemy[] nearby=new JourneySkeletonEnemy[MaxNearby];
++    readonly JourneyCombatGlyph[] bars=new JourneyCombatGlyph[MaxNearby];
++    int nearbyCount;
++    bool pooledBars;
++    float nextScan;
++    void ScanNearby(Camera cam)
++    {
++        if (Time.unscaledTime<nextScan) return;
++        nextScan=Time.unscaledTime+.12f;
++        nearbyCount=0;
++        foreach (var unit in JourneySkeletonEnemy.ActiveEnemies)
++        {
++            if (!unit || unit.IsDead || !unit.isActiveAndEnabled || unit.playerCombat!=player ||
++                (unit.HitPoint-player.HitPoint).sqrMagnitude>45f*45f) continue;
++            var v=cam.WorldToViewportPoint(unit.HitPoint);
++            if (v.z<=0 || v.x<0 || v.x>1 || v.y<0 || v.y>1 ||
++                !player.HasClearLine(cam.transform.position,unit.HitPoint,unit.transform)) continue;
++            nearby[nearbyCount++]=unit;
++            if (nearbyCount==MaxNearby) break;
++        }
++    }
++    void NearbyBars(Camera cam,JourneySkeletonEnemy primary)
++    {
++        for (int i=0;i<MaxNearby;i++)
++        {
++            var unit=i<nearbyCount ? nearby[i] : null;
++            var item=bars[i];
++            bool visible=unit && unit!=primary && unit.isActiveAndEnabled && !unit.IsDead;
++            Vector2 pos=Vector2.zero;
++            if (visible)
++            {
++                Vector3 sp=cam.WorldToScreenPoint(unit.HitPoint+Vector3.up*1.05f);
++                visible=sp.z>0 && sp.x>=0 && sp.x<=Screen.width && sp.y>=0 && sp.y<=Screen.height;
++                if (visible)
++                {
++                    pos=Local(sp)+Vector2.up*14;
++                    pos.y=Mathf.Min(root.rect.yMax-14,pos.y);
++                    if (!item)
++                    {
++                        item=bars[i]=Make("Nearby vitality",JourneyCombatGlyph.Shape.Bar,Gold);
++                        pooledBars=true;
++                    }
++                    if (item.fraction!=unit.HealthFraction)
++                    {
++                        item.fraction=unit.HealthFraction;
++                        item.SetVerticesDirty();
++                    }
++                }
++            }
++            if (item) Place(item,visible,pos,.85f);
++        }
++    }
+     void LateUpdate()
+     {
+         if(!root || !player) return;
+         bool needed=player.GameplayActive && (focus || manual || Time.time-lastHit<3 || Time.time-blockAt<.6f);
+-        var cam=needed ? Camera.main : null;
++        bool desktop=JourneyPlatformControls.IsDesktop && player.GameplayActive && JourneyPlatformControls.CanNavigate;
++        var cam=needed || desktop ? Camera.main : null;
++        if (desktop && cam) ScanNearby(cam);
++        else { nearbyCount=0; nextScan=0; }
++        if (!needed && nearbyCount==0) cam=null;
+         bool active=cam!=null;
+         if(root.gameObject.activeSelf!=active) root.gameObject.SetActive(active);
+         if(!active) return;
+@@ -174,6 +232,7 @@ public sealed class JourneyCombatHud : MonoBehaviour
+             pos.y=Mathf.Min(root.rect.yMax-14,Mathf.Max(pos.y+55,above.y+14));
+         }
+         Place(bar,show,pos);
++        if (desktop || pooledBars) NearbyBars(cam,enemy);
+         sight.color=cancel?Color.red:focus?Gold:Ice;
+         Place(sight,manual,Local(cursor));
+         float age=Time.time-lastHit;
+diff --git a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+index 1ee2f571e539321e5b76e6e27b3c60c0bb0e7796..ec0e2faeba0360a0dbc0a9d9b700fa9d63f92827 100644
+--- a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
++++ b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+@@ -154,7 +154,11 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+ 
+     // Visibility alone follows equipment and the real game/menu lifecycle, not
+     // temporary action restrictions, camera availability or enemy feedback.
+-    private bool ReticleVisible => Equipped && FootGameplay && combat.GameplayActive && focused && !paused;
++    internal bool HasSight => reticle && reticle.enabled;
++    private bool ReticleVisible => Equipped && FootGameplay && combat.GameplayActive && focused && !paused &&
++        (!JourneyPlatformControls.IsDesktop || JourneyPlatformControls.WeaponAim || (input && input.Held));
++    private Vector2 CursorPoint => JourneyPlatformControls.WeaponAim && !input.Held
++        ? JourneyPlatformControls.AimPoint : input ? input.Point : new Vector2(Screen.width*.5f, Screen.height*.5f);
+     private void ShowReticle(bool show, Vector2 point)
+     {
+         if (!reticleCanvas || !reticle) return;
+@@ -277,21 +281,31 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+ 
+         if (!Equipped) return;
+         if (!FootGameplay || !focused || paused || !BindHand()) { Holster(); return; }
+-        ShowReticle(ReticleVisible, input ? input.Point : new Vector2(Screen.width * .5f, Screen.height * .5f));
++        ShowReticle(ReticleVisible, CursorPoint);
+         fire.interactable = CanFire;
+         if (!CanFire && input.Held) input.Cancel();
+ #if UNITY_EDITOR || UNITY_STANDALONE
+-        if ((JourneyPlatformControls.IsInstalled ? JourneyPlatformControls.KeyPressed(Key.F) : Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame) && CanFire && !input.Held)
+-            ReleasePulse(new Vector2(Screen.width * .5f, Screen.height * .5f));
++        bool shortcut=JourneyPlatformControls.IsInstalled ? JourneyPlatformControls.KeyPressed(Key.F) :
++            Keyboard.current!=null && Keyboard.current.fKey.wasPressedThisFrame;
++        if (CanFire && !input.Held && (shortcut || JourneyPlatformControls.FirePressed))
++            ReleasePulse(CursorPoint);
+ #endif
+     }
+ 
+     private void LateUpdate()
+     {
+-        if (!Equipped) return;
++        if (!Equipped)
++        {
++            // Both items share the exact same overlay and sprite.
++            bool ball=JourneyPlatformControls.WeaponAim && star && star.Equipped &&
++                FootGameplay && combat.GameplayActive && !star.DraggingAim;
++            if (ball || (reticleCanvas && reticleCanvas.activeSelf))
++                ShowReticle(ball,JourneyPlatformControls.AimPoint);
++            return;
++        }
+         if (!BindHand()) { Holster(); return; }
+         view = Camera.main;
+-        Vector2 cursor = input ? input.Point : new Vector2(Screen.width * .5f, Screen.height * .5f);
++        Vector2 cursor = CursorPoint;
+         // Reticle visibility is independent of the action button hierarchy and energy.
+         bool showAim = FootGameplay && combat.GameplayActive && !combat.IsAttacking && !combat.IsDefending &&
+             !LightBrushPuzzle.IsMovementBlocked && !JourneyChestQuiz.IsBusy && focused && !paused;
+@@ -303,7 +317,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+         }
+         if (!showAim || !CanAim || !view) preview = null;
+         // Keep shared enemy feedback, but don't draw a second reticle there.
+-        if (combat.Hud) combat.Hud.Aim(showAim ? preview : null, false, cursor, false);
++        if (combat.Hud) combat.Hud.Aim(showAim ? preview : null, showAim && JourneyPlatformControls.WeaponAim && !HasSight, cursor, false);
+         if (showAim)
+         {
+             var direction = view ? view.ScreenPointToRay(cursor).direction : combat.PlayerTransform.forward;
+@@ -447,7 +461,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+     }
+     private void OnApplicationFocus(bool value) { focused = value; if (!value) Holster(); }
+     private void OnApplicationPause(bool value) { paused = value; if (value) Holster(); }
+-    private void OnDisable() { Holster(); visual?.ClearEffect(); }
++    private void OnDisable() { Holster(); ShowReticle(false,Vector2.zero); visual?.ClearEffect(); }
+     private void OnDestroy()
+     {
+         Holster(); JourneyLocalization.Changed -= Localize;
+diff --git a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+index 6f15e5bc2115f60e57a63b52e9d1a12c50c8537c..531d7cc385dd67cc2220679d0f3eae573f16b2f4 100644
+--- a/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
++++ b/Assets/Game/Scripts/Combat/JourneyPlayerCombat.cs
+@@ -30,6 +30,9 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
+     internal bool PerfectGuard => ShieldActive && Time.time-raisedAt <= perfectBlockSeconds;
+     private JourneyStarBall starBall;
+     private JourneyNoorPulse noorPulse;
++    internal Component RangedItem => noorPulse && noorPulse.Equipped ? (Component)noorPulse :
++        starBall && starBall.Equipped ? starBall : null;
++    internal bool SharedSight => noorPulse && noorPulse.isActiveAndEnabled && noorPulse.HasSight;
+     internal void CombatHit(JourneySkeletonEnemy enemy, bool bonus)
+     {
+         int stars=0, balls=0;
+diff --git a/Assets/Game/Scripts/Combat/JourneyStarBall.cs b/Assets/Game/Scripts/Combat/JourneyStarBall.cs
+index c60c2bf447f755207490c979ed1c50752b8cb6e4..59248e36b8e73dbcfa9f0386626676bebec161fb 100644
+--- a/Assets/Game/Scripts/Combat/JourneyStarBall.cs
++++ b/Assets/Game/Scripts/Combat/JourneyStarBall.cs
+@@ -42,6 +42,7 @@ public sealed class JourneyStarBall : MonoBehaviour
+     private readonly List<JourneyBallFlight> flights = new List<JourneyBallFlight>();
+     public bool Equipped { get; private set; }
+     public bool Throwing { get; private set; }
++    internal bool DraggingAim => input && input.Manual;
+ 
+     internal void Initialize(JourneyPlayerCombat source, int count)
+     {
+@@ -317,9 +318,9 @@ public sealed class JourneyStarBall : MonoBehaviour
+         if (!CanThrow) input.Cancel();
+         if (CanThrow && !input.Held && Time.frameCount > equippedFrame)
+         {
+-            if (JourneyPlatformControls.KeyPressed(Key.R))
++            if (JourneyPlatformControls.KeyPressed(Key.R) || JourneyPlatformControls.FirePressed)
+                 ReleaseAim(JourneyPlatformControls.AimPoint, Mouse.current == null);
+-            else ReadTap();
++            else if (!JourneyPlatformControls.IsDesktop) ReadTap();
+         }
+         else pointer = -1;
+     }
+@@ -331,13 +332,15 @@ public sealed class JourneyStarBall : MonoBehaviour
+         if (!Equipped) return;
+         view=Camera.main;
+         bool manual=input.Manual;
+-        Vector2 cursor=manual ? input.Point : new Vector2(Screen.width*.5f,Screen.height*.5f);
++        bool desktop=JourneyPlatformControls.WeaponAim;
++        Vector2 cursor=manual ? input.Point : desktop ? JourneyPlatformControls.AimPoint :
++            new Vector2(Screen.width*.5f,Screen.height*.5f);
+         if (view && CanThrow && (manual || Time.unscaledTime>=scanAt))
+         {
+             scanAt=Time.unscaledTime+(manual ? 0 : .10f);
+-            preview=Pick(cursor,!manual,out _,out _);
++            preview=Pick(cursor,!manual && !desktop,out _,out _);
+         }
+-        if (combat.Hud) combat.Hud.Aim(CanThrow ? preview : Throwing ? target : null,manual,cursor,input.Cancelled);
++        if (combat.Hud) combat.Hud.Aim(CanThrow ? preview : Throwing ? target : null,manual || (desktop && !combat.SharedSight),cursor,input.Cancelled);
+         var anim = combat.playerAnimator;
+         if (!anim || !anim.isHuman || !anim.isActiveAndEnabled) { Holster(); return; }
+         if (bound != anim)
+diff --git a/Assets/Game/Scripts/JourneyPlatformControls.cs b/Assets/Game/Scripts/JourneyPlatformControls.cs
+index 75124bc9b6db38dca583079268090ebea21b1ab2..bb500e440da222b5ec92337362276f6dbf40605f 100644
+--- a/Assets/Game/Scripts/JourneyPlatformControls.cs
++++ b/Assets/Game/Scripts/JourneyPlatformControls.cs
+@@ -444,9 +444,38 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private int lockedFrame = -1;
+     public static bool Looking => IsDesktop && instance.captured &&
+         Cursor.lockState == CursorLockMode.Locked && instance.Gameplay;
+-    public static Vector2 AimPoint => Looking || Mouse.current == null
++    private Component aimedItem;
++    private int centerFrame=-1;
++    private bool aiming;
++    public static bool WeaponAim => CanNavigate && instance.aiming && !instance.pointerMode;
++    public static Vector2 AimPoint => Looking || Mouse.current == null ||
++        (WeaponAim && instance.centerFrame==Time.frameCount)
+         ? new Vector2(Screen.width * .5f, Screen.height * .5f) : Mouse.current.position.ReadValue();
+ 
++    // Only fresh gameplay clicks count. UI buttons keep their own pointer handlers.
++    public static bool FirePressed => WeaponAim && Mouse.current!=null &&
++        Mouse.current.leftButton.wasPressedThisFrame && instance.centerFrame!=Time.frameCount &&
++        instance.aimedItem && instance.combat && instance.aimedItem==instance.combat.RangedItem &&
++        !instance.BlocksFire(AimPoint);
++    private bool BlocksFire(Vector2 point)
++    {
++        if (point.x<0 || point.y<0 || point.x>=Screen.width || point.y>=Screen.height) return true;
++        var system=EventSystem.current;
++        if (!system) return false;
++        Hovered(point);
++        foreach (var hit in uiHits)
++        {
++            if (!(hit.module is GraphicRaycaster)) continue;
++            var go=hit.gameObject;
++            if (go.GetComponentInParent<Selectable>() || go.GetComponentInParent<JourneyRadialMenu>()) return true;
++            if (go.GetComponentInParent<RightScreenDragArea>()) continue;
++            if (ExecuteEvents.GetEventHandler<IPointerDownHandler>(go) ||
++                ExecuteEvents.GetEventHandler<IPointerClickHandler>(go) ||
++                ExecuteEvents.GetEventHandler<IDragHandler>(go)) return true;
++        }
++        return false;
++    }
++
+     private void CaptureMouse(bool value)
+     {
+         if (!value && !captured && Cursor.lockState == CursorLockMode.None && Cursor.visible) return;
+@@ -466,9 +495,30 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         bool dragging = JourneyVoiceBoard.IsPointerCaptured || JourneyStoneThrowController.IsMovementBlocked ||
+             (combat && combat.stoneController && combat.stoneController.IsUsingStone) ||
+             (LightBrushPuzzle.IsMovementBlocked && !JourneyPlayerCombat.IsMovementBlocked);
+-        bool want = Gameplay && Mouse.current != null && !pointerMode && !dragging && !(drone && drone.IsFlying);
++        var mouse=Mouse.current;
++        bool available=Gameplay && mouse!=null && !dragging && !(drone && drone.IsFlying);
++        Component item=available && combat && combat.GameplayActive ? combat.RangedItem : null;
++        bool changed=item!=aimedItem;
++        if (changed && item) pointerMode=false;
++        aimedItem=item;
++        bool wasAiming=aiming;
++        aiming=available && item && !pointerMode;
++        if (aiming && !mouse.rightButton.isPressed)
++        {
++            bool reset=changed || !wasAiming || captured;
++            if (captured) CaptureMouse(false);
++            if (Cursor.lockState!=CursorLockMode.Confined) Cursor.lockState=CursorLockMode.Confined;
++            if (Cursor.visible) Cursor.visible=false;
++            if (reset)
++            {
++                centerFrame=Time.frameCount;
++                mouse.WarpCursorPosition(new Vector2(Screen.width*.5f,Screen.height*.5f));
++            }
++            return;
++        }
++        bool want=available && !pointerMode;
+         // Do not recapture halfway through a click that closed a dialog.
+-        if (want && !captured && Mouse.current.leftButton.isPressed) want = false;
++        if (want && !aiming && !captured && Mouse.current.leftButton.isPressed) want = false;
+         CaptureMouse(want);
+     }
+     public static Vector2 ReadLookDelta()
+@@ -766,7 +816,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         }
+         if (uiRoot) uiRoot.gameObject.SetActive(false);
+         SetDesktopPage(desktopApplied);
+-        pointerMode = false; lastLanguage = -1;
++        pointerMode = aiming = false; aimedItem=null; lastLanguage = -1;
+     }
+     private void LateUpdate()
+     {
+@@ -1089,12 +1139,14 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         }
+         else if (context != 3)
+             Shortcut(count++,"WASD","حرکت","Move","حركة");
+-        if (context != 4) Shortcut(count++,"Mouse","دوربین","Camera","الكاميرا");
+-        if (context == 0)
++        if (context==5) Shortcut(count++,"RMB","چرخش دوربین","Hold to look","تدوير الكاميرا");
++        else if (context != 4) Shortcut(count++,"Mouse","دوربین","Camera","الكاميرا");
++        if (context == 0 || context == 5)
+         {
+             Shortcut(count++,"Space","پرش","Jump","قفز");
+             Shortcut(count++,"E","تعامل","Interact","تفاعل");
+-            Shortcut(count++,"R","حمله","Attack","هجوم");
++            if (context==5) Shortcut(count++,"LMB","شلیک","Fire","إطلاق");
++            else Shortcut(count++,"R","حمله","Attack","هجوم");
+             Shortcut(count++,"Q","دفاع","Defend","دفاع");
+         }
+         else if (context == 2)
+@@ -1128,7 +1180,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             return;
+         }
+         int context = car && car.IsDriving ? 1 : airWater && airWater.IsRiding ? 2 :
+-            JourneyFlyingCarpet.IsRiding ? 3 : drone && drone.IsFlying ? 4 : 0;
++            JourneyFlyingCarpet.IsRiding ? 3 : drone && drone.IsFlying ? 4 : WeaponAim ? 5 : 0;
+         int language = JourneyLocalization.Language;
+         if (lastContext != context || lastLanguage != language)
+         {

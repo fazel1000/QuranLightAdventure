@@ -364,6 +364,16 @@ public sealed class JourneyOldManGuide : MonoBehaviour
         else if (!mouse.leftButton.isPressed) CancelTap();
     }
 
+    // PC interaction uses the same visibility, distance and voice gates as a tap.
+    internal bool TryDesktopInteract(Vector2 position)
+    {
+        if (!valid || !GameplayAllowed || JourneyRideSession.IsOccupied || !voiceSource || voiceSource.isPlaying ||
+            !player || Vector3.Distance(player.position, transform.position) > tapDistance ||
+            IsOverUI(position) || !HitOldMan(position)) return false;
+        Speak();
+        return true;
+    }
+
     private void BeginTap(int id, Vector2 position)
     {
         if (pointer != NoPointer || IsOverUI(position) || !HitOldMan(position)) return;

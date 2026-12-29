@@ -356,6 +356,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
         selected = -1;
     }
 
+    internal static void DesktopBack() { if (activeReader) activeReader.Back(); }
     private void Back()
     {
         if (chapter < 0) Close();

@@ -1,0 +1,520 @@
+diff --git a/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs b/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs
+index 1cdabcaeda5414e99c4a4f9764478542f0ec17e1..7544b83f49fde8d0f7c82ecaaac50ec3d5b39415 100644
+--- a/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs
++++ b/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs
+@@ -50,6 +50,11 @@ internal static class JourneyPlatformControlsSetup
+                 Undo.RegisterCreatedObjectUndo(controls.EditorPage.gameObject,"Create Setting Panel (3)");
+                 Undo.RegisterCreatedObjectUndo(controls.EditorNextArrow.gameObject,"Create navigation arrow");
+             }
++            else
++            {
++                Undo.RegisterFullObjectHierarchyUndo(controls.EditorPage.gameObject,"Update settings button sizes");
++                controls.UpdateEditorPage();
++            }
+             var panel=controls.EditorPage;
+             Undo.RecordObject(panel.gameObject,"Show Setting Panel (3)");
+             panel.gameObject.SetActive(true);
+diff --git a/Assets/Game/Scripts/JourneyPlatformControls.cs b/Assets/Game/Scripts/JourneyPlatformControls.cs
+index bb500e440da222b5ec92337362276f6dbf40605f..d592bada82f1e26a67b3a2105fe6b2bfaffb2ec6 100644
+--- a/Assets/Game/Scripts/JourneyPlatformControls.cs
++++ b/Assets/Game/Scripts/JourneyPlatformControls.cs
+@@ -52,9 +52,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private readonly Dictionary<RectTransform, GameObject> keyBadges = new Dictionary<RectTransform, GameObject>();
+     private readonly Dictionary<GameObject, bool> mobileOnly = new Dictionary<GameObject, bool>();
+     private bool desktopApplied, defenseHeld, initialized;
+-    private float nextLayoutScan;
+-    private int lastFootChildCount = -1;
+     private int lastSettingsLanguage = -1;
++    private bool refreshAfterStart;
+     private RectTransform uiRoot;
+     [SerializeField,HideInInspector] private RectTransform settingsRoot;
+     [SerializeField,HideInInspector] private RTLTextMeshPro settingsTitle, sensitivityText, resolutionText, fullscreenText;
+@@ -117,6 +116,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private Help helpMode;
+     [SerializeField,HideInInspector] private RectTransform mapPanel, previousDesktop, backDesktop;
+     [SerializeField,HideInInspector] private bool authoredSettings;
++    [SerializeField,HideInInspector] private int panelLayoutVersion;
++    [SerializeField,HideInInspector] private bool savedRtl;
+     private bool wiredSettings;
+     private Color[] baseCap, baseKey, baseResolution;
+     [SerializeField,HideInInspector] private RectTransform fitRoot;
+@@ -233,7 +234,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             case 8:return Local("شلیک نور","Light pulse","إطلاق النور");
+             case 9:return Local("نیترو","Boost","تسريع");
+             case 10:return Local("نزول","Descend","نزول");
+-            case 11:return Local("آزاد کردن نشانگر","Toggle cursor","تحرير المؤشر");
++            case 11:return Local("منوی شعاعی","Radial Menu","القائمة الدائرية");
+             case 12:return Local("راهنمای کلیدها","Key guide","دليل المفاتيح");
+             default:return Local("منو و بازگشت","Menu / back","القائمة والرجوع");
+         }
+@@ -297,6 +298,58 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         cancelText=PaperButton(mapPanel,"Cancel",670,2,420,90);
+         saveText=PaperButton(mapPanel,"Save",1210,2,420,90);
+     }
++    private void PositionBinding(int index,bool rtl)
++    {
++        var frame=(RectTransform)rowNames[index].transform.parent;
++        // White frame and key are independent hit areas, both handled by this row's Button.
++        frame.anchoredPosition=new Vector2(rtl?177:55,frame.anchoredPosition.y);
++        rowCaps[index].rectTransform.anchoredPosition=new Vector2(rtl?-122:366,14);
++    }
++    private static void FooterSize(RTLTextMeshPro label,float x)
++    {
++        var frame=(RectTransform)label.transform.parent;
++        frame.sizeDelta=new Vector2(520,118);
++        frame.anchoredPosition=new Vector2(x,0);
++        label.rectTransform.sizeDelta=new Vector2(432,70);
++        label.rectTransform.anchoredPosition=new Vector2(44,24);
++        label.fontSizeMax=32;
++    }
++    private void UpgradePanelLayout()
++    {
++        if (!settingsRoot || panelLayoutVersion>=1) return;
++        savedRtl=JourneyLocalization.Language!=1;
++        for (int i=0;i<rowNames.Length;i++)
++        {
++            var frame=(RectTransform)rowNames[i].transform.parent;
++            frame.sizeDelta=new Vector2(348,87);
++            rowNames[i].rectTransform.sizeDelta=new Vector2(268,55);
++            rowNames[i].rectTransform.anchoredPosition=new Vector2(40,16);
++            rowCaps[i].rectTransform.sizeDelta=new Vector2(104,59);
++            rowCaps[i].raycastTarget=true;
++            rowKeys[i].rectTransform.sizeDelta=rowCaps[i].rectTransform.sizeDelta;
++            PositionBinding(i,savedRtl);
++        }
++        FooterSize(resetText,30);
++        FooterSize(cancelText,620);
++        FooterSize(saveText,1210);
++        mapHint.rectTransform.anchoredPosition=new Vector2(65,110);
++        mapHint.rectTransform.sizeDelta=new Vector2(1630,42);
++        mapHint.fontSizeMax=24;
++        for (int i=0;i<resolutionButtons.Length;i++)
++        {
++            var label=resolutionButtons[i].GetComponentInChildren<RTLTextMeshPro>(true);
++            if (!label) continue;
++            label.rectTransform.anchoredPosition=new Vector2(28,23);
++            label.rectTransform.sizeDelta=new Vector2(175,52);
++            label.enableAutoSizing=true;
++            label.fontSizeMin=13;
++            label.fontSizeMax=23;
++            label.lineSpacing=-8;
++        }
++        Caption(rowNames[11],ActionName(11));
++        panelLayoutVersion=1;
++    }
++
+     private void LeavePage()
+     {
+         if (pages.Sliding) return;
+@@ -343,17 +396,13 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         Caption(saveText,Local("ذخیره","Save","حفظ"));
+         for(int i=0;i<draft.Length;i++)
+         {
+-            bool rtl=mapLanguage!=1;
+-            if (!authoredSettings)
+-            {
+-                rowNames[i].rectTransform.anchoredPosition=new Vector2(rtl?149:25,10);
+-                rowCaps[i].rectTransform.anchoredPosition=new Vector2(rtl?26:332,13);
+-            }
++            if (savedRtl!=(mapLanguage!=1)) PositionBinding(i,mapLanguage!=1);
+             Caption(rowNames[i],ActionName(i));
+             rowCaps[i].color=listening==i ? Amber : baseCap==null ? Teal : baseCap[i];
+             rowKeys[i].color=listening==i ? Color.black : baseKey==null ? Color.white : baseKey[i];
+             EnglishKey(rowKeys[i],listening==i?"...":KeyName(draft[i]));
+         }
++        savedRtl=mapLanguage!=1;
+     }
+     private void Listen(int i)
+     {
+@@ -440,22 +489,19 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         return Vector2.ClampMagnitude(new Vector2(x, y), 1f);
+     }
+     // One owner for cursor state. Screen-space interactions use the centre while looking.
+-    private bool pointerMode, captured;
+-    private int lockedFrame = -1;
++    private bool captured;
++    private JourneyRadialMenu radial;
++    private int lockedFrame = -1, wheelClosedFrame = -1;
+     public static bool Looking => IsDesktop && instance.captured &&
+-        Cursor.lockState == CursorLockMode.Locked && instance.Gameplay;
+-    private Component aimedItem;
+-    private int centerFrame=-1;
+-    private bool aiming;
+-    public static bool WeaponAim => CanNavigate && instance.aiming && !instance.pointerMode;
+-    public static Vector2 AimPoint => Looking || Mouse.current == null ||
+-        (WeaponAim && instance.centerFrame==Time.frameCount)
+-        ? new Vector2(Screen.width * .5f, Screen.height * .5f) : Mouse.current.position.ReadValue();
++        Cursor.lockState == CursorLockMode.Locked && instance.Gameplay && instance.wheelClosedFrame!=Time.frameCount;
++    public static bool WeaponAim => CanNavigate && instance.combat && instance.combat.GameplayActive &&
++        instance.combat.RangedItem;
++    public static Vector2 AimPoint => IsDesktop || Mouse.current==null
++        ? new Vector2(Screen.width*.5f,Screen.height*.5f) : Mouse.current.position.ReadValue();
+ 
+     // Only fresh gameplay clicks count. UI buttons keep their own pointer handlers.
+-    public static bool FirePressed => WeaponAim && Mouse.current!=null &&
+-        Mouse.current.leftButton.wasPressedThisFrame && instance.centerFrame!=Time.frameCount &&
+-        instance.aimedItem && instance.combat && instance.aimedItem==instance.combat.RangedItem &&
++    public static bool FirePressed => WeaponAim && Looking && Mouse.current!=null &&
++        Mouse.current.leftButton.wasPressedThisFrame && Time.frameCount!=instance.lockedFrame &&
+         !instance.BlocksFire(AimPoint);
+     private bool BlocksFire(Vector2 point)
+     {
+@@ -497,28 +543,9 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             (LightBrushPuzzle.IsMovementBlocked && !JourneyPlayerCombat.IsMovementBlocked);
+         var mouse=Mouse.current;
+         bool available=Gameplay && mouse!=null && !dragging && !(drone && drone.IsFlying);
+-        Component item=available && combat && combat.GameplayActive ? combat.RangedItem : null;
+-        bool changed=item!=aimedItem;
+-        if (changed && item) pointerMode=false;
+-        aimedItem=item;
+-        bool wasAiming=aiming;
+-        aiming=available && item && !pointerMode;
+-        if (aiming && !mouse.rightButton.isPressed)
+-        {
+-            bool reset=changed || !wasAiming || captured;
+-            if (captured) CaptureMouse(false);
+-            if (Cursor.lockState!=CursorLockMode.Confined) Cursor.lockState=CursorLockMode.Confined;
+-            if (Cursor.visible) Cursor.visible=false;
+-            if (reset)
+-            {
+-                centerFrame=Time.frameCount;
+-                mouse.WarpCursorPosition(new Vector2(Screen.width*.5f,Screen.height*.5f));
+-            }
+-            return;
+-        }
+-        bool want=available && !pointerMode;
+-        // Do not recapture halfway through a click that closed a dialog.
+-        if (want && !aiming && !captured && Mouse.current.leftButton.isPressed) want = false;
++        bool wheel=radial && radial.HeldByKey && Application.isFocused && !paused;
++        bool want=available || wheel;
++        if (!wheel && want && !captured && mouse.leftButton.isPressed) want=false;
+         CaptureMouse(want);
+     }
+     public static Vector2 ReadLookDelta()
+@@ -600,6 +627,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             Debug.LogError("Journey Platform Controls: assign --UI/Canvas in Inspector.", this);
+             enabled = false; return;
+         }
++        radial = FindInScene<JourneyRadialMenu>();
+         drone = FindInScene<JourneyDronePilot>();
+         yards = FindObjectsByType<JourneyArk>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+         jump = FindInScene<JourneyChargedJump>();
+@@ -629,6 +657,12 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+ 
+ #if UNITY_EDITOR
+     public RectTransform EditorPage => settingsRoot;
++    public void UpdateEditorPage()
++    {
++        if (Application.isPlaying || !settingsRoot || panelLayoutVersion>=1) return;
++        ResolveFonts();
++        UpgradePanelLayout();
++    }
+     public RectTransform EditorNextArrow => nextDesktop;
+     public void BuildSettingsPreview()
+     {
+@@ -639,6 +673,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (!settingsRoot) return;
+         settingsRoot.gameObject.SetActive(true);
+         Canvas.ForceUpdateCanvases();
++        UpgradePanelLayout();
+         FitMap();
+         draft=(Key[])Factory.Clone();
+         pendingSensitivity=mouseSensitivity;
+@@ -661,9 +696,28 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             if (mapOpen && !pages.Sliding) EditKeys(k);
+             return;
+         }
++        if (radial && radial.HeldByKey)
++        {
++            bool cancel=k==null || !Application.isFocused || paused || !menu.IsGameplayActive ||
++                k.escapeKey.wasPressedThisFrame || Press(k,Bound(Key.Escape));
++            if (!cancel && Mouse.current!=null)
++                radial.MoveKeyboard(Mouse.current.delta.ReadValue()*mouseSensitivity);
++            if (cancel || !Down(k,Bound(Key.Tab)))
++            {
++                wheelClosedFrame=Time.frameCount;
++                radial.EndKeyboard(cancel);
++            }
++            SyncMouse();
++            return;
++        }
+         if (k != null && Gameplay)
+         {
+-            if (Press(k,Bound(Key.Tab))) pointerMode = !pointerMode;
++            if (radial && Press(k,Bound(Key.Tab)))
++            {
++                ReleaseHeld();
++                radial.BeginKeyboard();
++                if (radial.HeldByKey) { SyncMouse(); return; }
++            }
+             if (Press(k,Bound(Key.H))) ToggleGuide();
+         }
+         SyncMouse();
+@@ -776,6 +830,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void OnDisable()
+     {
+         if (instance != this) return;
++        if (radial) radial.EndKeyboard(true);
+         SetDesktopPage(false);
+         if (desktopApplied) CaptureMouse(false);
+         CloseMap();
+@@ -799,6 +854,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void ApplyMode()
+     {
++        if (radial) radial.EndKeyboard(true);
+         if (desktopApplied) CaptureMouse(false);
+         CloseMap();
+         ReleaseHeld(); RestoreLayout();
+@@ -809,28 +865,19 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         {
+             if (!uiRoot) CreateHud();
+             if (!settingsRoot) CreateSettings();
++            UpgradePanelLayout();
+             WireSettings();
+-            // Fit after all gameplay Start methods have created their buttons.
+-            nextLayoutScan = 0f;
+-            lastFootChildCount = -1;
++            ApplyLayout();
++            refreshAfterStart=true;
+         }
+         if (uiRoot) uiRoot.gameObject.SetActive(false);
+         SetDesktopPage(desktopApplied);
+-        pointerMode = aiming = false; aimedItem=null; lastLanguage = -1;
++        lastLanguage = -1;
+     }
+     private void LateUpdate()
+     {
+         if (!initialized || !desktopApplied || !uiRoot || !gameplayCanvas) return;
+-        // Some equipment buttons are generated at runtime next to AttackButton.
+-        bool refresh = Time.unscaledTime >= nextLayoutScan;
+-        if (refresh)
+-        {
+-            nextLayoutScan = Time.unscaledTime + .5f;
+-            var foot = FindRect("Player Buttons");
+-            int count = foot ? foot.childCount : 0;
+-            if (lastFootChildCount != count || (foot && HasNewWeapon(foot)))
+-            { ApplyLayout(); lastFootChildCount = count; }
+-        }
++        if (refreshAfterStart) { refreshAfterStart=false; ApplyLayout(); }
+         SyncMouse();
+         UpdateGuide();
+         bool visible=pages && settingsRoot && settingsRoot.gameObject.activeInHierarchy && pages.IsOpen;
+@@ -888,78 +935,39 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         label.Farsi = false; label.ForceFix = false; label.text = key;
+         keyBadges[target] = go;
+     }
+-    private void Stretch(RectTransform r)
++    // Keep Button.IsInteractable and the existing gameplay scripts alive.
++    private readonly Dictionary<CanvasGroup,Vector2> hiddenTouch=new Dictionary<CanvasGroup,Vector2>();
++    private void HideTouch(RectTransform button)
+     {
+-        if (!r) return;
+-        Remember(r); r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero;
+-    }
+-    private bool HasNewWeapon(RectTransform parent)
+-    {
+-        for (int i = 0; i < parent.childCount; i++)
+-        {
+-            var child = parent.GetChild(i) as RectTransform;
+-            if (child && !layouts.ContainsKey(child) &&
+-                (child.name == "Throw Star Ball" || child.name == "Noor Pulse Button")) return true;
+-        }
+-        return false;
++        if (!button) return;
++        var group=button.GetComponent<CanvasGroup>() ?? button.gameObject.AddComponent<CanvasGroup>();
++        if (!hiddenTouch.ContainsKey(group))
++            hiddenTouch.Add(group,new Vector2(group.alpha,group.blocksRaycasts?1:0));
++        group.alpha=0;
++        group.blocksRaycasts=false;
+     }
+     private void ApplyLayout()
+     {
+-        Vector2 br = new Vector2(1,0), tr = new Vector2(1,1);
+-        var foot = FindRect("Player Buttons");
+-        Stretch(foot);
+-        if (foot)
+-            foreach (Transform item in foot)
+-            {
+-                if (!(item is RectTransform child)) continue;
+-                // Only known authored/dynamically created buttons; preserve unrelated UI.
+-                string n = child.name;
+-                if (n == "AttackButton" || n == "Throw Star Ball" || n == "Noor Pulse Button")
+-                {
+-                    // Equipment can copy the already-scaled desktop attack rect on creation.
+-                    if (n != "AttackButton" && !layouts.ContainsKey(child) && combat && combat.attackButton &&
+-                        layouts.TryGetValue((RectTransform)combat.attackButton.transform, out var originalAttack))
+-                        layouts[child] = originalAttack;
+-                    Place(child, br, new Vector2(-60, 300), .52f);
+-                    if (n == "AttackButton" || n == "Throw Star Ball") Badge(child,"R");
+-                    else if (n == "Noor Pulse Button") Badge(child,"F");
+-                }
+-                else if (n == "DefendButton") { Place(child, br, new Vector2(-145,300), .52f); Badge(child,"Q"); }
+-                else if (n == "JumpButton") { Place(child, br, new Vector2(-230,300), .52f); Badge(child,"Space"); }
+-            }
+-        var driving = FindRect("DrivingPanel");
+-        Stretch(driving);
+-        Place(FindRect("DrivingPanel/GasButton"), br, new Vector2(-60,300), .52f);
+-        Place(FindRect("DrivingPanel/BrakeButton"), br, new Vector2(-145,300), .52f);
+-        Place(FindRect("DrivingPanel/NitroButton"), br, new Vector2(-230,300), .52f);
+-        Place(FindRect("DrivingPanel/ExitVehicleButton"), br, new Vector2(-315,300), .50f);
+-        Badge(FindRect("DrivingPanel/GasButton"),"W");
+-        Badge(FindRect("DrivingPanel/BrakeButton"),"S");
+-        Badge(FindRect("DrivingPanel/NitroButton"),"Shift");
+-        Badge(FindRect("DrivingPanel/ExitVehicleButton"),"E");
+-        foreach (string panel in new[] { "Helicopter Buttons", "Submarine Buttons" })
++        Vector2 br=new Vector2(1,0), tr=new Vector2(1,1);
++        // The jump script updates its own CanvasGroup every frame. Hide the whole touch
++        // cluster one level up, including any weapon buttons created after Start.
++        HideTouch(FindRect("Player Buttons"));
++        foreach (var name in new[]{"GasButton","BrakeButton","NitroButton","ExitVehicleButton"})
++            HideTouch(FindRect("DrivingPanel/"+name));
++        foreach (var name in new[]{"Helicopter Buttons","Submarine Buttons"})
+         {
+-            var r = FindRect(panel); if (!r) continue;
+-            foreach (Transform item in r)
++            var panel=FindRect(name);
++            if (!panel) continue;
++            foreach (Transform item in panel)
+             {
+-                if (!(item is RectTransform child)) continue;
+-                string n = child.name.Trim();
+-                if (n == "Up") { Place(child, br, new Vector2(-60,300), .52f); Badge(child,"Space"); }
+-                else if (n == "Down") { Place(child, br, new Vector2(-145,300), .52f); Badge(child,"Ctrl"); }
+-                else if (n.StartsWith("Nitro", StringComparison.Ordinal)) { Place(child, br, new Vector2(-230,300), .52f); Badge(child,"Shift"); }
+-                else if (n.StartsWith("Exit", StringComparison.Ordinal)) { Place(child, br, new Vector2(-315,300), .50f); Badge(child,"E"); }
+-                else if (n.StartsWith("Enter", StringComparison.Ordinal)) { Place(child, br, new Vector2(-310,410), .55f); Badge(child,"E"); }
++                string n=item.name.Trim();
++                if(n=="Up" || n=="Down" || n.StartsWith("Nitro",StringComparison.Ordinal) ||
++                    n.StartsWith("Exit",StringComparison.Ordinal) || n.StartsWith("Enter",StringComparison.Ordinal))
++                    HideTouch(item as RectTransform);
+             }
+         }
+-        Place(FindRect("RadialMenu Button"), br, new Vector2(-60,410), .68f);
+-        Place(FindRect("EnterVehicleButton"), br, new Vector2(-180,410), .60f);
+-        Badge(FindRect("EnterVehicleButton"),"E");
+-        if (drone && drone.launchButton)
+-        {
+-            var launch = (RectTransform)drone.launchButton.transform;
+-            Place(launch, br, new Vector2(-440,410), .55f);
+-            Badge(launch,"E");
+-        }
++        HideTouch(FindRect("EnterVehicleButton"));
++        if (drone && drone.launchButton) HideTouch((RectTransform)drone.launchButton.transform);
+         if (carpet && carpet.boardButton) Badge((RectTransform)carpet.boardButton.transform,"E");
+         Place(FindRect("Journey Minimap"), br, new Vector2(-22,22), .88f);
+         Place(FindRect("Coin And Score BG"), new Vector2(.5f,1), new Vector2(-100,-48), .80f);
+@@ -990,6 +998,9 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void RestoreLayout()
+     {
++        foreach(var pair in hiddenTouch)
++            if(pair.Key) { pair.Key.alpha=pair.Value.x; pair.Key.blocksRaycasts=pair.Value.y>0; }
++        hiddenTouch.Clear();
+         foreach (var item in layouts) if (item.Key) item.Value.Restore(item.Key);
+         layouts.Clear();
+         foreach (var item in keyBadges) if (item.Value) item.Value.SetActive(false);
+@@ -1139,8 +1150,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         }
+         else if (context != 3)
+             Shortcut(count++,"WASD","حرکت","Move","حركة");
+-        if (context==5) Shortcut(count++,"RMB","چرخش دوربین","Hold to look","تدوير الكاميرا");
+-        else if (context != 4) Shortcut(count++,"Mouse","دوربین","Camera","الكاميرا");
++        if (context != 4) Shortcut(count++,"Mouse","دوربین","Camera","الكاميرا");
+         if (context == 0 || context == 5)
+         {
+             Shortcut(count++,"Space","پرش","Jump","قفز");
+@@ -1156,7 +1166,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         }
+         if (context == 1 || context == 2) Shortcut(count++,"E","خروج","Exit","خروج");
+         if (context == 3) Shortcut(count++,"E","لغو پرواز","End flight","إلغاء الرحلة");
+-        if (context != 4) Shortcut(count++,"Tab","نشانگر","Cursor","المؤشر");
++        if (context==0 || context==5) Shortcut(count++,"Tab","منوی شعاعی","Radial Menu","القائمة الدائرية");
+         Shortcut(count++,"Esc","منو","Menu","القائمة");
+         // Slot 8 always owns the same button, even in vehicles with fewer commands.
+         Shortcut(8,"H","بستن راهنما","Hide guide","إخفاء الدليل");
+diff --git a/Assets/Game/Scripts/UI/JourneyRadialMenu.cs b/Assets/Game/Scripts/UI/JourneyRadialMenu.cs
+index fdd2e0a3e5ac2823e6f33ddc8b6264f5715452f5..33b96f27daceca089be418825e21c1fc6e3ff23e 100644
+--- a/Assets/Game/Scripts/UI/JourneyRadialMenu.cs
++++ b/Assets/Game/Scripts/UI/JourneyRadialMenu.cs
+@@ -52,6 +52,29 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
+     private readonly List<RaycastResult> mouseHits = new List<RaycastResult>();
+     private PointerEventData mousePointer;
+     private bool mouseFallbackHeld;
++    private const int KeyboardPointer=int.MinValue+2;
++    private Vector2 keyboardDelta;
++    internal bool HeldByKey => opened==this && pointer==KeyboardPointer;
++    internal void BeginKeyboard()
++    {
++        if (!isActiveAndEnabled || !JourneyPlatformControls.IsDesktop) return;
++        keyboardDelta=Vector2.zero;
++        Open(KeyboardPointer);
++    }
++    internal void MoveKeyboard(Vector2 pixels)
++    {
++        if (!HeldByKey) return;
++        // Work in reference ring units, independent of the canvas scale.
++        float scale=900f/Mathf.Max(Screen.height,1);
++        keyboardDelta=Vector2.ClampMagnitude(keyboardDelta+pixels*scale,Mathf.Max(10f,ringRadius));
++        SelectDirection(keyboardDelta/Mathf.Max(10f,ringRadius));
++    }
++    internal void EndKeyboard(bool cancel)
++    {
++        if (!HeldByKey) return;
++        if (cancel) Close(true);
++        else Commit();
++    }
+     private const int MouseFallbackPointer = int.MinValue + 1;
+     private int pointer = int.MinValue, hovering = -1;
+     private bool built;
+@@ -162,8 +185,13 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
+     public void OnInitializePotentialDrag(PointerEventData data) { data.useDragThreshold = false; }
+     public void OnPointerDown(PointerEventData data)
+     {
+-        if (!Allowed || menuRoot == null || items.Count == 0 || pointer != int.MinValue || IsOpen || data.button != PointerEventData.InputButton.Left) return;
+-        Build(); LayoutSlots(); pointer = data.pointerId; opened = this; hovering = -1;
++        if (JourneyPlatformControls.IsDesktop || data.button!=PointerEventData.InputButton.Left) return;
++        Open(data.pointerId);
++    }
++    private void Open(int id)
++    {
++        if (!Allowed || menuRoot == null || items.Count==0 || pointer!=int.MinValue || IsOpen) return;
++        Build(); LayoutSlots(); pointer=id; opened=this; hovering=-1;
+         for (int i = 0; i < icons.Count; i++) if (icons[i] != null)
+         { icons[i].sprite = IconFor(items[i]); icons[i].gameObject.SetActive(icons[i].sprite != null); }
+         menuRoot.gameObject.SetActive(true); menuRoot.transform.SetAsLastSibling(); menuRoot.blocksRaycasts = true;
+@@ -176,7 +204,10 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
+         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, data.position, data.pressEventCamera, out Vector2 delta)) return;
+         // Use the same ellipse and fixed hole count for drawing and touch selection.
+         Vector2 radii = RingRadii;
+-        Vector2 unit = new Vector2(delta.x / radii.x, delta.y / radii.y);
++        SelectDirection(new Vector2(delta.x / radii.x, delta.y / radii.y));
++    }
++    private void SelectDirection(Vector2 unit)
++    {
+         float referenceDistance = unit.magnitude * Mathf.Max(10f, ringRadius);
+         if (referenceDistance < deadZone || referenceDistance > ringRadius + itemSize * 1.5f)
+         { Highlight(-1); return; }
+@@ -204,6 +235,10 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
+         // Evaluate the release position as well: the last drag event may belong
+         // to the previous frame, when the finger was still over another slot.
+         OnDrag(data);
++        Commit();
++    }
++    private void Commit()
++    {
+         int selection = Allowed ? hovering : -1;
+         Close(false);
+         if (selection < 0 || selection >= items.Count || !Available(items[selection])) return;
+@@ -231,9 +266,10 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
+     }
+     private void Update()
+     {
+-        ReadDesktopMouse();
++        if (!JourneyPlatformControls.IsDesktop) ReadDesktopMouse();
+         bool allowed = Allowed;
+         if (opened == this && !allowed) Close(false);
++        allowed &= !JourneyPlatformControls.IsDesktop;
+         if (buttonVisibility != null)
+         { buttonVisibility.alpha = allowed ? originalAlpha : 0f; buttonVisibility.blocksRaycasts = allowed && originalBlocks; buttonVisibility.interactable = allowed && originalInteractable; }
+         if (menuRoot == null || !menuRoot.gameObject.activeSelf) return;

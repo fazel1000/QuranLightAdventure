@@ -1,0 +1,384 @@
+diff --git a/Assets/Game/Scripts/JourneyPlatformControls.cs b/Assets/Game/Scripts/JourneyPlatformControls.cs
+index 49d947760e43269be6ba5d7c69d0caf3ab377da3..bbfb9f9e5ebdae136b0821ea4db50a1a51e9d2b3 100644
+--- a/Assets/Game/Scripts/JourneyPlatformControls.cs
++++ b/Assets/Game/Scripts/JourneyPlatformControls.cs
+@@ -56,6 +56,40 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private bool refreshAfterStart, gameplayWasActive;
+     private RectTransform desktopMap, desktopButtons;
+     private CanvasGroup touchGroup;
++    private readonly Dictionary<Graphic,bool> desktopArt=new Dictionary<Graphic,bool>();
++    private int cachedChildren=-1;
++    private void CacheButtonArt(Component control)
++    {
++        if (!control) return;
++        foreach (var graphic in control.GetComponentsInChildren<Graphic>(true))
++            if (graphic && !desktopArt.ContainsKey(graphic)) desktopArt.Add(graphic,graphic.enabled);
++    }
++    private void CacheTouchArt()
++    {
++        // Capture the actual references too: the controls may be moved outside Player Buttons.
++        CacheButtonArt(jump);
++        if (combat)
++        {
++            CacheButtonArt(combat.attackButton);
++            CacheButtonArt(combat.defendButton);
++        }
++        if (desktopButtons)
++            foreach (Transform child in desktopButtons)
++            {
++                string id=child.name.Trim();
++                if (id=="AttackButton" || id=="DefendButton" || id=="JumpButton" ||
++                    id=="Throw Star Ball" || id=="Noor Pulse Button")
++                    CacheButtonArt(child);
++            }
++        cachedChildren=desktopButtons ? desktopButtons.childCount : -1;
++    }
++    private void SuppressTouchArt()
++    {
++        if (!desktopApplied || !isActiveAndEnabled) return;
++        if (desktopButtons && desktopButtons.childCount!=cachedChildren) CacheTouchArt();
++        foreach (var pair in desktopArt)
++            if (pair.Key && pair.Key.enabled) pair.Key.enabled=false;
++    }
+     private RectTransform uiRoot;
+     [SerializeField,HideInInspector] private RectTransform settingsRoot;
+     [SerializeField,HideInInspector] private RTLTextMeshPro settingsTitle, sensitivityText, resolutionText, fullscreenText;
+@@ -361,20 +395,16 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void SetDesktopPage(bool active)
+     {
+         if (!pages) return;
+-        bool ready=active && wiredSettings && settingsRoot && nextDesktop;
+-        pages.SetDesktopPage(ready ? settingsRoot : null);
+-        if (nextDesktop)
+-        {
+-            nextDesktop.gameObject.SetActive(ready);
+-            if (ready)
+-            {
+-                nextDesktop.SetAsLastSibling();
+-                var next=nextDesktop.GetComponent<Button>();
+-                next.enabled=true;
+-                next.interactable=true;
+-                nextDesktop.GetComponent<Image>().raycastTarget=true;
+-            }
+-        }
++        // Navigation belongs to JourneySettingsPages; an old serialized arrow may be
++        // inactive, offscreen or missing. Keep the editor preview out of the runtime UI.
++        if (nextDesktop && nextDesktop.gameObject.activeSelf) nextDesktop.gameObject.SetActive(false);
++        pages.SetDesktopPage(active && wiredSettings ? settingsRoot : null);
++    }
++    internal void EnsureDesktopSettings()
++    {
++        if (!initialized || !Desktop || !isActiveAndEnabled) return;
++        if (!wiredSettings || !settingsRoot) PrepareDesktopPage();
++        else SetDesktopPage(true);
+     }
+     private void OpenMap()
+     {
+@@ -801,9 +831,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (JourneyRideSession.IsOccupied)
+         {
+             if (JourneyFlyingCarpet.IsRiding && carpet) carpet.CancelFlight();
+-            else if (car && car.IsDriving) Click(car.exitButton);
+-            else if (airWater && airWater.IsRiding)
+-            { if (!Click(airWater.helicopter.exit)) Click(airWater.submarine.exit); }
++            else if (car && car.IsDriving) car.Exit();
++            else if (airWater && airWater.IsRiding) airWater.Exit();
+             return;
+         }
+         if (Mouse.current != null)
+@@ -815,9 +844,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+                 // Never dispatch E to unrelated UI, shop buttons or quiz answers.
+                 var button = selected as Button;
+                 if (!button) return;
+-                if ((car && button == car.enterButton) || (drone && button == drone.launchButton) ||
+-                    (carpet && button == carpet.boardButton) ||
+-                    (airWater && (button == airWater.helicopter.enter || button == airWater.submarine.enter)))
++                if ((drone && button == drone.launchButton) || (carpet && button == carpet.boardButton))
+                 { Click(button); return; }
+                 TryYard(button);
+                 return;
+@@ -827,8 +854,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             foreach (var chest in chests) if (chest && chest.isActiveAndEnabled && chest.gameObject.scene == gameObject.scene && chest.TryDesktopInteract(point)) return;
+         }
+         if (TryYard(null)) return;
+-        if (car && Click(car.enterButton)) return;
+-        if (airWater && (Click(airWater.helicopter.enter) || Click(airWater.submarine.enter))) return;
++        if (car && car.TryDesktopEnter()) return;
++        if (airWater && airWater.TryDesktopEnter()) return;
+         if (carpet && Click(carpet.boardButton)) return;
+         if (drone) Click(drone.launchButton);
+     }
+@@ -867,6 +894,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void OnDestroy()
+     {
++        Canvas.preWillRenderCanvases-=SuppressTouchArt;
+         if (!authoredSettings && nextDesktop) Destroy(nextDesktop.gameObject);
+         if (uiRoot) Destroy(uiRoot.gameObject);
+         if (!authoredSettings && settingsRoot) Destroy(settingsRoot.gameObject);
+@@ -907,6 +935,10 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     {
+         desktopButtons=FindRect("Player Buttons");
+         desktopMap=FindRect("Journey Minimap");
++        CacheTouchArt();
++        SuppressTouchArt();
++        Canvas.preWillRenderCanvases-=SuppressTouchArt;
++        Canvas.preWillRenderCanvases+=SuppressTouchArt;
+         HideTouch(desktopButtons);
+         touchGroup=desktopButtons ? desktopButtons.GetComponent<CanvasGroup>() : null;
+         if (desktopMap) Remember(desktopMap);
+@@ -945,9 +977,6 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         gameplayWasActive=playing;
+         KeepDesktopCorner();
+         SyncMouse();
+-        if (wiredSettings && pages && pages.IsOpen && pages.CurrentPage==1 && !pages.Sliding &&
+-            nextDesktop && (!nextDesktop.gameObject.activeSelf || nextDesktop.GetSiblingIndex()!=nextDesktop.parent.childCount-1))
+-            SetDesktopPage(true);
+         bool visible=wiredSettings && pages && settingsRoot && settingsRoot.gameObject.activeInHierarchy && pages.IsOpen;
+         if (visible)
+         {
+@@ -1009,7 +1038,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void HideTouch(RectTransform button)
+     {
+         if (!button) return;
+-        var group=button.GetComponent<CanvasGroup>() ?? button.gameObject.AddComponent<CanvasGroup>();
++        var group=button.GetComponent<CanvasGroup>();
++        if (!group) group=button.gameObject.AddComponent<CanvasGroup>();
+         if (!hiddenTouch.ContainsKey(group))
+             hiddenTouch.Add(group,new Vector2(group.alpha,group.blocksRaycasts?1:0));
+         group.alpha=0;
+@@ -1063,6 +1093,10 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void RestoreLayout()
+     {
++        Canvas.preWillRenderCanvases-=SuppressTouchArt;
++        foreach(var pair in desktopArt) if(pair.Key) pair.Key.enabled=pair.Value;
++        desktopArt.Clear();
++        cachedChildren=-1;
+         foreach(var pair in hiddenTouch)
+             if(pair.Key) { pair.Key.alpha=pair.Value.x; pair.Key.blocksRaycasts=pair.Value.y>0; }
+         hiddenTouch.Clear();
+@@ -1275,7 +1309,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void CreateSettings()
+     {
+         pages=menu.GetComponent<JourneySettingsPages>();
+-        if (!pages || !pages.secondPage || !pages.rightArrow || !pages.leftArrow || !pages.secondBackButton)
++        if (!pages || !pages.secondPage || (!Application.isPlaying && !pages.rightArrow) || !pages.leftArrow || !pages.secondBackButton)
+         {
+             Debug.LogError("Missing JourneySettingsPages navigation.",this);
+             return;
+@@ -1294,7 +1328,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         settingsRoot.gameObject.SetActive(false);
+         settingsRoot.GetComponent<Image>().raycastTarget=true;
+         settingsRoot.gameObject.AddComponent<CanvasGroup>();
+-        nextDesktop=Arrow(template,pages.rightArrow,"Right Arrow");
++        if (!Application.isPlaying) nextDesktop=Arrow(template,pages.rightArrow,"Right Arrow");
+         previousDesktop=Arrow(settingsRoot,pages.leftArrow,"Left Arrow");
+         backDesktop=Arrow(settingsRoot,pages.secondBackButton,"Back");
+         fitRoot=Box(settingsRoot,"Screen fit",1760,1050,0,0,Color.clear);
+@@ -1328,6 +1362,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             Debug.LogError("Journey: missing JourneySettingsPages or Setting Panel (2).",this);
+             return;
+         }
++        if (!settingsRoot) wiredSettings=false;
+         if (!wiredSettings)
+         {
+             if (!settingsRoot)
+@@ -1394,7 +1429,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         var second=pages.secondPage;
+         settingsRoot.gameObject.SetActive(false);
+         if (!nextDesktop) nextDesktop=second.Find("Right Arrow") as RectTransform;
+-        if (!nextDesktop) nextDesktop=Arrow(second,pages.rightArrow,"Right Arrow");
++        if (nextDesktop) nextDesktop.gameObject.SetActive(false);
+         previousDesktop=Resolve(previousDesktop,settingsRoot,"Left Arrow");
+         backDesktop=Resolve(backDesktop,settingsRoot,"Back");
+         fitRoot=Resolve(fitRoot,settingsRoot,"Screen fit");
+@@ -1429,8 +1464,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         }
+         ActionButton(resetText); ActionButton(cancelText); ActionButton(saveText);
+         ActionButton(sensitivityText); ActionButton(fullscreenText);
+-        if (!nextDesktop.GetComponent<Button>() || !nextDesktop.GetComponent<Image>() ||
+-            !previousDesktop.GetComponent<Button>() || !backDesktop.GetComponent<Button>())
++        if (!previousDesktop.GetComponent<Button>() || !backDesktop.GetComponent<Button>())
+             throw new InvalidOperationException("Missing settings navigation components.");
+         fitRoot.gameObject.SetActive(true);
+         mapPanel.gameObject.SetActive(true);
+@@ -1442,7 +1476,6 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         baseCap=Array.ConvertAll(rowCaps,image=>image.color);
+         baseKey=Array.ConvertAll(rowKeys,label=>label.color);
+         baseResolution=Array.ConvertAll(resolutionButtons,image=>image.color);
+-        nextDesktop.GetComponent<Button>().onClick.AddListener(pages.Next);
+         previousDesktop.GetComponent<Button>().onClick.AddListener(LeavePage);
+         backDesktop.GetComponent<Button>().onClick.AddListener(()=>{ CloseMap();menu.ShowMainMenu(); });
+         resetText.GetComponentInParent<Button>(true).onClick.AddListener(ResetMap);
+diff --git a/Assets/Game/Scripts/JourneySettingsPages.cs b/Assets/Game/Scripts/JourneySettingsPages.cs
+index 34d94cce436b0b03977df53ce2fa0f5d313b36b5..06ba7fced7553199f41a0743a68d47d63f4dece6 100644
+--- a/Assets/Game/Scripts/JourneySettingsPages.cs
++++ b/Assets/Game/Scripts/JourneySettingsPages.cs
+@@ -39,18 +39,76 @@ public sealed class JourneySettingsPages : MonoBehaviour
+         captured = true;
+     }
+     private RectTransform thirdPage;
++    private Button forwardToDesktop;
++
++    private void OpenDesktopPage()
++    {
++        if (!JourneyPlatformControls.IsDesktop || !IsOpen || Sliding || CurrentPage!=1) return;
++        if (!thirdPage)
++        {
++            var controls=GetComponent<JourneyPlatformControls>();
++            if (controls) controls.EnsureDesktopSettings();
++        }
++        if (thirdPage) BeginSlide(2);
++        else Debug.LogError("Journey: Setting Panel (3) is not registered. Check the desktop controls on MenuManager.",this);
++    }
++
++    // Use the blue arrow sprites already present in this scene. Do not copy
++    // any listeners or the active/disabled state of the original button.
++    private void RefreshForwardArrow()
++    {
++        bool show=JourneyPlatformControls.IsDesktop && IsOpen && CurrentPage==1 && secondPage;
++        if (!show)
++        {
++            if (forwardToDesktop) forwardToDesktop.gameObject.SetActive(false);
++            return;
++        }
++        if (!forwardToDesktop)
++        {
++            var go=new GameObject("Desktop page navigation",typeof(RectTransform),typeof(Image),typeof(Button));
++            go.layer=secondPage.gameObject.layer;
++            var rect=(RectTransform)go.transform;
++            rect.SetParent(secondPage,false);
++            rect.anchorMin=rect.anchorMax=new Vector2(1f,.5f);
++            rect.pivot=Vector2.one*.5f;
++            rect.sizeDelta=new Vector2(100,100);
++            rect.anchoredPosition=new Vector2(-95,0);
++            var image=go.GetComponent<Image>();
++            var source=rightArrow ? rightArrow.GetComponent<Image>() : null;
++            if (source && source.sprite) image.sprite=source.sprite;
++            else if (leftArrow && leftArrow.image)
++            {
++                image.sprite=leftArrow.image.sprite;
++                rect.localScale=new Vector3(-1,1,1);
++            }
++            image.color=Color.white;
++            image.preserveAspect=true;
++            image.raycastTarget=true;
++            forwardToDesktop=go.GetComponent<Button>();
++            forwardToDesktop.targetGraphic=image;
++            forwardToDesktop.navigation=new Navigation { mode=Navigation.Mode.None };
++            forwardToDesktop.onClick.AddListener(OpenDesktopPage);
++        }
++        forwardToDesktop.gameObject.SetActive(true);
++        forwardToDesktop.transform.SetAsLastSibling();
++    }
++    private void OnDestroy()
++    {
++        if (forwardToDesktop) Destroy(forwardToDesktop.gameObject);
++    }
+     private CanvasGroup outgoing, incoming;
+     private Vector2 thirdPosition;
+     public bool Sliding => sliding != null;
+     public void SetDesktopPage(RectTransform page)
+     {
+-        if (thirdPage == page) return;
++        if (thirdPage == page) { RefreshForwardArrow(); return; }
+         CancelSlide();
+         if (thirdPage) thirdPage.gameObject.SetActive(false);
+         thirdPage = page;
+         if (page)
+         {
+-            var group=page.GetComponent<CanvasGroup>() ?? page.gameObject.AddComponent<CanvasGroup>();
++            var group=page.GetComponent<CanvasGroup>();
++            if (!group) group=page.gameObject.AddComponent<CanvasGroup>();
+             group.alpha=1f;
+             group.interactable=true;
+             group.blocksRaycasts=true;
+@@ -60,6 +118,7 @@ public sealed class JourneySettingsPages : MonoBehaviour
+             page.gameObject.SetActive(false);
+         }
+         if (IsOpen) ShowPageImmediate(CurrentPage);
++        else RefreshForwardArrow();
+     }
+     private RectTransform Page(int i) => i == 0 ? firstPage : i == 1 ? secondPage : thirdPage;
+     private Vector2 Origin(int i) => i == 0 ? firstPosition : i == 1 ? secondPosition : thirdPosition;
+@@ -121,6 +180,7 @@ public sealed class JourneySettingsPages : MonoBehaviour
+         if (thirdPage) thirdPage.gameObject.SetActive(CurrentPage == 2);
+         var current=Page(CurrentPage);
+         current.SetAsLastSibling();
++        RefreshForwardArrow();
+         if (CurrentPage==2)
+         {
+             var group=current.GetComponent<CanvasGroup>();
+@@ -131,6 +191,7 @@ public sealed class JourneySettingsPages : MonoBehaviour
+     public void HideAll()
+     {
+         CancelSlide(); IsOpen = false;
++        RefreshForwardArrow();
+         if (thirdPage) thirdPage.gameObject.SetActive(false);
+         if (captured) { ResetPositions(); }
+         if (firstPage != null) firstPage.gameObject.SetActive(false);
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+index 231fdf64c085e11fe4243fa5d3a9f634f40f087c..3b23dc2f275f04e43ea28f702d962965bde31cce 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+@@ -93,13 +93,24 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
+     private void Show(Controls controls, JourneyAirWaterVehicle.VehicleKind kind, JourneyAirWaterVehicle nearest)
+     {
+         bool driving = active && current != null && current.kind == kind && Gameplay;
+-        bool entering = OnFoot && nearest != null;
++        bool touch = !JourneyPlatformControls.IsDesktop;
++        bool entering = touch && OnFoot && nearest != null;
+         if (controls.panel != null) controls.panel.SetActive(driving || entering);
+-        Active(controls.enter, entering); Active(controls.exit, driving); Active(controls.up, driving); Active(controls.down, driving); Active(controls.nitro, driving);
++        Active(controls.enter, entering); Active(controls.exit, touch && driving); Active(controls.up, driving); Active(controls.down, driving); Active(controls.nitro, driving);
+         if (controls.exit != null) controls.exit.interactable = driving && CanExitCurrent();
+         if (controls.nitro != null) controls.nitro.interactable = driving && current.CanBoost;
+     }
+     private static void Active(Component item, bool value) { if (item != null && item.gameObject.activeSelf != value) item.gameObject.SetActive(value); }
++    internal bool TryDesktopEnter()
++    {
++        if (!isActiveAndEnabled || !JourneyPlatformControls.IsDesktop || !OnFoot) return false;
++        var nearby = nearestHelicopter ? nearestHelicopter : nearestSubmarine;
++        if (!nearby || !nearby.Ready || nearby.IsOccupied || nearby.Speed > exitMaximumSpeed ||
++            (nearby.exitPoint.position-player.transform.position).sqrMagnitude > enterDistance*enterDistance)
++            return false;
++        Enter(nearby);
++        return active;
++    }
+     private void EnterHelicopter() { Enter(nearestHelicopter); }
+     private void EnterSubmarine() { Enter(nearestSubmarine); }
+     private void Nitro() { if (active && current != null && Gameplay) current.RequestBoost(); }
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+index d3de50dad772f5551f3ec90bb9c17b9d4a6eb8ee..6c329c06e191c91b058d3c6ac7c553e2a20d583f 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+@@ -54,7 +54,10 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+                 if (next < distance) { distance = next; nearest = car; }
+             }
+         }
+-        if (enterButton != null) enterButton.gameObject.SetActive(!activeSession && Gameplay && nearest != null);
++        bool touch = !JourneyPlatformControls.IsDesktop;
++        if (enterButton != null) enterButton.gameObject.SetActive(touch && !activeSession && Gameplay && nearest != null);
++        if (exitButton != null && exitButton.gameObject.activeSelf != (touch && activeSession && Gameplay))
++            exitButton.gameObject.SetActive(touch && activeSession && Gameplay);
+         if (drivingPanel != null) drivingPanel.SetActive(activeSession && Gameplay);
+         if (!activeSession || current == null) return;
+         current.Freeze(!Gameplay);
+@@ -69,6 +72,16 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+         bool pedalBoost = nitro != null && nitro.ConsumePress();
+         if (pedalBoost || JourneyPlatformControls.KeyPressed(UnityEngine.InputSystem.Key.LeftShift)) current.RequestNitro();
+     }
++    internal bool TryDesktopEnter()
++    {
++        if (!isActiveAndEnabled || !JourneyPlatformControls.IsDesktop || !nearest || activeSession ||
++            !nearest.Ready || nearest.IsOccupied || nearest.IsInWater || nearest.IsTilted ||
++            nearest.SpeedKph > exitMaximumSpeed || !player ||
++            (nearest.driverSeat.position-player.transform.position).sqrMagnitude > enterDistance*enterDistance)
++            return false;
++        Enter();
++        return activeSession;
++    }
+     public void Enter()
+     {
+         if (activeSession || !Gameplay || nearest == null || player == null || JourneyRadialMenu.IsOpen || JourneyRideSession.BusyFor(this)) return;

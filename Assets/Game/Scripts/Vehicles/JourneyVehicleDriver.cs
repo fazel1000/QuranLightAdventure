@@ -54,15 +54,33 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
                 if (next < distance) { distance = next; nearest = car; }
             }
         }
-        if (enterButton != null) enterButton.gameObject.SetActive(!activeSession && Gameplay && nearest != null);
+        bool touch = !JourneyPlatformControls.IsDesktop;
+        if (enterButton != null) enterButton.gameObject.SetActive(touch && !activeSession && Gameplay && nearest != null);
+        if (exitButton != null && exitButton.gameObject.activeSelf != (touch && activeSession && Gameplay))
+            exitButton.gameObject.SetActive(touch && activeSession && Gameplay);
         if (drivingPanel != null) drivingPanel.SetActive(activeSession && Gameplay);
         if (!activeSession || current == null) return;
         current.Freeze(!Gameplay);
         if (!Gameplay) { ResetInput(); return; }
         if (exitButton != null) exitButton.interactable = current.CanExit(exitMaximumSpeed);
-        current.SetInput(JourneyMovementSettings.ReadDrivingSteering(), gas != null && gas.Held ? 1f : 0f,
-            brake != null && brake.Held ? 1f : 0f, false);
-        if (nitro != null && nitro.ConsumePress()) current.RequestNitro();
+        bool desktop = JourneyPlatformControls.IsDesktop;
+        var keys = desktop ? UnityEngine.InputSystem.Keyboard.current : null;
+        bool keyboardGas = keys != null && JourneyPlatformControls.CanNavigate && (JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.W) || keys.upArrowKey.isPressed);
+        bool keyboardBrake = keys != null && JourneyPlatformControls.CanNavigate && (JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.S) || keys.downArrowKey.isPressed);
+        current.SetInput(JourneyMovementSettings.ReadDrivingSteering(), keyboardGas || (gas != null && gas.Held) ? 1f : 0f,
+            keyboardBrake || (brake != null && brake.Held) ? 1f : 0f, false);
+        bool pedalBoost = nitro != null && nitro.ConsumePress();
+        if (pedalBoost || JourneyPlatformControls.KeyPressed(UnityEngine.InputSystem.Key.LeftShift)) current.RequestNitro();
+    }
+    internal bool TryDesktopEnter()
+    {
+        if (!isActiveAndEnabled || !JourneyPlatformControls.IsDesktop || !nearest || activeSession ||
+            !nearest.Ready || nearest.IsOccupied || nearest.IsInWater || nearest.IsTilted ||
+            nearest.SpeedKph > exitMaximumSpeed || !player ||
+            (nearest.driverSeat.position-player.transform.position).sqrMagnitude > enterDistance*enterDistance)
+            return false;
+        Enter();
+        return activeSession;
     }
     public void Enter()
     {
@@ -235,6 +253,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
         player.transform.SetPositionAndRotation(current.driverSeat.position, current.driverSeat.rotation);
         if (Gameplay) FollowCamera(false);
     }
+    private Vector2 desktopOrbit;
     private void FollowCamera(bool snap)
     {
         if (viewCamera == null || current == null) return;
@@ -243,6 +262,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
         if (forward.sqrMagnitude < 0.1f) forward = Vector3.forward;
         Vector3 desired = target - forward * current.cameraDistance + Vector3.up * current.cameraHeight;
         Vector3 direction = desired - target;
+        direction = JourneyPlatformControls.Orbit(direction, ref desktopOrbit, snap);
         float length = direction.magnitude;
         int count = Physics.SphereCastNonAlloc(target, 0.2f, direction.normalized, hits, length, environmentMask, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)

@@ -83,19 +83,34 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
         if (forward.sqrMagnitude < 0.01f) forward = current.Forward;
         Vector3 right = Vector3.Cross(Vector3.up, forward);
         Controls controls = current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter ? helicopter : submarine;
-        float vertical = (controls.up != null && controls.up.Held ? 1f : 0f) - (controls.down != null && controls.down.Held ? 1f : 0f);
+        bool up = (controls.up != null && controls.up.Held) || JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.Space);
+        bool down = (controls.down != null && controls.down.Held) || JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.LeftCtrl);
+        float vertical = (up ? 1f : 0f) - (down ? 1f : 0f);
         current.SetInput(forward * stick.y + right * stick.x, vertical);
+        if (controls.nitro != null && controls.nitro.IsInteractable() &&
+            JourneyPlatformControls.KeyPressed(UnityEngine.InputSystem.Key.LeftShift)) Nitro();
     }
     private void Show(Controls controls, JourneyAirWaterVehicle.VehicleKind kind, JourneyAirWaterVehicle nearest)
     {
         bool driving = active && current != null && current.kind == kind && Gameplay;
-        bool entering = OnFoot && nearest != null;
+        bool touch = !JourneyPlatformControls.IsDesktop;
+        bool entering = touch && OnFoot && nearest != null;
         if (controls.panel != null) controls.panel.SetActive(driving || entering);
-        Active(controls.enter, entering); Active(controls.exit, driving); Active(controls.up, driving); Active(controls.down, driving); Active(controls.nitro, driving);
+        Active(controls.enter, entering); Active(controls.exit, touch && driving); Active(controls.up, driving); Active(controls.down, driving); Active(controls.nitro, driving);
         if (controls.exit != null) controls.exit.interactable = driving && CanExitCurrent();
         if (controls.nitro != null) controls.nitro.interactable = driving && current.CanBoost;
     }
     private static void Active(Component item, bool value) { if (item != null && item.gameObject.activeSelf != value) item.gameObject.SetActive(value); }
+    internal bool TryDesktopEnter()
+    {
+        if (!isActiveAndEnabled || !JourneyPlatformControls.IsDesktop || !OnFoot) return false;
+        var nearby = nearestHelicopter ? nearestHelicopter : nearestSubmarine;
+        if (!nearby || !nearby.Ready || nearby.IsOccupied || nearby.Speed > exitMaximumSpeed ||
+            (nearby.exitPoint.position-player.transform.position).sqrMagnitude > enterDistance*enterDistance)
+            return false;
+        Enter(nearby);
+        return active;
+    }
     private void EnterHelicopter() { Enter(nearestHelicopter); }
     private void EnterSubmarine() { Enter(nearestSubmarine); }
     private void Nitro() { if (active && current != null && Gameplay) current.RequestBoost(); }

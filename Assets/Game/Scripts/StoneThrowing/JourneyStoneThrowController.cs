@@ -195,8 +195,11 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
             else SamplePickupAnimation();
         }
         if (!pickingUp && !draggingThrow && pickupPointerId == int.MinValue && Time.frameCount > blockThroughFrame) SetBlock(false);
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = false;
+        if (!JourneyPlatformControls.IsDesktop)
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = false;
+        }
         ReadPointers();
         if (held != null && draggingThrow && !pickingUp && !releasing) DrawPreview();
         else if (trajectory != null) trajectory.enabled = false;
@@ -205,7 +208,7 @@ public sealed class JourneyStoneThrowController : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (CanContinueFlight) Cursor.visible = false;
+        if (CanContinueFlight && !JourneyPlatformControls.IsDesktop) Cursor.visible = false;
     }
 
     private void ReadPointers()

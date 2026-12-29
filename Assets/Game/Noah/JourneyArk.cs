@@ -805,6 +805,27 @@ public sealed class JourneyArk : MonoBehaviour
             if(stage==4)CompleteYard();
         }
     }
+    internal bool DesktopBusy => reading || climbing;
+    internal void DesktopBack() { if (reading) CloseBook(); }
+    internal bool DesktopAction(Button pointed)
+    {
+        if (!isActiveAndEnabled || DesktopBusy || !Gameplay) return false;
+        if (pointed)
+        {
+            if (!pointed.IsInteractable() || !pointed.isActiveAndEnabled) return false;
+            if (pointed == action || (ladderCard && pointed.transform.IsChildOf(ladderCard)))
+            { pointed.onClick.Invoke(); return true; }
+            if (buttons != null)
+                foreach (var rt in buttons)
+                    if (rt && pointed.transform == rt) { pointed.onClick.Invoke(); return true; }
+            return false;
+        }
+        if (ladderUI && ladderUI.activeInHierarchy) { StartClimb(); return true; }
+        if (action && action.isActiveAndEnabled && action.IsInteractable() && closeEnough)
+        { Act(); return true; }
+        return false;
+    }
+
     void CloseBook()
     {
         if(!reading)return;

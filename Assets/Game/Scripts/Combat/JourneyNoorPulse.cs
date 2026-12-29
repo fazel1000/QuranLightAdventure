@@ -154,7 +154,11 @@ public sealed class JourneyNoorPulse : MonoBehaviour
 
     // Visibility alone follows equipment and the real game/menu lifecycle, not
     // temporary action restrictions, camera availability or enemy feedback.
-    private bool ReticleVisible => Equipped && FootGameplay && combat.GameplayActive && focused && !paused;
+    internal bool HasSight => reticle && reticle.enabled;
+    private bool ReticleVisible => Equipped && FootGameplay && combat.GameplayActive && focused && !paused &&
+        (!JourneyPlatformControls.IsDesktop || JourneyPlatformControls.WeaponAim || (input && input.Held));
+    private Vector2 CursorPoint => JourneyPlatformControls.WeaponAim && !input.Held
+        ? JourneyPlatformControls.AimPoint : input ? input.Point : new Vector2(Screen.width*.5f, Screen.height*.5f);
     private void ShowReticle(bool show, Vector2 point)
     {
         if (!reticleCanvas || !reticle) return;
@@ -277,21 +281,31 @@ public sealed class JourneyNoorPulse : MonoBehaviour
 
         if (!Equipped) return;
         if (!FootGameplay || !focused || paused || !BindHand()) { Holster(); return; }
-        ShowReticle(ReticleVisible, input ? input.Point : new Vector2(Screen.width * .5f, Screen.height * .5f));
+        ShowReticle(ReticleVisible, CursorPoint);
         fire.interactable = CanFire;
         if (!CanFire && input.Held) input.Cancel();
 #if UNITY_EDITOR || UNITY_STANDALONE
-        if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame && CanFire && !input.Held)
-            ReleasePulse(new Vector2(Screen.width * .5f, Screen.height * .5f));
+        bool shortcut=JourneyPlatformControls.IsInstalled ? JourneyPlatformControls.KeyPressed(Key.F) :
+            Keyboard.current!=null && Keyboard.current.fKey.wasPressedThisFrame;
+        if (CanFire && !input.Held && (shortcut || JourneyPlatformControls.FirePressed))
+            ReleasePulse(CursorPoint);
 #endif
     }
 
     private void LateUpdate()
     {
-        if (!Equipped) return;
+        if (!Equipped)
+        {
+            // Both items share the exact same overlay and sprite.
+            bool ball=JourneyPlatformControls.WeaponAim && star && star.Equipped &&
+                FootGameplay && combat.GameplayActive && !star.DraggingAim;
+            if (ball || (reticleCanvas && reticleCanvas.activeSelf))
+                ShowReticle(ball,JourneyPlatformControls.AimPoint);
+            return;
+        }
         if (!BindHand()) { Holster(); return; }
         view = Camera.main;
-        Vector2 cursor = input ? input.Point : new Vector2(Screen.width * .5f, Screen.height * .5f);
+        Vector2 cursor = CursorPoint;
         // Reticle visibility is independent of the action button hierarchy and energy.
         bool showAim = FootGameplay && combat.GameplayActive && !combat.IsAttacking && !combat.IsDefending &&
             !LightBrushPuzzle.IsMovementBlocked && !JourneyChestQuiz.IsBusy && focused && !paused;
@@ -303,7 +317,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
         }
         if (!showAim || !CanAim || !view) preview = null;
         // Keep shared enemy feedback, but don't draw a second reticle there.
-        if (combat.Hud) combat.Hud.Aim(showAim ? preview : null, false, cursor, false);
+        if (combat.Hud) combat.Hud.Aim(showAim ? preview : null, showAim && JourneyPlatformControls.WeaponAim && !HasSight, cursor, false);
         if (showAim)
         {
             var direction = view ? view.ScreenPointToRay(cursor).direction : combat.PlayerTransform.forward;
@@ -447,7 +461,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
     }
     private void OnApplicationFocus(bool value) { focused = value; if (!value) Holster(); }
     private void OnApplicationPause(bool value) { paused = value; if (value) Holster(); }
-    private void OnDisable() { Holster(); visual?.ClearEffect(); }
+    private void OnDisable() { Holster(); ShowReticle(false,Vector2.zero); visual?.ClearEffect(); }
     private void OnDestroy()
     {
         Holster(); JourneyLocalization.Changed -= Localize;

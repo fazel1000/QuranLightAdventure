@@ -79,6 +79,16 @@ public sealed class JourneyChestQuiz : MonoBehaviour
             100f, ~0, QueryTriggerInteraction.Ignore) &&
             (hit.transform == transform || hit.transform.IsChildOf(transform))) TryOpen();
     }
+    internal bool TryDesktopInteract(Vector2 point)
+    {
+        if (!CanOpen || JourneyRideSession.IsOccupied || IsOverButton(point)) return false;
+        if (!interactionCamera) interactionCamera = Camera.main;
+        if (!interactionCamera || !Physics.Raycast(interactionCamera.ScreenPointToRay(point), out var hit,
+            100f, ~0, QueryTriggerInteraction.Ignore) ||
+            (hit.transform != transform && !hit.transform.IsChildOf(transform))) return false;
+        TryOpen();
+        return true;
+    }
     // Transparent camera drag surfaces must not block world interactions.
     private bool IsOverButton(Vector2 point)
     {

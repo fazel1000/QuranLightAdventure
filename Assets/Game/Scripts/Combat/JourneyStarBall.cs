@@ -42,6 +42,7 @@ public sealed class JourneyStarBall : MonoBehaviour
     private readonly List<JourneyBallFlight> flights = new List<JourneyBallFlight>();
     public bool Equipped { get; private set; }
     public bool Throwing { get; private set; }
+    internal bool DraggingAim => input && input.Manual;
 
     internal void Initialize(JourneyPlayerCombat source, int count)
     {
@@ -315,7 +316,12 @@ public sealed class JourneyStarBall : MonoBehaviour
         { Holster(); return; }
         fire.interactable = CanThrow;
         if (!CanThrow) input.Cancel();
-        if (CanThrow && !input.Held && Time.frameCount > equippedFrame) ReadTap();
+        if (CanThrow && !input.Held && Time.frameCount > equippedFrame)
+        {
+            if (JourneyPlatformControls.KeyPressed(Key.R) || JourneyPlatformControls.FirePressed)
+                ReleaseAim(JourneyPlatformControls.AimPoint, Mouse.current == null);
+            else if (!JourneyPlatformControls.IsDesktop) ReadTap();
+        }
         else pointer = -1;
     }
 
@@ -326,13 +332,15 @@ public sealed class JourneyStarBall : MonoBehaviour
         if (!Equipped) return;
         view=Camera.main;
         bool manual=input.Manual;
-        Vector2 cursor=manual ? input.Point : new Vector2(Screen.width*.5f,Screen.height*.5f);
+        bool desktop=JourneyPlatformControls.WeaponAim;
+        Vector2 cursor=manual ? input.Point : desktop ? JourneyPlatformControls.AimPoint :
+            new Vector2(Screen.width*.5f,Screen.height*.5f);
         if (view && CanThrow && (manual || Time.unscaledTime>=scanAt))
         {
             scanAt=Time.unscaledTime+(manual ? 0 : .10f);
-            preview=Pick(cursor,!manual,out _,out _);
+            preview=Pick(cursor,!manual && !desktop,out _,out _);
         }
-        if (combat.Hud) combat.Hud.Aim(CanThrow ? preview : Throwing ? target : null,manual,cursor,input.Cancelled);
+        if (combat.Hud) combat.Hud.Aim(CanThrow ? preview : Throwing ? target : null,manual || (desktop && !combat.SharedSight),cursor,input.Cancelled);
         var anim = combat.playerAnimator;
         if (!anim || !anim.isHuman || !anim.isActiveAndEnabled) { Holster(); return; }
         if (bound != anim)

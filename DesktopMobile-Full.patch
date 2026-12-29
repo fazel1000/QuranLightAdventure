@@ -1,0 +1,1095 @@
+diff --git a/Assets/Game/Noah/JourneyArk.cs b/Assets/Game/Noah/JourneyArk.cs
+index 83af74670667fecae2d2631445e337084ac66b05..0ca18260376b781944bc267736c954d21a6a6d24 100644
+--- a/Assets/Game/Noah/JourneyArk.cs
++++ b/Assets/Game/Noah/JourneyArk.cs
+@@ -805,6 +805,27 @@ public sealed class JourneyArk : MonoBehaviour
+             if(stage==4)CompleteYard();
+         }
+     }
++    internal bool DesktopBusy => reading || climbing;
++    internal void DesktopBack() { if (reading) CloseBook(); }
++    internal bool DesktopAction(Button pointed)
++    {
++        if (!isActiveAndEnabled || DesktopBusy || !Gameplay) return false;
++        if (pointed)
++        {
++            if (!pointed.IsInteractable() || !pointed.isActiveAndEnabled) return false;
++            if (pointed == action || (ladderCard && pointed.transform.IsChildOf(ladderCard)))
++            { pointed.onClick.Invoke(); return true; }
++            if (buttons != null)
++                foreach (var rt in buttons)
++                    if (rt && pointed.transform == rt) { pointed.onClick.Invoke(); return true; }
++            return false;
++        }
++        if (ladderUI && ladderUI.activeInHierarchy) { StartClimb(); return true; }
++        if (action && action.isActiveAndEnabled && action.IsInteractable() && closeEnough)
++        { Act(); return true; }
++        return false;
++    }
++
+     void CloseBook()
+     {
+         if(!reading)return;
+diff --git a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+index 34d9988043cad62fced804c3c74c8cff5f9dad33..d8c78b1debb2f61a39054ae19e542818957a859f 100644
+--- a/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
++++ b/Assets/Game/Scripts/Combat/JourneyNoorPulse.cs
+@@ -281,7 +281,7 @@ public sealed class JourneyNoorPulse : MonoBehaviour
+         fire.interactable = CanFire;
+         if (!CanFire && input.Held) input.Cancel();
+ #if UNITY_EDITOR || UNITY_STANDALONE
+-        if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame && CanFire && !input.Held)
++        if ((!JourneyPlatformControls.IsInstalled || JourneyPlatformControls.CanNavigate) && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame && CanFire && !input.Held)
+             ReleasePulse(new Vector2(Screen.width * .5f, Screen.height * .5f));
+ #endif
+     }
+diff --git a/Assets/Game/Scripts/Combat/JourneyStarBall.cs b/Assets/Game/Scripts/Combat/JourneyStarBall.cs
+index fb5896f2aaa4f931d8a0d54fd8d0441684602b37..c242af77bd4cab467e4c9aa5ecb4d6d30e84270b 100644
+--- a/Assets/Game/Scripts/Combat/JourneyStarBall.cs
++++ b/Assets/Game/Scripts/Combat/JourneyStarBall.cs
+@@ -315,7 +315,12 @@ public sealed class JourneyStarBall : MonoBehaviour
+         { Holster(); return; }
+         fire.interactable = CanThrow;
+         if (!CanThrow) input.Cancel();
+-        if (CanThrow && !input.Held && Time.frameCount > equippedFrame) ReadTap();
++        if (CanThrow && !input.Held && Time.frameCount > equippedFrame)
++        {
++            if (JourneyPlatformControls.KeyPressed(Key.R))
++                ReleaseAim(Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero, Mouse.current == null);
++            else ReadTap();
++        }
+         else pointer = -1;
+     }
+ 
+diff --git a/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs b/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1d13cbba4566f82b81a4657288cc55d9bfda03a2
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs
+@@ -0,0 +1,37 @@
++#if UNITY_EDITOR
++using UnityEditor;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++internal static class JourneyPlatformControlsSetup
++{
++    [MenuItem("Quran Kids/Controls/Install Desktop and Mobile Controls")]
++    private static void Install()
++    {
++        if (EditorApplication.isPlayingOrWillChangePlaymode)
++        { Debug.LogError("Exit Play Mode before installing platform controls."); return; }
++        var scene = SceneManager.GetActiveScene();
++        if (scene.name != "First Grade of Elementary School")
++        { Debug.LogError("Open First Grade of Elementary School first."); return; }
++        JourneyMenuController manager = null;
++        Canvas canvas = null;
++        foreach (var m in Object.FindObjectsByType<JourneyMenuController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            if (m.gameObject.scene == scene)
++            { if (manager) { Debug.LogError("More than one JourneyMenuController in this scene."); return; } manager = m; }
++        foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            if (c.gameObject.scene == scene && c.transform.Find("Main Menu Panel") && c.transform.Find("Player Buttons"))
++            { if (canvas) { Debug.LogError("More than one gameplay canvas found."); return; } canvas = c; }
++        if (!manager || !canvas)
++        { Debug.LogError("Could not find MenuManager and its gameplay Canvas; no changes made."); return; }
++        var controls = manager.GetComponent<JourneyPlatformControls>();
++        if (!controls) controls = Undo.AddComponent<JourneyPlatformControls>(manager.gameObject);
++        Undo.RecordObject(controls,"Install desktop/mobile controls");
++        controls.gameplayCanvas = canvas;
++        EditorUtility.SetDirty(controls);
++        EditorSceneManager.MarkSceneDirty(scene);
++        Selection.activeGameObject = manager.gameObject;
++        Debug.Log("Desktop/Mobile controls installed. Save scene. MenuManager > Journey Platform Controls > Editor Preview: Auto / Mobile / Desktop.");
++    }
++}
++#endif
+diff --git a/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs.meta b/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs.meta
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ac89956aaf25b2e20892f9b9c128dd56e8fa759
+--- /dev/null
++++ b/Assets/Game/Scripts/Editor/JourneyPlatformControlsSetup.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 0816f1d77d8b46c1b09d83c55772b4b9
+diff --git a/Assets/Game/Scripts/JourneyBoyGuide.cs b/Assets/Game/Scripts/JourneyBoyGuide.cs
+index dc73abbabba9f7449be4db1fd20bf5dc5610cf46..373043f51a3de09542197058d6d1d4777e16385a 100644
+--- a/Assets/Game/Scripts/JourneyBoyGuide.cs
++++ b/Assets/Game/Scripts/JourneyBoyGuide.cs
+@@ -409,6 +409,16 @@ public sealed class JourneyBoyGuide : MonoBehaviour
+         else if (!mouse.leftButton.isPressed) CancelTap();
+     }
+ 
++    // PC interaction uses the same visibility, distance and voice gates as a tap.
++    internal bool TryDesktopInteract(Vector2 position)
++    {
++        if (!valid || !GameplayAllowed || JourneyRideSession.IsOccupied || !voiceSource || voiceSource.isPlaying ||
++            !player || Vector3.Distance(player.position, transform.position) > tapDistance ||
++            IsOverUI(position) || !HitBoy(position)) return false;
++        Speak();
++        return true;
++    }
++
+     private void BeginTap(int id, Vector2 position)
+     {
+         if (pointer != NoPointer || IsOverUI(position) || !HitBoy(position)) return;
+diff --git a/Assets/Game/Scripts/JourneyChargedJump.cs b/Assets/Game/Scripts/JourneyChargedJump.cs
+index d3fd7dc338cf6bbd3263ff25daeb5b0f447bc93e..ceddfcf612529726bfd5420b00de981e8fe4ba84 100644
+--- a/Assets/Game/Scripts/JourneyChargedJump.cs
++++ b/Assets/Game/Scripts/JourneyChargedJump.cs
+@@ -16,6 +16,7 @@ public sealed class JourneyChargedJump : MonoBehaviour, IPointerDownHandler, IPo
+     private CanvasGroup visibility;
+     private float originalAlpha;
+     private bool originalInteractable, originalBlocks;
++    private const int DesktopPointer = int.MinValue + 17;
+     private int pointer = int.MinValue;
+     private float began, takeoffY, height, jumpTime;
+     private bool jumping, leftGround;
+@@ -37,12 +38,25 @@ public sealed class JourneyChargedJump : MonoBehaviour, IPointerDownHandler, IPo
+         (drone == null || !drone.IsFlying) && !LightBrushPuzzle.IsMovementBlocked && !JourneyStoneThrowController.IsMovementBlocked && !JourneyVoiceBoard.IsPointerCaptured;
+     public void OnPointerDown(PointerEventData e)
+     {
+-        if (pointer != int.MinValue || e.button != PointerEventData.InputButton.Left || !Allowed || !player.Driver.IsGrounded || jumping) return;
+-        pointer = e.pointerId; began = Time.unscaledTime;
++        if (e.button == PointerEventData.InputButton.Left) BeginCharge(e.pointerId);
+     }
+-    public void OnPointerUp(PointerEventData e)
++    private void BeginCharge(int id)
+     {
+-        if (e.pointerId != pointer) return;
++        if (pointer != int.MinValue || !Allowed || !player.Driver.IsGrounded || jumping) return;
++        pointer = id; began = Time.unscaledTime;
++    }
++    internal void ReadDesktopJump(bool pressed, bool released, bool held)
++    {
++        if (!isActiveAndEnabled || !JourneyPlatformControls.IsDesktop) { CancelDesktopJump(); return; }
++        if (pressed) BeginCharge(DesktopPointer);
++        if (released) EndCharge(DesktopPointer);
++        else if (!held) CancelDesktopJump();
++    }
++    internal void CancelDesktopJump() { if (pointer == DesktopPointer) pointer = int.MinValue; }
++    public void OnPointerUp(PointerEventData e) { EndCharge(e.pointerId); }
++    private void EndCharge(int id)
++    {
++        if (id != pointer) return;
+         float charge = Charge01; pointer = int.MinValue;
+         if (!Allowed || !player.Driver.IsGrounded || !player.Jump.CanJump()) return;
+         float cap = Mathf.Clamp(maximumHeight, 0.05f, 1.5f);
+diff --git a/Assets/Game/Scripts/JourneyChestQuiz.cs b/Assets/Game/Scripts/JourneyChestQuiz.cs
+index d08d346df0dfcdfbe05aae8b13a1862005bd5523..93ad6b4800eaa4a2b427622175b86a3d8356a78e 100644
+--- a/Assets/Game/Scripts/JourneyChestQuiz.cs
++++ b/Assets/Game/Scripts/JourneyChestQuiz.cs
+@@ -79,6 +79,16 @@ public sealed class JourneyChestQuiz : MonoBehaviour
+             100f, ~0, QueryTriggerInteraction.Ignore) &&
+             (hit.transform == transform || hit.transform.IsChildOf(transform))) TryOpen();
+     }
++    internal bool TryDesktopInteract(Vector2 point)
++    {
++        if (!CanOpen || JourneyRideSession.IsOccupied || IsOverButton(point)) return false;
++        if (!interactionCamera) interactionCamera = Camera.main;
++        if (!interactionCamera || !Physics.Raycast(interactionCamera.ScreenPointToRay(point), out var hit,
++            100f, ~0, QueryTriggerInteraction.Ignore) ||
++            (hit.transform != transform && !hit.transform.IsChildOf(transform))) return false;
++        TryOpen();
++        return true;
++    }
+     // Transparent camera drag surfaces must not block world interactions.
+     private bool IsOverButton(Vector2 point)
+     {
+diff --git a/Assets/Game/Scripts/JourneyMenuController.cs b/Assets/Game/Scripts/JourneyMenuController.cs
+index c21aa78a5d9ece547563cbbed29417e2c67cdd07..766588930af4068b042e3ab59aab02a3e6e2ab05 100644
+--- a/Assets/Game/Scripts/JourneyMenuController.cs
++++ b/Assets/Game/Scripts/JourneyMenuController.cs
+@@ -152,6 +152,12 @@ public sealed class JourneyMenuController : MonoBehaviour
+         gameplayMusic = FindFirstObjectByType<JourneyShuffleMusic>(FindObjectsInactive.Include);
+         if (player != null) CaptureScenePose();
+         if (!ValidateReferences()) enabled = false;
++#if UNITY_EDITOR || UNITY_STANDALONE_WIN
++        // Runtime fallback for unmodified scenes. A saved component still owns Preview.
++        if (enabled && gameObject.scene.name == "First Grade of Elementary School" &&
++            !GetComponent<JourneyPlatformControls>())
++            gameObject.AddComponent<JourneyPlatformControls>();
++#endif
+     }
+ 
+     private void OnEnable()
+diff --git a/Assets/Game/Scripts/JourneyMovementSettings.cs b/Assets/Game/Scripts/JourneyMovementSettings.cs
+index 6cd97de7fe302237ca9050d4f5eeb445806de1a1..9ef4bbbe17bce745bd8e6c85a8a7d0b24516c168 100644
+--- a/Assets/Game/Scripts/JourneyMovementSettings.cs
++++ b/Assets/Game/Scripts/JourneyMovementSettings.cs
+@@ -38,13 +38,17 @@ public sealed class JourneyMovementSettings : MonoBehaviour
+     }
+     public static Vector2 ReadFlightSteering()
+     {
+-        if (!drivingMode || movementInput == null) return Vector2.zero;
++        if (!drivingMode) return Vector2.zero;
++        if (JourneyPlatformControls.IsDesktop) return JourneyPlatformControls.ReadMove();
++        if (movementInput == null) return Vector2.zero;
+         Vector2 value = movementInput.ReadJoystickOnly();
+         return Finite(value) ? Vector2.ClampMagnitude(value, 1f) : Vector2.zero;
+     }
+     public static float ReadDrivingSteering()
+     {
+-        if (!drivingMode || movementInput == null) return 0f;
++        if (!drivingMode) return 0f;
++        if (JourneyPlatformControls.IsDesktop) return JourneyPlatformControls.ReadMove().x;
++        if (movementInput == null) return 0f;
+         Vector2 value = movementInput.ReadJoystickOnly();
+         return Finite(value) ? Mathf.Clamp(value.x, -1f, 1f) : 0f;
+     }
+@@ -226,7 +230,8 @@ public sealed class JourneyMovementSettings : MonoBehaviour
+         bool gameplay = isActiveAndEnabled && (drivingMode
+             ? initialized && hasFocus && !isPaused && !isQuitting && Time.timeScale > 0f && menu != null && menu.IsGameplayActive
+             : GameplayAllowsInput());
+-        bool showDrag = gameplay && !drivingMode && useLeftDrag && movementInput != null;
++        bool mobile = !JourneyPlatformControls.IsDesktop;
++        bool showDrag = mobile && gameplay && !drivingMode && useLeftDrag && movementInput != null;
+ 
+         if (dragArea != null && dragArea.gameObject.activeSelf != showDrag)
+             dragArea.gameObject.SetActive(showDrag);
+@@ -237,7 +242,7 @@ public sealed class JourneyMovementSettings : MonoBehaviour
+         // Own only the joystick created by the new Input Move provider.
+         // Do not change the right drag area or shared Input System actions.
+         GameObject joystick = movementInput != null ? movementInput.JoystickRoot : null;
+-        bool showJoystick = gameplay && (drivingMode || !useLeftDrag);
++        bool showJoystick = mobile && gameplay && (drivingMode || !useLeftDrag);
+         ApplyJoystickSkin(joystick);
+         if (joystick != null && joystick.activeSelf != showJoystick)
+             joystick.SetActive(showJoystick);
+@@ -327,6 +332,12 @@ public sealed class JourneyMovementSettings : MonoBehaviour
+         movement = Vector2.zero;
+     }
+ 
++    internal static void PlatformInputChanged()
++    {
++        movementInput?.ResetJoystick();
++        RefreshPuzzleInput();
++    }
++
+     internal static void RefreshPuzzleInput()
+     {
+         if (instance == null) return;
+@@ -338,6 +349,11 @@ public sealed class JourneyMovementSettings : MonoBehaviour
+     {
+         value = Vector2.zero;
+         if (JourneyFlyingCarpet.IsRiding || drivingMode || LightBrushPuzzle.IsMovementBlocked || JourneyRadialMenu.IsOpen) return true;
++        if (JourneyPlatformControls.IsDesktop)
++        {
++            value = JourneyPlatformControls.ReadMove();
++            return true;
++        }
+         if (instance == null || !instance.isActiveAndEnabled) return false;
+ 
+         if (!instance.GameplayAllowsInput())
+diff --git a/Assets/Game/Scripts/JourneyOldManGuide.cs b/Assets/Game/Scripts/JourneyOldManGuide.cs
+index bdaede835af42611c739bbf6b57e9fe69ec079fd..6cbe9d4c9dc3351db687bf05a1b7d31e5fbaa856 100644
+--- a/Assets/Game/Scripts/JourneyOldManGuide.cs
++++ b/Assets/Game/Scripts/JourneyOldManGuide.cs
+@@ -364,6 +364,16 @@ public sealed class JourneyOldManGuide : MonoBehaviour
+         else if (!mouse.leftButton.isPressed) CancelTap();
+     }
+ 
++    // PC interaction uses the same visibility, distance and voice gates as a tap.
++    internal bool TryDesktopInteract(Vector2 position)
++    {
++        if (!valid || !GameplayAllowed || JourneyRideSession.IsOccupied || !voiceSource || voiceSource.isPlaying ||
++            !player || Vector3.Distance(player.position, transform.position) > tapDistance ||
++            IsOverUI(position) || !HitOldMan(position)) return false;
++        Speak();
++        return true;
++    }
++
+     private void BeginTap(int id, Vector2 position)
+     {
+         if (pointer != NoPointer || IsOverUI(position) || !HitOldMan(position)) return;
+diff --git a/Assets/Game/Scripts/JourneyPlatformControls.cs b/Assets/Game/Scripts/JourneyPlatformControls.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf2245ed3ebb3c32b7e9724e6cfd0dbfe19b1f3a
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyPlatformControls.cs
+@@ -0,0 +1,629 @@
++using System;
++using System.Collections.Generic;
++using RTLTMPro;
++using TMPro;
++using UnityEngine;
++using UnityEngine.EventSystems;
++using UnityEngine.InputSystem;
++using UnityEngine.UI;
++
++// One scene, one set of gameplay services. Desktop changes presentation/input,
++// not the authored mobile layout, its saved controls or scene objects.
++[DisallowMultipleComponent, RequireComponent(typeof(JourneyMenuController))]
++[DefaultExecutionOrder(-2000)]
++public sealed class JourneyPlatformControls : MonoBehaviour
++{
++    public enum Preview { Auto, Mobile, Desktop }
++    [Tooltip("Editor Play Mode only. A real build always uses its actual platform.")]
++    public Preview editorPreview = Preview.Auto;
++    [Header("Scene references")]
++    public Canvas gameplayCanvas;
++    [Range(.25f, 2f)] public float mouseSensitivity = 1f;
++
++    private static JourneyPlatformControls instance;
++    private JourneyMenuController menu;
++    private JourneyChargedJump jump;
++    private JourneyPlayerCombat combat;
++    private JourneyVehicleDriver car;
++    private JourneyAirWaterPilot airWater;
++    private JourneyFlyingCarpet carpet;
++    private JourneyWardrobeRoom wardrobe;
++    private JourneyDronePilot drone;
++    private JourneyArk[] yards = Array.Empty<JourneyArk>();
++    private JourneyArk BusyYard
++    {
++        get
++        {
++            foreach (var yard in yards)
++                if (yard && yard.isActiveAndEnabled && yard.gameObject.scene == gameObject.scene && yard.DesktopBusy)
++                    return yard;
++            return null;
++        }
++    }
++    private bool paused;
++    private PointerEventData hover;
++    private EventSystem hoverSystem;
++    private JourneyOldManGuide[] oldMen;
++    private JourneyBoyGuide[] boys;
++    private JourneyChestQuiz[] chests;
++    private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
++    private readonly Dictionary<RectTransform, Layout> layouts = new Dictionary<RectTransform, Layout>();
++    private readonly Dictionary<Graphic, bool> dragRaycasts = new Dictionary<Graphic, bool>();
++    private readonly Dictionary<RectTransform, GameObject> keyBadges = new Dictionary<RectTransform, GameObject>();
++    private readonly Dictionary<GameObject, bool> mobileOnly = new Dictionary<GameObject, bool>();
++    private bool desktopApplied, defenseHeld, initialized;
++    private float nextLayoutScan;
++    private int lastFootChildCount = -1;
++    private int lastSettingsLanguage = -1;
++    private RectTransform uiRoot, settingsRoot;
++    private RTLTextMeshPro hint, settingsTitle, sensitivityText, resolutionText, fullscreenText;
++    private JourneyLanguageTextStyle fontSource;
++    private string lastHint = "";
++    private int lastLanguage = -1;
++    private readonly Vector2Int[] resolutions = { new Vector2Int(1280,720), new Vector2Int(1366,768), new Vector2Int(1600,900), new Vector2Int(1920,1080), new Vector2Int(2560,1440) };
++    private const string SensitivityKey = "JourneyOfLight.Desktop.MouseSensitivity";
++
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++    private static void ResetStatics() { instance = null; }
++
++    private bool Desktop
++    {
++        get
++        {
++#if UNITY_EDITOR
++            if (editorPreview != Preview.Auto) return editorPreview == Preview.Desktop;
++            return UnityEditor.EditorUserBuildSettings.activeBuildTarget == UnityEditor.BuildTarget.StandaloneWindows ||
++                   UnityEditor.EditorUserBuildSettings.activeBuildTarget == UnityEditor.BuildTarget.StandaloneWindows64;
++#else
++            return Application.platform == RuntimePlatform.WindowsPlayer;
++#endif
++        }
++    }
++
++    public static bool IsInstalled => instance != null && instance.isActiveAndEnabled;
++    public static bool IsDesktop => IsInstalled && instance.Desktop;
++    private static bool KeyboardFocused
++    {
++        get
++        {
++            var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
++            if (!selected) return false;
++            var tmp = selected.GetComponentInParent<TMP_InputField>();
++            if (tmp && tmp.isFocused) return true;
++            var legacy = selected.GetComponentInParent<InputField>();
++            return legacy && legacy.isFocused;
++        }
++    }
++    private bool Modal => JourneyQuranReader.IsOpen || JourneyChestQuiz.IsBusy || JourneyOpeningFilmSplit.IsPlaying ||
++        JourneyRadialMenu.IsOpen || BusyYard || (wardrobe && wardrobe.IsOpen);
++    private bool Gameplay => !paused && Application.isFocused && Time.timeScale > 0f && menu && menu.IsGameplayActive &&
++        !Modal && !KeyboardFocused;
++    public static bool CanNavigate => IsDesktop && instance.Gameplay && !LightBrushPuzzle.IsMovementBlocked;
++    public static bool KeyHeld(Key key) => CanNavigate && Keyboard.current != null && Keyboard.current[key].isPressed;
++    public static bool KeyPressed(Key key) => CanNavigate && Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
++
++    public static Vector2 ReadMove()
++    {
++        if (!CanNavigate || Keyboard.current == null) return Vector2.zero;
++        var k = Keyboard.current;
++        float x = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1f : 0f) -
++                  (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1f : 0f);
++        float y = (k.wKey.isPressed || k.upArrowKey.isPressed ? 1f : 0f) -
++                  (k.sKey.isPressed || k.downArrowKey.isPressed ? 1f : 0f);
++        return Vector2.ClampMagnitude(new Vector2(x, y), 1f);
++    }
++    public static Vector2 ReadLookDelta()
++    {
++        var mouse = Mouse.current;
++        if (!CanNavigate || mouse == null || !mouse.rightButton.isPressed ||
++            mouse.leftButton.isPressed || instance.Hovered(mouse.position.ReadValue())) return Vector2.zero;
++        return Vector2.ClampMagnitude(mouse.delta.ReadValue(), 160f) * instance.mouseSensitivity;
++    }
++    private Selectable Hovered(Vector2 position)
++    {
++        var system = EventSystem.current;
++        if (!system) return null;
++        if (hover == null || hoverSystem != system)
++        {
++            hoverSystem = system;
++            hover = new PointerEventData(system);
++        }
++        hover.Reset();
++        hover.position = position;
++        uiHits.Clear();
++        system.RaycastAll(hover, uiHits);
++        foreach (var hit in uiHits)
++        {
++            if (!(hit.module is GraphicRaycaster)) continue;
++            var target = hit.gameObject.GetComponentInParent<Selectable>();
++            if (target) return target;
++        }
++        return null;
++    }
++
++    private void Awake()
++    {
++        if (instance && instance != this) { enabled = false; return; }
++        instance = this;
++        menu = GetComponent<JourneyMenuController>();
++        mouseSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(SensitivityKey, mouseSensitivity), .25f, 2f);
++    }
++    private void OnEnable()
++    {
++        if (instance && instance != this) { enabled = false; return; }
++        instance = this;
++        if (initialized) ApplyMode();
++    }
++    private T FindInScene<T>() where T : Component
++    {
++        foreach (var item in FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            if (item.gameObject.scene == gameObject.scene) return item;
++        return null;
++    }
++    private void Start()
++    {
++        // On an actual mobile build there is nothing to scan or render.
++        if (!Application.isEditor && !Desktop) { enabled = false; return; }
++        if (!gameplayCanvas)
++        {
++            foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++                if (c.gameObject.scene == gameObject.scene && c.transform.Find("Player Buttons") &&
++                    c.transform.Find("Main Menu Panel")) { gameplayCanvas = c; break; }
++        }
++        if (!gameplayCanvas)
++        {
++            Debug.LogError("Journey Platform Controls: assign --UI/Canvas in Inspector.", this);
++            enabled = false; return;
++        }
++        drone = FindInScene<JourneyDronePilot>();
++        yards = FindObjectsByType<JourneyArk>(FindObjectsInactive.Include, FindObjectsSortMode.None);
++        jump = FindInScene<JourneyChargedJump>();
++        combat = FindInScene<JourneyPlayerCombat>();
++        car = FindInScene<JourneyVehicleDriver>();
++        airWater = FindInScene<JourneyAirWaterPilot>();
++        carpet = FindInScene<JourneyFlyingCarpet>();
++        wardrobe = FindInScene<JourneyWardrobeRoom>();
++        oldMen = FindObjectsByType<JourneyOldManGuide>(FindObjectsInactive.Include, FindObjectsSortMode.None);
++        boys = FindObjectsByType<JourneyBoyGuide>(FindObjectsInactive.Include, FindObjectsSortMode.None);
++        chests = FindObjectsByType<JourneyChestQuiz>(FindObjectsInactive.Include, FindObjectsSortMode.None);
++        foreach (var s in gameplayCanvas.GetComponentsInChildren<JourneyLanguageTextStyle>(true))
++            if (s.persian != null && s.persian.font && s.english != null && s.english.font && s.arabic != null && s.arabic.font) { fontSource = s; break; }
++        initialized = true;
++        // Construct the PC-only canvas children lazily. Mobile builds incur no extra HUD objects.
++        ApplyMode();
++    }
++    private void Update()
++    {
++        if (!initialized) return;
++        if (desktopApplied != Desktop) ApplyMode();
++        if (!Desktop || !Application.isFocused || Keyboard.current == null) { ReleaseHeld(); return; }
++        var k = Keyboard.current;
++        if (k.escapeKey.wasPressedThisFrame && !KeyboardFocused && !JourneyOpeningFilmSplit.IsPlaying)
++        {
++            ReleaseHeld();
++            if (wardrobe && wardrobe.IsOpen) { wardrobe.Close(); return; }
++            if (JourneyRadialMenu.IsOpen) { JourneyRadialMenu.DesktopBack(); return; }
++            if (JourneyQuranReader.IsOpen) { JourneyQuranReader.DesktopBack(); return; }
++            var yard = BusyYard;
++            if (yard) { yard.DesktopBack(); return; }
++            if (menu.IsFirstLanguageOpen || JourneyChestQuiz.IsBusy || JourneyPlayerCombat.IsRespawning) return;
++            if (menu.IsSettingsOpen) menu.ShowMainMenu();
++            else if (menu.HasStartedGame)
++            {
++                if (menu.IsMenuOpen) menu.HideMenusForGameplay();
++                else if (!LightBrushPuzzle.IsMovementBlocked) menu.ShowMainMenu();
++            }
++            return;
++        }
++        if (!Gameplay) { ReleaseHeld(); return; }
++        // Never send a gameplay Space to the last selected UI button.
++        if (EventSystem.current && EventSystem.current.currentSelectedGameObject)
++            EventSystem.current.SetSelectedGameObject(null);
++        if (defenseHeld && (!k.qKey.isPressed || JourneyRideSession.IsOccupied || !combat || !combat.isActiveAndEnabled))
++            ReleaseDefense();
++        if (k.eKey.wasPressedThisFrame && CanNavigate)
++        {
++            ReleaseHeld();
++            Interact();
++            return;
++        }
++        if (jump)
++        {
++            if (CanNavigate && !JourneyRideSession.IsOccupied)
++                jump.ReadDesktopJump(k.spaceKey.wasPressedThisFrame, k.spaceKey.wasReleasedThisFrame, k.spaceKey.isPressed);
++            else jump.CancelDesktopJump();
++        }
++        if (combat && combat.isActiveAndEnabled && !JourneyRideSession.IsOccupied)
++        {
++            if (CanNavigate && k.rKey.wasPressedThisFrame && Available(combat.attackButton))
++                combat.TryAttack();
++            if (CanNavigate && k.qKey.wasPressedThisFrame && Available(combat.defendButton))
++                defenseHeld = combat.BeginDefenseHold();
++        }
++    }
++
++    private static bool Available(Button b) => b && b.isActiveAndEnabled && b.gameObject.activeInHierarchy && b.IsInteractable();
++    private static bool Click(Button b)
++    {
++        if (!Available(b)) return false;
++        b.onClick.Invoke(); return true;
++    }
++    private void Interact()
++    {
++        // Existing contextual buttons decide availability, speed and safety.
++        if (JourneyRideSession.IsOccupied)
++        {
++            if (JourneyFlyingCarpet.IsRiding && carpet) carpet.CancelFlight();
++            else if (car && car.IsDriving) Click(car.exitButton);
++            else if (airWater && airWater.IsRiding)
++            { if (!Click(airWater.helicopter.exit)) Click(airWater.submarine.exit); }
++            return;
++        }
++        if (Mouse.current != null)
++        {
++            Vector2 point = Mouse.current.position.ReadValue();
++            var selected = Hovered(point);
++            if (selected)
++            {
++                // Never dispatch E to unrelated UI, shop buttons or quiz answers.
++                var button = selected as Button;
++                if (!button) return;
++                if ((car && button == car.enterButton) || (drone && button == drone.launchButton) ||
++                    (carpet && button == carpet.boardButton) ||
++                    (airWater && (button == airWater.helicopter.enter || button == airWater.submarine.enter)))
++                { Click(button); return; }
++                TryYard(button);
++                return;
++            }
++            foreach (var npc in oldMen) if (npc && npc.isActiveAndEnabled && npc.gameObject.scene == gameObject.scene && npc.TryDesktopInteract(point)) return;
++            foreach (var npc in boys) if (npc && npc.isActiveAndEnabled && npc.gameObject.scene == gameObject.scene && npc.TryDesktopInteract(point)) return;
++            foreach (var chest in chests) if (chest && chest.isActiveAndEnabled && chest.gameObject.scene == gameObject.scene && chest.TryDesktopInteract(point)) return;
++        }
++        if (TryYard(null)) return;
++        if (car && Click(car.enterButton)) return;
++        if (airWater && (Click(airWater.helicopter.enter) || Click(airWater.submarine.enter))) return;
++        if (carpet && Click(carpet.boardButton)) return;
++        if (drone) Click(drone.launchButton);
++    }
++    private bool TryYard(Button button)
++    {
++        foreach (var yard in yards)
++            if (yard && yard.gameObject.scene == gameObject.scene && yard.DesktopAction(button)) return true;
++        return false;
++    }
++    private void ReleaseDefense()
++    {
++        if (defenseHeld && combat) combat.ReleaseDefenseHold();
++        defenseHeld = false;
++    }
++    private void ReleaseHeld()
++    {
++        ReleaseDefense();
++        if (jump) jump.CancelDesktopJump();
++    }
++    private void OnApplicationFocus(bool focus) { if (!focus) ReleaseHeld(); }
++    private void OnApplicationPause(bool value) { paused = value; if (paused) ReleaseHeld(); }
++    private void OnDisable()
++    {
++        if (instance != this) return;
++        ReleaseHeld(); RestoreLayout();
++        if (uiRoot) uiRoot.gameObject.SetActive(false);
++        if (settingsRoot) settingsRoot.gameObject.SetActive(false);
++        instance = null;
++        if (!initialized) return;
++        RightScreenDragArea.ClearInput();
++        JourneyMovementSettings.PlatformInputChanged();
++    }
++    private void OnDestroy()
++    {
++        if (uiRoot) Destroy(uiRoot.gameObject);
++        if (settingsRoot) Destroy(settingsRoot.gameObject);
++        foreach (var item in keyBadges) if (item.Value) Destroy(item.Value);
++        keyBadges.Clear();
++    }
++    private void ApplyMode()
++    {
++        ReleaseHeld(); RestoreLayout();
++        desktopApplied = Desktop;
++        RightScreenDragArea.ClearInput();
++        JourneyMovementSettings.PlatformInputChanged();
++        if (desktopApplied)
++        {
++            if (!uiRoot) CreateHud();
++            if (!settingsRoot) CreateSettings();
++            // Fit after all gameplay Start methods have created their buttons.
++            nextLayoutScan = 0f;
++            lastFootChildCount = -1;
++        }
++        if (uiRoot) uiRoot.gameObject.SetActive(false);
++        if (settingsRoot) settingsRoot.gameObject.SetActive(false);
++        lastHint = ""; lastLanguage = -1;
++    }
++    private void LateUpdate()
++    {
++        if (!initialized || !desktopApplied || !uiRoot || !gameplayCanvas || !settingsRoot) return;
++        // Some equipment buttons are generated at runtime next to AttackButton.
++        bool refresh = Time.unscaledTime >= nextLayoutScan;
++        if (refresh)
++        {
++            nextLayoutScan = Time.unscaledTime + .5f;
++            var foot = FindRect("Player Buttons");
++            int count = foot ? foot.childCount : 0;
++            if (lastFootChildCount != count || (foot && HasNewWeapon(foot)))
++            { ApplyLayout(); lastFootChildCount = count; }
++        }
++        uiRoot.localScale = Vector3.one * Mathf.Min(1f, Mathf.Max(.4f, (((RectTransform)gameplayCanvas.transform).rect.width - 280f) / 940f));
++        bool show = menu.IsGameplayActive && !Modal && !JourneyPlayerCombat.IsRespawning;
++        uiRoot.gameObject.SetActive(show);
++        bool settings = menu.IsSettingsOpen && !(wardrobe && wardrobe.IsOpen);
++        if (settingsRoot.gameObject.activeSelf != settings)
++            settingsRoot.gameObject.SetActive(settings);
++        if (settings && settingsRoot.parent == gameplayCanvas.transform &&
++            settingsRoot.GetSiblingIndex() != settingsRoot.parent.childCount - 1) settingsRoot.SetAsLastSibling();
++        if (show)
++        {
++            string text;
++            if (car && car.IsDriving)
++                text = JourneyLocalization.Choose("W/S گاز و ترمز  |  A/D فرمان  |  Shift نیترو  |  E خروج","W/S Gas / brake  |  A/D Steer  |  Shift Boost  |  E Exit","W/S تسارع وفرامل  |  A/D توجيه  |  Shift تعزيز  |  E خروج");
++            else if (airWater && airWater.IsRiding)
++                text = JourneyLocalization.Choose("WASD حرکت  |  Space/Ctrl بالا و پایین  |  E خروج","WASD Move  |  Space/Ctrl Up / down  |  E Exit","WASD حركة  |  Space/Ctrl صعود ونزول  |  E خروج");
++            else if (JourneyFlyingCarpet.IsRiding)
++                text = JourneyLocalization.Choose("E لغو پرواز  |  Esc منو","E Cancel flight  |  Esc Menu","E إلغاء الرحلة  |  Esc القائمة");
++            else if (drone && drone.IsFlying)
++                text = JourneyLocalization.Choose("WASD هدایت پهپاد  |  Esc منو","WASD Pilot drone  |  Esc Menu","WASD توجيه الطائرة  |  Esc القائمة");
++            else
++                text = JourneyLocalization.Choose("WASD حرکت  |  ماوس راست دوربین  |  Space پرش  |  E تعامل  |  R/Q حمله و دفاع  |  Esc منو",
++                    "WASD Move  |  RMB Camera  |  Space Jump  |  E Interact  |  R/Q Attack / defend  |  Esc Menu",
++                    "WASD حركة  |  زر الفأرة الأيمن للكاميرا  |  Space قفز  |  E تفاعل  |  R/Q هجوم ودفاع  |  Esc القائمة");
++            if (text != lastHint || lastLanguage != JourneyLocalization.Language) { Write(hint, text); lastHint = text; }
++        }
++        if (settings && (!settingsWasVisible || lastSettingsLanguage != JourneyLocalization.Language ||
++            lastWidth != Screen.width || lastHeight != Screen.height || lastMode != Screen.fullScreenMode))
++            RefreshSettings();
++        settingsWasVisible = settings;
++        lastLanguage = JourneyLocalization.Language;
++    }
++
++    private sealed class Layout
++    {
++        public Vector2 min, max, pivot, position, size;
++        public Vector3 scale;
++        public Layout(RectTransform r) { min = r.anchorMin; max = r.anchorMax; pivot = r.pivot; position = r.anchoredPosition; size = r.sizeDelta; scale = r.localScale; }
++        public void Restore(RectTransform r)
++        { r.anchorMin = min; r.anchorMax = max; r.pivot = pivot; r.sizeDelta = size; r.anchoredPosition = position; r.localScale = scale; }
++    }
++    private RectTransform FindRect(string name) => gameplayCanvas.transform.Find(name) as RectTransform;
++    private void Remember(RectTransform r) { if (r && !layouts.ContainsKey(r)) layouts.Add(r, new Layout(r)); }
++    private void Place(RectTransform r, Vector2 anchor, Vector2 position, float scale)
++    {
++        if (!r) return;
++        Remember(r); Layout original = layouts[r];
++        r.anchorMin = r.anchorMax = anchor; r.anchoredPosition = position;
++        r.localScale = original.scale * scale;
++    }
++    private void Badge(RectTransform target, string key)
++    {
++        if (!target) return;
++        if (keyBadges.TryGetValue(target, out var existing) && existing)
++        { existing.SetActive(true); return; }
++        // Non-interactive keyboard legend, parented to the existing clickable icon.
++        var go = new GameObject("Desktop key " + key, typeof(RectTransform), typeof(Image));
++        go.layer = target.gameObject.layer;
++        var r = (RectTransform)go.transform; r.SetParent(target,false);
++        r.anchorMin = r.anchorMax = new Vector2(.5f,0); r.pivot = new Vector2(.5f,1);
++        r.sizeDelta = new Vector2(key.Length > 3 ? 95 : 54,35); r.anchoredPosition = new Vector2(0,5);
++        var image = go.GetComponent<Image>(); image.color = new Color(.03f,.12f,.17f,.96f); image.raycastTarget = false;
++        var label = Label(r, "Key", 26, r.sizeDelta, Vector2.zero);
++        if (fontSource && fontSource.english != null && fontSource.english.font) label.font = fontSource.english.font;
++        label.Farsi = false; label.ForceFix = false; label.text = key;
++        keyBadges[target] = go;
++    }
++    private void Stretch(RectTransform r)
++    {
++        if (!r) return;
++        Remember(r); r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero;
++    }
++    private bool HasNewWeapon(RectTransform parent)
++    {
++        for (int i = 0; i < parent.childCount; i++)
++        {
++            var child = parent.GetChild(i) as RectTransform;
++            if (child && !layouts.ContainsKey(child) &&
++                (child.name == "Throw Star Ball" || child.name == "Noor Pulse Button")) return true;
++        }
++        return false;
++    }
++    private void ApplyLayout()
++    {
++        Vector2 br = new Vector2(1,0), tr = new Vector2(1,1);
++        var foot = FindRect("Player Buttons");
++        Stretch(foot);
++        if (foot)
++            foreach (Transform item in foot)
++            {
++                if (!(item is RectTransform child)) continue;
++                // Only known authored/dynamically created buttons; preserve unrelated UI.
++                string n = child.name;
++                if (n == "AttackButton" || n == "Throw Star Ball" || n == "Noor Pulse Button")
++                {
++                    // Equipment can copy the already-scaled desktop attack rect on creation.
++                    if (n != "AttackButton" && !layouts.ContainsKey(child) && combat && combat.attackButton &&
++                        layouts.TryGetValue((RectTransform)combat.attackButton.transform, out var originalAttack))
++                        layouts[child] = originalAttack;
++                    Place(child, br, new Vector2(-60, 300), .52f);
++                    if (n == "AttackButton" || n == "Throw Star Ball") Badge(child,"R");
++                    else if (n == "Noor Pulse Button") Badge(child,"F");
++                }
++                else if (n == "DefendButton") { Place(child, br, new Vector2(-145,300), .52f); Badge(child,"Q"); }
++                else if (n == "JumpButton") { Place(child, br, new Vector2(-230,300), .52f); Badge(child,"Space"); }
++            }
++        var driving = FindRect("DrivingPanel");
++        Stretch(driving);
++        Place(FindRect("DrivingPanel/GasButton"), br, new Vector2(-60,300), .52f);
++        Place(FindRect("DrivingPanel/BrakeButton"), br, new Vector2(-145,300), .52f);
++        Place(FindRect("DrivingPanel/NitroButton"), br, new Vector2(-230,300), .52f);
++        Place(FindRect("DrivingPanel/ExitVehicleButton"), br, new Vector2(-315,300), .50f);
++        Badge(FindRect("DrivingPanel/GasButton"),"W");
++        Badge(FindRect("DrivingPanel/BrakeButton"),"S");
++        Badge(FindRect("DrivingPanel/NitroButton"),"Shift");
++        Badge(FindRect("DrivingPanel/ExitVehicleButton"),"E");
++        foreach (string panel in new[] { "Helicopter Buttons", "Submarine Buttons" })
++        {
++            var r = FindRect(panel); if (!r) continue;
++            foreach (Transform item in r)
++            {
++                if (!(item is RectTransform child)) continue;
++                string n = child.name.Trim();
++                if (n == "Up") { Place(child, br, new Vector2(-60,300), .52f); Badge(child,"Space"); }
++                else if (n == "Down") { Place(child, br, new Vector2(-145,300), .52f); Badge(child,"Ctrl"); }
++                else if (n.StartsWith("Nitro", StringComparison.Ordinal)) { Place(child, br, new Vector2(-230,300), .52f); Badge(child,"Shift"); }
++                else if (n.StartsWith("Exit", StringComparison.Ordinal)) { Place(child, br, new Vector2(-315,300), .50f); Badge(child,"E"); }
++                else if (n.StartsWith("Enter", StringComparison.Ordinal)) { Place(child, br, new Vector2(-310,410), .55f); Badge(child,"E"); }
++            }
++        }
++        Place(FindRect("RadialMenu Button"), br, new Vector2(-60,410), .68f);
++        Place(FindRect("EnterVehicleButton"), br, new Vector2(-180,410), .60f);
++        Badge(FindRect("EnterVehicleButton"),"E");
++        if (drone && drone.launchButton)
++        {
++            var launch = (RectTransform)drone.launchButton.transform;
++            Place(launch, br, new Vector2(-440,410), .55f);
++            Badge(launch,"E");
++        }
++        if (carpet && carpet.boardButton) Badge((RectTransform)carpet.boardButton.transform,"E");
++        Place(FindRect("Journey Minimap"), br, new Vector2(-22,22), .88f);
++        Place(FindRect("Coin And Score BG"), new Vector2(.5f,1), new Vector2(-100,-48), .80f);
++        Place(FindRect("Gameplay Back"), tr, new Vector2(-48,-48), .72f);
++        var health = FindRect("PlayerHealthUI");
++        if (health)
++        {
++            Remember(health);
++            var background = health.Find("HealthBackground") as RectTransform;
++            if (background)
++            {
++                Vector3 offset = Vector3.Scale(background.localPosition, layouts[health].scale * .74f);
++                Place(health, new Vector2(0,1), new Vector2(238,-55) - (Vector2)offset, .74f);
++            }
++        }
++        foreach (var area in gameplayCanvas.GetComponentsInChildren<RightScreenDragArea>(true))
++            foreach (var graphic in area.GetComponents<Graphic>())
++            {
++                if (!dragRaycasts.ContainsKey(graphic)) dragRaycasts.Add(graphic, graphic.raycastTarget);
++                graphic.raycastTarget = false;
++            }
++        var toggle = FindRect("Setting Panel/Gameplay Musics Panel/Toggle");
++        if (toggle)
++        {
++            if (!mobileOnly.ContainsKey(toggle.gameObject)) mobileOnly.Add(toggle.gameObject, toggle.gameObject.activeSelf);
++            toggle.gameObject.SetActive(false);
++        }
++    }
++    private void RestoreLayout()
++    {
++        foreach (var item in layouts) if (item.Key) item.Value.Restore(item.Key);
++        layouts.Clear();
++        foreach (var item in keyBadges) if (item.Value) item.Value.SetActive(false);
++        foreach (var item in dragRaycasts) if (item.Key) item.Key.raycastTarget = item.Value;
++        dragRaycasts.Clear();
++        foreach (var item in mobileOnly) if (item.Key) item.Key.SetActive(item.Value);
++        mobileOnly.Clear();
++    }
++
++    private RectTransform Panel(string name, Vector2 size, Vector2 position)
++    {
++        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
++        go.layer = gameplayCanvas.gameObject.layer;
++        var r = (RectTransform)go.transform; r.SetParent(gameplayCanvas.transform, false);
++        r.anchorMin = r.anchorMax = Vector2.zero; r.pivot = Vector2.zero; r.sizeDelta = size; r.anchoredPosition = position;
++        var image = go.GetComponent<Image>(); image.color = new Color(.025f,.12f,.16f,.91f); image.raycastTarget = false;
++        var outline = go.AddComponent<UnityEngine.UI.Outline>(); outline.effectColor = new Color(.9f,.72f,.32f,.95f); outline.effectDistance = new Vector2(2,-2);
++        return r;
++    }
++    private RTLTextMeshPro Label(RectTransform parent, string name, float fontSize, Vector2 size, Vector2 pos)
++    {
++        var go = new GameObject(name, typeof(RectTransform), typeof(RTLTextMeshPro));
++        go.layer = parent.gameObject.layer;
++        var r = (RectTransform)go.transform; r.SetParent(parent, false);
++        r.anchorMin = r.anchorMax = Vector2.zero; r.pivot = Vector2.zero; r.sizeDelta = size; r.anchoredPosition = pos;
++        var t = go.GetComponent<RTLTextMeshPro>(); t.fontSize = fontSize; t.enableAutoSizing = true;
++        t.fontSizeMin = 16; t.fontSizeMax = fontSize; t.alignment = TextAlignmentOptions.Center;
++        t.color = new Color(1f,.94f,.80f); t.raycastTarget = false;
++        return t;
++    }
++    private void Write(RTLTextMeshPro target, string value)
++    {
++        if (!target) return;
++        if (fontSource)
++        {
++            var style = JourneyLocalization.Language == 1 ? fontSource.english : JourneyLocalization.Language == 2 ? fontSource.arabic : fontSource.persian;
++            if (style != null && style.font) target.font = style.font;
++        }
++        JourneyLocalizedText.Write(target, value);
++    }
++    private void CreateHud()
++    {
++        uiRoot = Panel("Desktop Controls HUD", new Vector2(940,70), new Vector2(24,24));
++        hint = Label(uiRoot,"Keyboard shortcuts",23,new Vector2(916,60),new Vector2(12,5));
++        uiRoot.gameObject.SetActive(false);
++    }
++    private RTLTextMeshPro SettingButton(RectTransform parent, string name, Vector2 pos, Action action)
++    {
++        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
++        go.layer = parent.gameObject.layer;
++        var r = (RectTransform)go.transform; r.SetParent(parent,false);
++        r.anchorMin = r.anchorMax = Vector2.zero; r.pivot = Vector2.zero; r.sizeDelta = new Vector2(350,42); r.anchoredPosition = pos;
++        var image = go.GetComponent<Image>(); image.color = new Color(.13f,.32f,.35f,1f);
++        var b = go.GetComponent<Button>(); b.targetGraphic = image;
++        b.navigation = new Navigation { mode = Navigation.Mode.None };
++        b.onClick.AddListener(() => { action(); RefreshSettings(); });
++        return Label(r, name + " label", 22, new Vector2(338,42), new Vector2(6,0));
++    }
++    private void CreateSettings()
++    {
++        settingsRoot = Panel("Desktop Display Settings",new Vector2(382,190), new Vector2(24,24));
++        // Put PC display controls in the space vacated by the mobile joystick
++        // preference on settings page 1. Follow existing page transitions.
++        var musicPanel = FindRect("Setting Panel/Gameplay Musics Panel");
++        if (musicPanel)
++        {
++            settingsRoot.SetParent(musicPanel,false);
++            settingsRoot.anchorMin = settingsRoot.anchorMax = new Vector2(.5f,1);
++            settingsRoot.pivot = new Vector2(.5f,1);
++            settingsRoot.anchoredPosition = new Vector2(0,-105);
++            settingsRoot.SetAsLastSibling();
++        }
++        settingsTitle = Label(settingsRoot,"Title",25,new Vector2(358,32),new Vector2(12,151));
++        sensitivityText = SettingButton(settingsRoot,"Mouse sensitivity",new Vector2(16,103),() =>
++        {
++            mouseSensitivity = mouseSensitivity >= 1.99f ? .5f : Mathf.Min(2f, mouseSensitivity + .25f);
++            if (!Application.isEditor) { PlayerPrefs.SetFloat(SensitivityKey,mouseSensitivity); PlayerPrefs.Save(); }
++        });
++        resolutionText = SettingButton(settingsRoot,"Resolution",new Vector2(16,55),CycleResolution);
++        fullscreenText = SettingButton(settingsRoot,"Fullscreen",new Vector2(16,7),() =>
++        {
++            if (!Application.isEditor) Screen.fullScreenMode = Screen.fullScreenMode == FullScreenMode.Windowed ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
++        });
++        RefreshSettings(); settingsRoot.gameObject.SetActive(false);
++    }
++    private void CycleResolution()
++    {
++        if (Application.isEditor) return;
++        var display = Screen.currentResolution;
++        var width = Mathf.Max(display.width, Screen.width); var height = Mathf.Max(display.height, Screen.height);
++        int index = Array.FindIndex(resolutions, r => r.x > Screen.width && r.x <= width && r.y <= height);
++        if (index < 0) index = Array.FindIndex(resolutions, r => r.x <= width && r.y <= height);
++        if (index >= 0) Screen.SetResolution(resolutions[index].x,resolutions[index].y,Screen.fullScreenMode);
++    }
++    private bool settingsWasVisible;
++    private int lastWidth, lastHeight;
++    private FullScreenMode lastMode;
++    private void RefreshSettings()
++    {
++        lastSettingsLanguage = JourneyLocalization.Language;
++        lastWidth = Screen.width; lastHeight = Screen.height; lastMode = Screen.fullScreenMode;
++        Write(settingsTitle,JourneyLocalization.Choose("تنظیمات ویندوز","Desktop settings","إعدادات ويندوز"));
++        Write(sensitivityText,JourneyLocalization.Choose("حساسیت ماوس","Mouse sensitivity","حساسية الفأرة") + ": " + mouseSensitivity.ToString("0.00"));
++        Write(resolutionText,JourneyLocalization.Choose("رزولوشن","Resolution","دقة الشاشة") + ": " + Screen.width + " × " + Screen.height);
++        Write(fullscreenText,Screen.fullScreenMode == FullScreenMode.Windowed ? JourneyLocalization.Choose("حالت پنجره","Windowed","وضع النافذة") : JourneyLocalization.Choose("تمام صفحه","Fullscreen","ملء الشاشة"));
++    }
++}
+diff --git a/Assets/Game/Scripts/JourneyPlatformControls.cs.meta b/Assets/Game/Scripts/JourneyPlatformControls.cs.meta
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae1c44df0c38cc151bc3b0ca2878b59bf5db1710
+--- /dev/null
++++ b/Assets/Game/Scripts/JourneyPlatformControls.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: f33db1e2a5ad4b3eaf028ac38186b68e
+diff --git a/Assets/Game/Scripts/JourneyQuranReader.cs b/Assets/Game/Scripts/JourneyQuranReader.cs
+index 0d261180af847b8ad8281e0beabe3cb92737defb..1b3d76a2b89bcbb30834658bd14d7882dff09f2f 100644
+--- a/Assets/Game/Scripts/JourneyQuranReader.cs
++++ b/Assets/Game/Scripts/JourneyQuranReader.cs
+@@ -356,6 +356,7 @@ public sealed class JourneyQuranReader : MonoBehaviour
+         selected = -1;
+     }
+ 
++    internal static void DesktopBack() { if (activeReader) activeReader.Back(); }
+     private void Back()
+     {
+         if (chapter < 0) Close();
+diff --git a/Assets/Game/Scripts/RightScreenDragArea.cs b/Assets/Game/Scripts/RightScreenDragArea.cs
+index 4383a9200a5ace7c271fd7c5c821d38481eec5bd..ebf3f2eaac70d30ac215aeb2234e947455a02913 100644
+--- a/Assets/Game/Scripts/RightScreenDragArea.cs
++++ b/Assets/Game/Scripts/RightScreenDragArea.cs
+@@ -14,9 +14,10 @@ public sealed class RightScreenDragArea : MonoBehaviour,
+     private static int activePointerId = NoPointer;
+     private static Object reservedReader;
+     private static RightScreenDragArea activeArea;
++    private static int desktopDeltaFrame = -1;
+ 
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+-    private static void ResetStatics() { reservedReader = null; ClearInput(); }
++    private static void ResetStatics() { reservedReader = null; desktopDeltaFrame = -1; ClearInput(); }
+ 
+     // A disabled GC camera can still have an input provider updating elsewhere.
+     // Reserve the delta so only the occupied vehicle consumes that drag.
+@@ -45,7 +46,7 @@ public sealed class RightScreenDragArea : MonoBehaviour,
+             return;
+         }
+ 
+-        if (activePointerId != NoPointer) return;
++        if (JourneyPlatformControls.IsDesktop || activePointerId != NoPointer) return;
+ 
+         activePointerId = eventData.pointerId;
+         activeArea = this;
+@@ -60,7 +61,7 @@ public sealed class RightScreenDragArea : MonoBehaviour,
+             return;
+         }
+ 
+-        if (eventData.pointerId != activePointerId) return;
++        if (JourneyPlatformControls.IsDesktop || eventData.pointerId != activePointerId) return;
+         accumulatedDelta += eventData.delta;
+     }
+ 
+@@ -84,6 +85,12 @@ public sealed class RightScreenDragArea : MonoBehaviour,
+             return Vector2.zero;
+         }
+ 
++        if (JourneyPlatformControls.IsDesktop)
++        {
++            if (desktopDeltaFrame == Time.frameCount) return Vector2.zero;
++            desktopDeltaFrame = Time.frameCount;
++            return JourneyPlatformControls.ReadLookDelta();
++        }
+         Vector2 result = accumulatedDelta;
+         accumulatedDelta = Vector2.zero;
+         return result;
+diff --git a/Assets/Game/Scripts/UI/JourneyRadialMenu.cs b/Assets/Game/Scripts/UI/JourneyRadialMenu.cs
+index 760a6cbb2534859b01144707992eb57771511ba3..fdd2e0a3e5ac2823e6f33ddc8b6264f5715452f5 100644
+--- a/Assets/Game/Scripts/UI/JourneyRadialMenu.cs
++++ b/Assets/Game/Scripts/UI/JourneyRadialMenu.cs
+@@ -283,6 +283,7 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
+         }
+ #endif
+     }
++    internal static void DesktopBack() { if (opened) opened.Close(true); }
+     private void Close(bool immediate)
+     {
+         pointer = int.MinValue; hovering = -1; mouseFallbackHeld = false;
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+index f6e0f99c93a4c1fa30885882b323a8ed9e9558c1..49668a6312076b28fd954aa1f96be541dbf20442 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyAirWaterPilot.cs
+@@ -83,8 +83,14 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
+         if (forward.sqrMagnitude < 0.01f) forward = current.Forward;
+         Vector3 right = Vector3.Cross(Vector3.up, forward);
+         Controls controls = current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter ? helicopter : submarine;
+-        float vertical = (controls.up != null && controls.up.Held ? 1f : 0f) - (controls.down != null && controls.down.Held ? 1f : 0f);
++        bool up = (controls.up != null && controls.up.Held) || JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.Space);
++        bool down = (controls.down != null && controls.down.Held) || JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.LeftCtrl) ||
++            JourneyPlatformControls.KeyHeld(UnityEngine.InputSystem.Key.RightCtrl);
++        float vertical = (up ? 1f : 0f) - (down ? 1f : 0f);
+         current.SetInput(forward * stick.y + right * stick.x, vertical);
++        if (controls.nitro != null && controls.nitro.IsInteractable() &&
++            (JourneyPlatformControls.KeyPressed(UnityEngine.InputSystem.Key.LeftShift) ||
++             JourneyPlatformControls.KeyPressed(UnityEngine.InputSystem.Key.RightShift))) Nitro();
+     }
+     private void Show(Controls controls, JourneyAirWaterVehicle.VehicleKind kind, JourneyAirWaterVehicle nearest)
+     {
+diff --git a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+index 7779f75c08cdc787a4d3ffddcd7c57bd7b347637..ddf5c8760075dc8c93807e3ec81d6eea08aaac2e 100644
+--- a/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
++++ b/Assets/Game/Scripts/Vehicles/JourneyVehicleDriver.cs
+@@ -60,9 +60,14 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+         current.Freeze(!Gameplay);
+         if (!Gameplay) { ResetInput(); return; }
+         if (exitButton != null) exitButton.interactable = current.CanExit(exitMaximumSpeed);
+-        current.SetInput(JourneyMovementSettings.ReadDrivingSteering(), gas != null && gas.Held ? 1f : 0f,
+-            brake != null && brake.Held ? 1f : 0f, false);
+-        if (nitro != null && nitro.ConsumePress()) current.RequestNitro();
++        bool desktop = JourneyPlatformControls.IsDesktop;
++        var keys = desktop ? UnityEngine.InputSystem.Keyboard.current : null;
++        bool keyboardGas = keys != null && JourneyPlatformControls.CanNavigate && (keys.wKey.isPressed || keys.upArrowKey.isPressed);
++        bool keyboardBrake = keys != null && JourneyPlatformControls.CanNavigate && (keys.sKey.isPressed || keys.downArrowKey.isPressed);
++        current.SetInput(JourneyMovementSettings.ReadDrivingSteering(), keyboardGas || (gas != null && gas.Held) ? 1f : 0f,
++            keyboardBrake || (brake != null && brake.Held) ? 1f : 0f, false);
++        bool pedalBoost = nitro != null && nitro.ConsumePress();
++        if (pedalBoost || (keys != null && JourneyPlatformControls.CanNavigate && (keys.leftShiftKey.wasPressedThisFrame || keys.rightShiftKey.wasPressedThisFrame))) current.RequestNitro();
+     }
+     public void Enter()
+     {
+@@ -235,6 +240,7 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+         player.transform.SetPositionAndRotation(current.driverSeat.position, current.driverSeat.rotation);
+         if (Gameplay) FollowCamera(false);
+     }
++    private float desktopYaw, desktopPitch;
+     private void FollowCamera(bool snap)
+     {
+         if (viewCamera == null || current == null) return;
+@@ -243,6 +249,26 @@ public sealed class JourneyVehicleDriver : MonoBehaviour
+         if (forward.sqrMagnitude < 0.1f) forward = Vector3.forward;
+         Vector3 desired = target - forward * current.cameraDistance + Vector3.up * current.cameraHeight;
+         Vector3 direction = desired - target;
++        if (snap || !JourneyPlatformControls.IsDesktop) desktopYaw = desktopPitch = 0f;
++        else
++        {
++            var mouse = UnityEngine.InputSystem.Mouse.current;
++            if (JourneyPlatformControls.CanNavigate && mouse != null && mouse.rightButton.isPressed)
++            {
++                Vector2 delta = JourneyPlatformControls.ReadLookDelta();
++                desktopYaw = Mathf.DeltaAngle(0f, desktopYaw + delta.x * 210f / Mathf.Max(1, Screen.width));
++                desktopPitch = Mathf.Clamp(desktopPitch - delta.y * 140f / Mathf.Max(1, Screen.height), -12f, 50f);
++            }
++            else
++            {
++                float blend = 1f - Mathf.Exp(-5f * Time.deltaTime);
++                desktopYaw = Mathf.Lerp(desktopYaw, 0f, blend);
++                desktopPitch = Mathf.Lerp(desktopPitch, 0f, blend);
++            }
++            var right = Vector3.Cross(Vector3.up, forward);
++            direction = Quaternion.AngleAxis(desktopYaw, Vector3.up) *
++                (Quaternion.AngleAxis(desktopPitch, right) * direction);
++        }
+         float length = direction.magnitude;
+         int count = Physics.SphereCastNonAlloc(target, 0.2f, direction.normalized, hits, length, environmentMask, QueryTriggerInteraction.Ignore);
+         for (int i = 0; i < count; i++)

@@ -1,0 +1,608 @@
+diff --git a/Assets/Game/Scripts/JourneyPlatformControls.cs b/Assets/Game/Scripts/JourneyPlatformControls.cs
+index a987e1a2b06f125384c588d6f1e805a6a9ff87f6..0fafac1e464ec6cd004b70ef4255dfaa4f88207a 100644
+--- a/Assets/Game/Scripts/JourneyPlatformControls.cs
++++ b/Assets/Game/Scripts/JourneyPlatformControls.cs
+@@ -59,7 +59,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private RTLTextMeshPro settingsTitle, sensitivityText, resolutionText, fullscreenText;
+     private JourneyLanguageTextStyle fontSource;
+     private int lastLanguage = -1;
+-    private readonly Vector2Int[] resolutions = { new Vector2Int(1280,720), new Vector2Int(1366,768), new Vector2Int(1600,900), new Vector2Int(1920,1080), new Vector2Int(2560,1440) };
++    private readonly Vector2Int[] resolutions = { new Vector2Int(1280,720), new Vector2Int(1366,768), new Vector2Int(1600,900), new Vector2Int(1920,1080), new Vector2Int(2560,1440), new Vector2Int(3840,2160) };
+     private const string SensitivityKey = "JourneyOfLight.Desktop.MouseSensitivity";
+ 
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+@@ -114,8 +114,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private bool mapOpen, guideWasOpen;
+     private enum Help { Timed, Pinned, Hidden }
+     private Help helpMode;
+-    private RectTransform toggleRoot, mapBackdrop, mapPanel;
+-    private RTLTextMeshPro toggleCaption, toggleKey, mappingEntry, mapTitle, mapHint, saveText, cancelText, resetText;
++    private RectTransform toggleRoot, mapPanel;
++    private RTLTextMeshPro toggleCaption, toggleKey, secondTitle, mapTitle, mapHint, saveText, cancelText, resetText;
+     private readonly RTLTextMeshPro[] rowNames = new RTLTextMeshPro[Factory.Length];
+     private readonly RTLTextMeshPro[] rowKeys = new RTLTextMeshPro[Factory.Length];
+     private readonly Image[] rowCaps = new Image[Factory.Length];
+@@ -231,6 +231,16 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         bool open=GuideVisible;
+         if (lang==toggleLanguage && open==guideWasOpen) return;
+         toggleLanguage=lang; guideWasOpen=open;
++        toggleRoot.SetParent(open ? uiRoot : (RectTransform)gameplayCanvas.transform,false);
++        toggleRoot.localScale=Vector3.one;
++        toggleRoot.anchoredPosition=open ? new Vector2(15,17) : new Vector2(18,25);
++        toggleRoot.sizeDelta=open ? new Vector2(138,82) : new Vector2(218,62);
++        var cap=(RectTransform)toggleKey.transform.parent;
++        cap.sizeDelta=open ? new Vector2(104,34) : new Vector2(65,39);
++        cap.anchoredPosition=open ? new Vector2(17,41) : new Vector2(11,12);
++        toggleKey.rectTransform.sizeDelta=cap.sizeDelta;
++        toggleCaption.rectTransform.sizeDelta=open ? new Vector2(130,38) : new Vector2(133,54);
++        toggleCaption.rectTransform.anchoredPosition=open ? new Vector2(4,1) : new Vector2(79,4);
+         EnglishKey(toggleKey,KeyName(Bound(Key.H)));
+         Caption(toggleCaption,open ? Local("بستن راهنما","Hide guide","إخفاء الدليل") :
+             Local("راهنمای کلیدها","Key guide","دليل المفاتيح"));
+@@ -257,59 +267,103 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             default:return Local("منو و بازگشت","Menu / back","القائمة والرجوع");
+         }
+     }
+-    private RTLTextMeshPro Footer(string name,float x,Color color,Action callback)
++    private JourneySettingsPages pages;
++    private RectTransform nextDesktop;
++    private Image keySkin;
++    private Image[] resolutionButtons;
++    private static readonly Color Ink=new Color(.125f,.125f,.125f);
++    private RectTransform Skin(RectTransform parent,string id,Image source,float w,float h,float x,float y)
++    {
++        var r=Box(parent,id,w,h,x,y,Color.white);
++        var image=r.GetComponent<Image>();
++        image.sprite=source.sprite;
++        image.type=source.type;
++        image.color=source.color;
++        image.material=source.material;
++        image.pixelsPerUnitMultiplier=source.pixelsPerUnitMultiplier;
++        return r;
++    }
++    private RTLTextMeshPro PaperButton(RectTransform parent,string id,float x,float y,float width,float height,Action click)
++    {
++        var r=Skin(parent,id,keySkin,width,height,x,y);
++        Clickable(r,click);
++        var label=Label(r,"Label",28,new Vector2(width-48,height-16),new Vector2(24,8));
++        label.color=Ink;
++        return label;
++    }
++    private RectTransform Arrow(RectTransform parent,Button original,string id,Action action)
+     {
+-        var rect=Box(mapPanel,name,282,58,x,28,color);
+-        Clickable(rect,callback);
+-        return Label(rect,"Text",25,rect.sizeDelta,Vector2.zero);
++        var src=(RectTransform)original.transform;
++        var r=Skin(parent,id,original.GetComponent<Image>(),src.sizeDelta.x,src.sizeDelta.y,0,0);
++        r.anchorMin=src.anchorMin; r.anchorMax=src.anchorMax;
++        r.pivot=src.pivot; r.anchoredPosition=src.anchoredPosition;
++        r.localRotation=src.localRotation; r.localScale=src.localScale;
++        Clickable(r,action);
++        return r;
+     }
+-    private void CreateMap()
++    private RTLTextMeshPro Heading(RectTransform board)
+     {
+-        mapBackdrop=Box((RectTransform)gameplayCanvas.transform,"Windows / Bindings",1,1,0,0,new Color(.01f,.04f,.08f,.9f));
+-        mapBackdrop.anchorMax=Vector2.one;mapBackdrop.sizeDelta=Vector2.zero;
+-        mapBackdrop.GetComponent<Image>().raycastTarget=true;
+-        mapPanel=Box(mapBackdrop,"Controls",1020,758,0,0,new Color(.025f,.105f,.15f,1));
+-        mapPanel.anchorMin=mapPanel.anchorMax=mapPanel.pivot=new Vector2(.5f,.5f);
+-        mapTitle=Label(mapPanel,"Title",38,new Vector2(932,64),new Vector2(44,686));
+-        mapTitle.color=Amber;
+-        mapHint=Label(mapPanel,"Hint",24,new Vector2(952,58),new Vector2(34,625));
++        return Label(board,"Heading",36,new Vector2(450,61),new Vector2(65,735));
++    }
++    private void CreateMap(RectTransform first,RectTransform second)
++    {
++        mapTitle=Heading(first);
++        secondTitle=Heading(second);
++        mapHint=Label(mapPanel,"Hint",27,new Vector2(1630,55),new Vector2(65,94));
++        var shadow=mapHint.gameObject.AddComponent<UnityEngine.UI.Shadow>();
++        shadow.effectDistance=new Vector2(1,-2);
+         for(int i=0;i<Factory.Length;i++)
+         {
+             int slot=i;
+-            var row=Box(mapPanel,"Binding "+i,463,63,0,0,new Color(.068f,.20f,.245f,1));
++            var row=Skin(i<7 ? first : second,"Binding "+i,keySkin,470,87,55,636-88*(i%7));
+             Clickable(row,()=>Listen(slot));
+-            rowNames[i]=Label(row,"Action",25,new Vector2(312,54),new Vector2(10,5));
+-            var cap=Box(row,"Keycap",113,44,337,10,Teal);
++            rowNames[i]=Label(row,"Action",27,new Vector2(296,67),new Vector2(25,10));
++            rowNames[i].color=Ink;
++            var cap=Box(row,"Keycap",110,60,332,13,Teal);
+             rowCaps[i]=cap.GetComponent<Image>();
+-            rowKeys[i]=Label(cap,"Key",23,cap.sizeDelta,Vector2.zero);
++            rowKeys[i]=Label(cap,"Key",25,cap.sizeDelta,Vector2.zero);
+         }
+-        resetText=Footer("Defaults",34,new Color(.29f,.23f,.19f),ResetMap);
+-        cancelText=Footer("Cancel",369,Teal,CloseMap);
+-        saveText=Footer("Save",704,Amber,SaveMap);
+-        saveText.color=new Color(.035f,.12f,.16f);
++        resetText=PaperButton(mapPanel,"Defaults",130,2,420,90,ResetMap);
++        cancelText=PaperButton(mapPanel,"Cancel",670,2,420,90,LeavePage);
++        saveText=PaperButton(mapPanel,"Save",1210,2,420,90,SaveMap);
++    }
++    private void LeavePage()
++    {
++        if (pages.Sliding) return;
++        listening=-1;
++        pages.Previous();
++    }
++    private void SetDesktopPage(bool active)
++    {
++        if (!pages || !settingsRoot) return;
++        pages.SetDesktopPage(active ? settingsRoot : null);
++        nextDesktop.gameObject.SetActive(active);
+     }
+     private void OpenMap()
+     {
+         if (!Desktop || !menu.IsSettingsOpen) return;
+-        if (!mapBackdrop) CreateMap();
++        if (mapOpen) return;
+         ReleaseHeld();
+         draft=(Key[])bindings.Clone();
+         mapOpen=true; listening=-1;
++        pendingSize=-1;
++        pendingMode=Screen.fullScreenMode;
++        pendingSensitivity=mouseSensitivity;
++        RefreshSettings();
+         if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
+-        mapBackdrop.gameObject.SetActive(true);
+-        mapBackdrop.SetAsLastSibling();
+         FitMap();
+         PaintMap();
+     }
+     private void FitMap()
+     {
+-        Rect area=((RectTransform)gameplayCanvas.transform).rect;
+-        mapPanel.localScale=Vector3.one*Mathf.Min(1.2f,Mathf.Min(area.width/1080f,area.height/810f));
++        Rect area=settingsRoot.rect;
++        mapPanel.localScale=Vector3.one*Mathf.Min((area.width-260f)/1760f,area.height/1050f);
+     }
+     private void PaintMap(string note=null)
+     {
+         mapLanguage=JourneyLocalization.Language;
+-        Caption(mapTitle,Local("تنظیم کلیدها","Keyboard controls","تخصيص المفاتيح"));
++        Caption(mapTitle,Local("حرکت و تعامل","Movement & actions","الحركة والتفاعل"));
++        Caption(secondTitle,Local("کلیدهای دیگر","More controls","مفاتيح أخرى"));
+         Caption(mapHint,note ?? (listening>=0 ?
+             Local("کلید جدید را بزن یا برای لغو کلید خروج را بزن","Press a key or Esc to cancel","اضغط مفتاحا جديدا أو مفتاح الخروج للإلغاء") :
+             Local("یک ردیف را انتخاب کن. کلیدهای تکراری با هم جابه‌جا می‌شوند.","Select a row. Choosing an assigned key swaps the two bindings.","اختر صفا. عند تكرار المفتاح يتم تبديل المفتاحين.")));
+@@ -319,10 +373,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         for(int i=0;i<draft.Length;i++)
+         {
+             bool rtl=mapLanguage!=1;
+-            var row=(RectTransform)rowNames[i].transform.parent;
+-            row.anchoredPosition=new Vector2(((i<7)==rtl)?523:34,553-73*(i%7));
+-            rowNames[i].rectTransform.anchoredPosition=new Vector2(rtl?139:10,5);
+-            rowCaps[i].rectTransform.anchoredPosition=new Vector2(rtl?13:337,10);
++            rowNames[i].rectTransform.anchoredPosition=new Vector2(rtl?149:25,10);
++            rowCaps[i].rectTransform.anchoredPosition=new Vector2(rtl?26:332,13);
+             Caption(rowNames[i],ActionName(i));
+             rowCaps[i].color=listening==i?Amber:Teal;
+             rowKeys[i].color=listening==i?Color.black:Color.white;
+@@ -338,18 +390,33 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void CloseMap()
+     {
+         listening=-1; mapOpen=false; draft=null;
+-        if (mapBackdrop) mapBackdrop.gameObject.SetActive(false);
+     }
+     private void ResetMap()
+     {
+-        draft=(Key[])Factory.Clone();listening=-1;PaintMap();
++        draft=(Key[])Factory.Clone();
++        listening=-1;
++        pendingMode=FullScreenMode.FullScreenWindow;
++        pendingSensitivity=1f;
++        ChooseResolution(3);
++        PaintMap();
+     }
+     private void SaveMap()
+     {
+         bindings=(Key[])draft.Clone();
+         PlayerPrefs.SetString(MapPreference,string.Join(",",Array.ConvertAll(bindings,k=>((int)k).ToString())));
++        mouseSensitivity=pendingSensitivity;
++        if (!Application.isEditor)
++        {
++            PlayerPrefs.SetFloat(SensitivityKey,mouseSensitivity);
++            if (pendingSize>=0)
++            {
++                Vector2Int size=resolutions[pendingSize];
++                Screen.SetResolution(size.x,size.y,pendingMode);
++            }
++            else if (pendingMode!=Screen.fullScreenMode) Screen.fullScreenMode=pendingMode;
++        }
+         PlayerPrefs.Save();
+-        CloseMap();
++        LeavePage();
+         lastContext=toggleLanguage=-1;
+         ApplyLayout();
+     }
+@@ -359,7 +426,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (!Application.isFocused || keyboard==null) return;
+         if (keyboard.escapeKey.wasPressedThisFrame)
+         {
+-            if (listening<0) CloseMap();
++            if (listening<0) LeavePage();
+             else { listening=-1;PaintMap(); }
+             return;
+         }
+@@ -534,7 +601,11 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (desktopApplied != Desktop) ApplyMode();
+         if (!Desktop) return;
+         var k = Keyboard.current;
+-        if (mapOpen) { EditKeys(k); return; }
++        if (mapOpen || (pages && pages.Sliding && settingsRoot && settingsRoot.gameObject.activeSelf))
++        {
++            if (mapOpen && !pages.Sliding) EditKeys(k);
++            return;
++        }
+         if (k != null && Gameplay)
+         {
+             if (Press(k,Bound(Key.Tab))) pointerMode = !pointerMode;
+@@ -650,6 +721,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void OnDisable()
+     {
+         if (instance != this) return;
++        SetDesktopPage(false);
+         if (desktopApplied) CaptureMouse(false);
+         CloseMap();
+         if (toggleRoot) toggleRoot.gameObject.SetActive(false);
+@@ -663,7 +735,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void OnDestroy()
+     {
+-        if (mapBackdrop) Destroy(mapBackdrop.gameObject);
++        if (nextDesktop) Destroy(nextDesktop.gameObject);
+         if (toggleRoot) Destroy(toggleRoot.gameObject);
+         if (uiRoot) Destroy(uiRoot.gameObject);
+         if (settingsRoot) Destroy(settingsRoot.gameObject);
+@@ -691,12 +763,12 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             lastFootChildCount = -1;
+         }
+         if (uiRoot) uiRoot.gameObject.SetActive(false);
+-        if (settingsRoot) settingsRoot.gameObject.SetActive(false);
++        SetDesktopPage(desktopApplied);
+         pointerMode = false; lastLanguage = -1;
+     }
+     private void LateUpdate()
+     {
+-        if (!initialized || !desktopApplied || !uiRoot || !gameplayCanvas || !settingsRoot) return;
++        if (!initialized || !desktopApplied || !uiRoot || !gameplayCanvas) return;
+         // Some equipment buttons are generated at runtime next to AttackButton.
+         bool refresh = Time.unscaledTime >= nextLayoutScan;
+         if (refresh)
+@@ -709,27 +781,19 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         }
+         SyncMouse();
+         UpdateGuide();
+-        bool settings = menu.IsSettingsOpen && !(wardrobe && wardrobe.IsOpen);
+-        if (settingsRoot.gameObject.activeSelf != settings)
+-            settingsRoot.gameObject.SetActive(settings);
+-        if (!mapOpen && settings && settingsRoot.parent == gameplayCanvas.transform &&
+-            settingsRoot.GetSiblingIndex() != settingsRoot.parent.childCount - 1) settingsRoot.SetAsLastSibling();
+-        if (settings && (!settingsWasVisible || lastSettingsLanguage != JourneyLocalization.Language ||
+-            lastWidth != Screen.width || lastHeight != Screen.height || lastMode != Screen.fullScreenMode))
+-            RefreshSettings();
+-        if (mapOpen)
++        bool visible=pages && settingsRoot && settingsRoot.gameObject.activeInHierarchy && pages.IsOpen;
++        if (visible)
+         {
+-            if (!settings) CloseMap();
+-            else
+-            {
+-                FitMap();
+-                if (mapLanguage!=JourneyLocalization.Language) PaintMap();
+-                if (mapBackdrop.GetSiblingIndex()!=mapBackdrop.parent.childCount-1) mapBackdrop.SetAsLastSibling();
+-            }
++            FitMap();
++            if (!mapOpen) OpenMap();
++            if (mapOpen && mapLanguage!=JourneyLocalization.Language) PaintMap();
++            if (!settingsWasVisible || lastSettingsLanguage!=JourneyLocalization.Language ||
++                lastWidth!=Screen.width || lastHeight!=Screen.height || lastMode!=Screen.fullScreenMode)
++                RefreshSettings();
+         }
+-        settingsWasVisible = settings;
++        else if (mapOpen) CloseMap();
++        settingsWasVisible=visible;
+     }
+-
+     private sealed class Layout
+     {
+         public Vector2 min, max, pivot, position, size;
+@@ -883,16 +947,6 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         mobileOnly.Clear();
+     }
+ 
+-    private RectTransform Panel(string name, Vector2 size, Vector2 position)
+-    {
+-        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+-        go.layer = gameplayCanvas.gameObject.layer;
+-        var r = (RectTransform)go.transform; r.SetParent(gameplayCanvas.transform, false);
+-        r.anchorMin = r.anchorMax = Vector2.zero; r.pivot = Vector2.zero; r.sizeDelta = size; r.anchoredPosition = position;
+-        var image = go.GetComponent<Image>(); image.color = new Color(.025f,.12f,.16f,.91f); image.raycastTarget = false;
+-        var outline = go.AddComponent<UnityEngine.UI.Outline>(); outline.effectColor = new Color(.9f,.72f,.32f,.95f); outline.effectDistance = new Vector2(2,-2);
+-        return r;
+-    }
+     private RTLTextMeshPro Label(RectTransform parent, string name, float fontSize, Vector2 size, Vector2 pos)
+     {
+         var go = new GameObject(name, typeof(RectTransform), typeof(RTLTextMeshPro));
+@@ -966,7 +1020,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             new Color(.022f,.085f,.12f,.94f));
+         uiRoot.anchorMin = uiRoot.anchorMax = uiRoot.pivot = new Vector2(.5f,0);
+         guide = uiRoot.gameObject.AddComponent<CanvasGroup>();
+-        guide.interactable = guide.blocksRaycasts = false;
++        guide.interactable = guide.blocksRaycasts = true;
+         for (int i=0; i<tiles.Length; i++)
+         {
+             var tile = tiles[i] = Box(uiRoot,"Shortcut",138,82,0,17,new Color(.085f,.198f,.24f,.94f));
+@@ -1051,9 +1105,9 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         for (int i=0; i<tiles.Length; i++)
+         {
+             tiles[i].gameObject.SetActive(i<count);
+-            if (i<count) tiles[i].anchoredPosition = new Vector2(15+146*(lastLanguage==1?i:count-1-i),17);
++            if (i<count) tiles[i].anchoredPosition = new Vector2(161+146*(lastLanguage==1?i:count-1-i),17);
+         }
+-        uiRoot.sizeDelta = new Vector2(22+146*count,112);
++        uiRoot.sizeDelta = new Vector2(22+146*(count+1),112);
+     }
+     private void UpdateGuide()
+     {
+@@ -1074,7 +1128,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             PopulateGuide(context);
+         }
+         float width = uiRoot.sizeDelta.x;
+-        float room = ((RectTransform)gameplayCanvas.transform).rect.width - 500;
++        float room = ((RectTransform)gameplayCanvas.transform).rect.width - 100;
+         uiRoot.localScale = Vector3.one * Mathf.Clamp(room/width,.35f,1f);
+         bool pinned = helpMode==Help.Pinned;
+         float alpha = pinned ? 1f : Mathf.SmoothStep(0,1,Mathf.Min(age/.25f,(HintDuration-age)/.65f));
+@@ -1083,56 +1137,68 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         timerLine.sizeDelta = new Vector2((width-32)*(pinned?1f:1-age/HintDuration),3);
+         if (!uiRoot.gameObject.activeSelf) uiRoot.gameObject.SetActive(true);
+     }
+-    private RTLTextMeshPro SettingButton(RectTransform parent, string name, Vector2 pos, Action action)
+-    {
+-        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+-        go.layer = parent.gameObject.layer;
+-        var r = (RectTransform)go.transform; r.SetParent(parent,false);
+-        r.anchorMin = r.anchorMax = Vector2.zero; r.pivot = Vector2.zero; r.sizeDelta = new Vector2(350,42); r.anchoredPosition = pos;
+-        var image = go.GetComponent<Image>(); image.color = new Color(.13f,.32f,.35f,1f);
+-        var b = go.GetComponent<Button>(); b.targetGraphic = image;
+-        b.navigation = new Navigation { mode = Navigation.Mode.None };
+-        b.onClick.AddListener(() => { action(); RefreshSettings(); });
+-        return Label(r, name + " label", 22, new Vector2(338,42), new Vector2(6,0));
+-    }
+     private void CreateSettings()
+     {
+-        settingsRoot = Panel("Desktop Display Settings",new Vector2(382,238), new Vector2(24,24));
+-        // Put PC display controls in the space vacated by the mobile joystick
+-        // preference on settings page 1. Follow existing page transitions.
+-        var musicPanel = FindRect("Setting Panel/Gameplay Musics Panel");
+-        if (musicPanel)
++        pages=menu.GetComponent<JourneySettingsPages>();
++        if (!pages || !pages.secondPage || !pages.rightArrow || !pages.leftArrow || !pages.secondBackButton)
++        {
++            Debug.LogError("Missing JourneySettingsPages navigation.",this);
++            return;
++        }
++        var template=pages.secondPage;
++        var graphic=template.Find("Graphic Panel");
++        var cameraBoard=template.Find("Camera Panel");
++        var keyTemplate=graphic ? graphic.Find("High Quality") : null;
++        if (!cameraBoard || !keyTemplate || !keyTemplate.TryGetComponent(out keySkin))
++        {
++            Debug.LogError("Desktop settings needs the original Graphic Panel and Camera Panel.",this);
++            return;
++        }
++        settingsRoot=Skin((RectTransform)template.parent,"Setting Panel (3)",template.GetComponent<Image>(),0,0,0,0);
++        settingsRoot.anchorMin=Vector2.zero;settingsRoot.anchorMax=Vector2.one;
++        settingsRoot.gameObject.SetActive(false);
++        settingsRoot.GetComponent<Image>().raycastTarget=true;
++        settingsRoot.gameObject.AddComponent<CanvasGroup>();
++        nextDesktop=Arrow(template,pages.rightArrow,"Right Arrow",pages.Next);
++        Arrow(settingsRoot,pages.leftArrow,"Left Arrow",LeavePage);
++        Arrow(settingsRoot,pages.secondBackButton,"Back",()=>{ CloseMap();menu.ShowMainMenu(); });
++        mapPanel=Box(settingsRoot,"Keyboard and display",1760,1050,0,0,Color.clear);
++        mapPanel.anchorMin=mapPanel.anchorMax=mapPanel.pivot=Vector2.one*.5f;
++        var left=Skin(mapPanel,"Movement",graphic.GetComponent<Image>(),579,922,0,128);
++        var middle=Skin(mapPanel,"Actions",cameraBoard.GetComponent<Image>(),579,922,590,128);
++        var display=Skin(mapPanel,"Display",graphic.GetComponent<Image>(),579,922,1180,128);
++        CreateMap(left,middle);
++        settingsTitle=Heading(display);
++        resolutionText=Label(display,"Current resolution",30,new Vector2(420,55),new Vector2(80,678));
++        resolutionButtons=new Image[resolutions.Length];
++        for (int i=0;i<resolutions.Length;i++)
+         {
+-            settingsRoot.SetParent(musicPanel,false);
+-            settingsRoot.anchorMin = settingsRoot.anchorMax = new Vector2(.5f,1);
+-            settingsRoot.pivot = new Vector2(.5f,1);
+-            settingsRoot.anchoredPosition = new Vector2(0,-58);
+-            settingsRoot.SetAsLastSibling();
++            int index=i;
++            var value=resolutions[i];
++            string name=value.x+" × "+value.y;
++            var button=PaperButton(display,name,56+236*(i%2),577-101*(i/2),231,98,()=>ChooseResolution(index));
++            button.fontSizeMin=17;
++            EnglishKey(button,name+(i==3?"\nFull HD":i==4?"\n2K / QHD":i==5?"\n4K / UHD":""));
++            resolutionButtons[i]=button.transform.parent.GetComponent<Image>();
+         }
+-        settingsTitle = Label(settingsRoot,"Title",25,new Vector2(358,32),new Vector2(12,199));
+-        sensitivityText = SettingButton(settingsRoot,"Mouse sensitivity",new Vector2(16,151),() =>
++        sensitivityText=PaperButton(display,"Mouse sensitivity",55,251,470,105,() =>
+         {
+-            mouseSensitivity = mouseSensitivity >= 1.99f ? .5f : Mathf.Min(2f, mouseSensitivity + .25f);
+-            if (!Application.isEditor) { PlayerPrefs.SetFloat(SensitivityKey,mouseSensitivity); PlayerPrefs.Save(); }
++            pendingSensitivity=pendingSensitivity>=1.99f ? .5f : Mathf.Min(2f,pendingSensitivity+.25f);
++            RefreshSettings();
+         });
+-        resolutionText = SettingButton(settingsRoot,"Resolution",new Vector2(16,103),CycleResolution);
+-        fullscreenText = SettingButton(settingsRoot,"Fullscreen",new Vector2(16,55),() =>
++        fullscreenText=PaperButton(display,"Fullscreen",55,133,470,105,() =>
+         {
+-            if (!Application.isEditor) Screen.fullScreenMode = Screen.fullScreenMode == FullScreenMode.Windowed ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
++            pendingMode=pendingMode==FullScreenMode.Windowed ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
++            RefreshSettings();
+         });
+-        mappingEntry=SettingButton(settingsRoot,"Keyboard controls",new Vector2(16,7),OpenMap);
+-        mappingEntry.transform.parent.GetComponent<Image>().color=Teal;
+-        mappingEntry.color=Amber;
+-        RefreshSettings(); settingsRoot.gameObject.SetActive(false);
+     }
+-    private void CycleResolution()
++    private float pendingSensitivity;
++    private FullScreenMode pendingMode;
++    private int pendingSize=-1;
++    private void ChooseResolution(int index)
+     {
+-        if (Application.isEditor) return;
+-        var display = Screen.currentResolution;
+-        var width = Mathf.Max(display.width, Screen.width); var height = Mathf.Max(display.height, Screen.height);
+-        int index = Array.FindIndex(resolutions, r => r.x > Screen.width && r.x <= width && r.y <= height);
+-        if (index < 0) index = Array.FindIndex(resolutions, r => r.x <= width && r.y <= height);
+-        if (index >= 0) Screen.SetResolution(resolutions[index].x,resolutions[index].y,Screen.fullScreenMode);
++        pendingSize=index;
++        RefreshSettings();
+     }
+     private bool settingsWasVisible;
+     private int lastWidth, lastHeight;
+@@ -1140,11 +1206,17 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private void RefreshSettings()
+     {
+         lastSettingsLanguage = JourneyLocalization.Language;
+-        Caption(mappingEntry,Local("تنظیم کلیدها","Keyboard controls","تخصيص المفاتيح"));
++
+         lastWidth = Screen.width; lastHeight = Screen.height; lastMode = Screen.fullScreenMode;
+         Write(settingsTitle,JourneyLocalization.Choose("تنظیمات ویندوز","Desktop settings","إعدادات ويندوز"));
+-        Write(sensitivityText,JourneyLocalization.Choose("حساسیت ماوس","Mouse sensitivity","حساسية الفأرة") + ": " + mouseSensitivity.ToString("0.00"));
+-        Write(resolutionText,JourneyLocalization.Choose("رزولوشن","Resolution","دقة الشاشة") + ": " + Screen.width + " × " + Screen.height);
+-        Write(fullscreenText,Screen.fullScreenMode == FullScreenMode.Windowed ? JourneyLocalization.Choose("حالت پنجره","Windowed","وضع النافذة") : JourneyLocalization.Choose("تمام صفحه","Fullscreen","ملء الشاشة"));
++        Write(sensitivityText,JourneyLocalization.Choose("حساسیت ماوس","Mouse sensitivity","حساسية الفأرة") + ": " + pendingSensitivity.ToString("0.00"));
++        var size=pendingSize>=0 ? resolutions[pendingSize] : new Vector2Int(Screen.width,Screen.height);
++        EnglishKey(resolutionText,size.x+" × "+size.y);
++        for(int i=0;i<resolutions.Length;i++)
++        {
++            bool selected=size==resolutions[i];
++            resolutionButtons[i].color=selected ? new Color(.55f,1f,.65f) : Color.white;
++        }
++        Write(fullscreenText,pendingMode == FullScreenMode.Windowed ? JourneyLocalization.Choose("حالت پنجره","Windowed","وضع النافذة") : JourneyLocalization.Choose("تمام صفحه","Fullscreen","ملء الشاشة"));
+     }
+ }
+diff --git a/Assets/Game/Scripts/JourneySettingsPages.cs b/Assets/Game/Scripts/JourneySettingsPages.cs
+index d91b732adb98a1bf125cd3f9867e4ff92d07567b..59330e07ae0259a3414f65ae909ef7e81b82aa17 100644
+--- a/Assets/Game/Scripts/JourneySettingsPages.cs
++++ b/Assets/Game/Scripts/JourneySettingsPages.cs
+@@ -38,32 +38,59 @@ public sealed class JourneySettingsPages : MonoBehaviour
+         secondGroup = secondPage.GetComponent<CanvasGroup>() ?? secondPage.gameObject.AddComponent<CanvasGroup>();
+         captured = true;
+     }
+-    public void Next() { BeginSlide(1); }
+-    public void Previous() { BeginSlide(0); }
++    private RectTransform thirdPage;
++    private CanvasGroup outgoing, incoming;
++    private Vector2 thirdPosition;
++    public bool Sliding => sliding != null;
++    public void SetDesktopPage(RectTransform page)
++    {
++        if (thirdPage == page) return;
++        CancelSlide();
++        if (thirdPage) thirdPage.gameObject.SetActive(false);
++        thirdPage = page;
++        if (page)
++        {
++            thirdPosition = page.anchoredPosition;
++            page.gameObject.SetActive(false);
++        }
++        if (IsOpen) ShowPageImmediate(CurrentPage);
++    }
++    private RectTransform Page(int i) => i == 0 ? firstPage : i == 1 ? secondPage : thirdPage;
++    private Vector2 Origin(int i) => i == 0 ? firstPosition : i == 1 ? secondPosition : thirdPosition;
++    private void ResetPositions()
++    {
++        firstPage.anchoredPosition = firstPosition;
++        secondPage.anchoredPosition = secondPosition;
++        if (thirdPage) thirdPage.anchoredPosition = thirdPosition;
++    }
++    public void Next() => BeginSlide(CurrentPage + 1);
++    public void Previous() => BeginSlide(CurrentPage - 1);
+     private void Back() { if (menu != null) menu.ShowMainMenu(); }
+     private void BeginSlide(int page)
+     {
+-        if (!IsOpen || !captured || sliding != null || page == CurrentPage) return;
++        if (!IsOpen || !captured || Sliding || page < 0 || page > (thirdPage ? 2 : 1)) return;
+         sliding = StartCoroutine(Slide(page));
+     }
+     private IEnumerator Slide(int page)
+     {
+-        firstInteractable = firstGroup.interactable; firstBlocks = firstGroup.blocksRaycasts;
+-        secondInteractable = secondGroup.interactable; secondBlocks = secondGroup.blocksRaycasts;
+-        firstGroup.interactable = secondGroup.interactable = false;
+-        firstGroup.blocksRaycasts = secondGroup.blocksRaycasts = false;
+-        firstPage.gameObject.SetActive(true); secondPage.gameObject.SetActive(true);
+-        firstPage.SetAsLastSibling(); secondPage.SetAsLastSibling();
+-        float width = Mathf.Max(1f, firstPage.rect.width);
+-        float elapsed = 0f;
+-        float duration = Mathf.Max(0.05f, slideSeconds);
+-        while (elapsed < duration)
++        var from = Page(CurrentPage);
++        var to = Page(page);
++        outgoing = from.GetComponent<CanvasGroup>();
++        incoming = to.GetComponent<CanvasGroup>();
++        firstInteractable = outgoing.interactable; firstBlocks = outgoing.blocksRaycasts;
++        secondInteractable = incoming.interactable; secondBlocks = incoming.blocksRaycasts;
++        outgoing.interactable = incoming.interactable = false;
++        outgoing.blocksRaycasts = incoming.blocksRaycasts = false;
++        from.SetAsLastSibling(); to.SetAsLastSibling();
++        Vector2 offset = Vector2.right * Mathf.Max(1f, firstPage.rect.width) * (page - CurrentPage);
++        to.anchoredPosition = Origin(page) + offset;
++        to.gameObject.SetActive(true);
++        float duration = Mathf.Max(.05f, slideSeconds);
++        for (float elapsed = 0; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+         {
+-            elapsed += Time.unscaledDeltaTime;
+-            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / duration));
+-            float progress = page == 1 ? t : 1f - t;
+-            firstPage.anchoredPosition = firstPosition + Vector2.left * width * progress;
+-            secondPage.anchoredPosition = secondPosition + Vector2.right * width * (1f - progress);
++            float t = Mathf.SmoothStep(0, 1, elapsed / duration);
++            from.anchoredPosition = Origin(CurrentPage) - offset * t;
++            to.anchoredPosition = Origin(page) + offset * (1f - t);
+             yield return null;
+         }
+         RestoreInteraction(); sliding = null;
+@@ -71,9 +98,8 @@ public sealed class JourneySettingsPages : MonoBehaviour
+     }
+     private void RestoreInteraction()
+     {
+-        if (firstGroup == null || secondGroup == null) return;
+-        firstGroup.interactable = firstInteractable; firstGroup.blocksRaycasts = firstBlocks;
+-        secondGroup.interactable = secondInteractable; secondGroup.blocksRaycasts = secondBlocks;
++        if (outgoing) { outgoing.interactable = firstInteractable; outgoing.blocksRaycasts = firstBlocks; }
++        if (incoming) { incoming.interactable = secondInteractable; incoming.blocksRaycasts = secondBlocks; }
+     }
+     private void CancelSlide()
+     {
+@@ -83,15 +109,17 @@ public sealed class JourneySettingsPages : MonoBehaviour
+     public void ShowPageImmediate(int page)
+     {
+         Capture(); if (!captured) return;
+-        CancelSlide(); CurrentPage = Mathf.Clamp(page, 0, 1); IsOpen = true;
+-        firstPage.anchoredPosition = firstPosition; secondPage.anchoredPosition = secondPosition;
++        CancelSlide(); CurrentPage = Mathf.Clamp(page, 0, thirdPage ? 2 : 1); IsOpen = true;
++        ResetPositions();
+         firstPage.gameObject.SetActive(CurrentPage == 0); secondPage.gameObject.SetActive(CurrentPage == 1);
+-        (CurrentPage == 0 ? firstPage : secondPage).SetAsLastSibling();
++        if (thirdPage) thirdPage.gameObject.SetActive(CurrentPage == 2);
++        Page(CurrentPage).SetAsLastSibling();
+     }
+     public void HideAll()
+     {
+         CancelSlide(); IsOpen = false;
+-        if (captured) { firstPage.anchoredPosition = firstPosition; secondPage.anchoredPosition = secondPosition; }
++        if (thirdPage) thirdPage.gameObject.SetActive(false);
++        if (captured) { ResetPositions(); }
+         if (firstPage != null) firstPage.gameObject.SetActive(false);
+         if (secondPage != null) secondPage.gameObject.SetActive(false);
+     }

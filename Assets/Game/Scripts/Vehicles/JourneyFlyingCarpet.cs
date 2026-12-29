@@ -344,11 +344,13 @@ public sealed class JourneyFlyingCarpet : MonoBehaviour
             carpetBody.rotation=Quaternion.RotateTowards(carpetBody.rotation,Quaternion.LookRotation(direction),dt*rate);
     }
 
+    private Vector2 desktopOrbit;
     private void FollowCamera(bool snap)
     {
         Vector3 target=carpetBody.position+Vector3.up*1.1f;
         Vector3 desired=target-carpetBody.forward*cameraDistance+Vector3.up*cameraHeight+carpetBody.right*.65f;
-        Vector3 ray=desired-target;
+        Vector3 ray=JourneyPlatformControls.Orbit(desired-target,ref desktopOrbit,snap);
+        desired=target+ray;
         float length=ray.magnitude;
         if (length>.1f)
         {

@@ -1,0 +1,360 @@
+diff --git a/Assets/Game/Scripts/JourneyPlatformControls.cs b/Assets/Game/Scripts/JourneyPlatformControls.cs
+index d592bada82f1e26a67b3a2105fe6b2bfaffb2ec6..49d947760e43269be6ba5d7c69d0caf3ab377da3 100644
+--- a/Assets/Game/Scripts/JourneyPlatformControls.cs
++++ b/Assets/Game/Scripts/JourneyPlatformControls.cs
+@@ -53,7 +53,9 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     private readonly Dictionary<GameObject, bool> mobileOnly = new Dictionary<GameObject, bool>();
+     private bool desktopApplied, defenseHeld, initialized;
+     private int lastSettingsLanguage = -1;
+-    private bool refreshAfterStart;
++    private bool refreshAfterStart, gameplayWasActive;
++    private RectTransform desktopMap, desktopButtons;
++    private CanvasGroup touchGroup;
+     private RectTransform uiRoot;
+     [SerializeField,HideInInspector] private RectTransform settingsRoot;
+     [SerializeField,HideInInspector] private RTLTextMeshPro settingsTitle, sensitivityText, resolutionText, fullscreenText;
+@@ -358,9 +360,21 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void SetDesktopPage(bool active)
+     {
+-        if (!pages || !settingsRoot) return;
+-        pages.SetDesktopPage(active ? settingsRoot : null);
+-        nextDesktop.gameObject.SetActive(active);
++        if (!pages) return;
++        bool ready=active && wiredSettings && settingsRoot && nextDesktop;
++        pages.SetDesktopPage(ready ? settingsRoot : null);
++        if (nextDesktop)
++        {
++            nextDesktop.gameObject.SetActive(ready);
++            if (ready)
++            {
++                nextDesktop.SetAsLastSibling();
++                var next=nextDesktop.GetComponent<Button>();
++                next.enabled=true;
++                next.interactable=true;
++                nextDesktop.GetComponent<Image>().raycastTarget=true;
++            }
++        }
+     }
+     private void OpenMap()
+     {
+@@ -616,8 +630,10 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     {
+         // On an actual mobile build there is nothing to scan or render.
+         if (!Application.isEditor && !Desktop) { enabled = false; return; }
+-        if (!gameplayCanvas)
++        if (!gameplayCanvas || !gameplayCanvas.transform.Find("Player Buttons") ||
++            !gameplayCanvas.transform.Find("Main Menu Panel"))
+         {
++            gameplayCanvas=null;
+             foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                 if (c.gameObject.scene == gameObject.scene && c.transform.Find("Player Buttons") &&
+                     c.transform.Find("Main Menu Panel")) { gameplayCanvas = c; break; }
+@@ -639,7 +655,8 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         oldMen = FindObjectsByType<JourneyOldManGuide>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+         boys = FindObjectsByType<JourneyBoyGuide>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+         chests = FindObjectsByType<JourneyChestQuiz>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+-        ResolveFonts();
++        try { ResolveFonts(); }
++        catch (Exception e) { Debug.LogException(e,this); }
+         LoadMap();
+         initialized = true;
+         ApplyMode();
+@@ -691,6 +708,12 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         if (desktopApplied != Desktop) ApplyMode();
+         if (!Desktop) return;
+         var k = Keyboard.current;
++        if (k!=null && pages && pages.IsOpen && !pages.Sliding && listening<0 &&
++            Application.isFocused && !KeyboardFocused && !(wardrobe && wardrobe.IsOpen))
++        {
++            if (k.pageDownKey.wasPressedThisFrame) { pages.Next(); return; }
++            if (k.pageUpKey.wasPressedThisFrame) { pages.Previous(); return; }
++        }
+         if (mapOpen || (pages && pages.Sliding && settingsRoot && settingsRoot.gameObject.activeSelf))
+         {
+             if (mapOpen && !pages.Sliding) EditKeys(k);
+@@ -859,28 +882,73 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         CloseMap();
+         ReleaseHeld(); RestoreLayout();
+         desktopApplied = Desktop;
+-        RightScreenDragArea.ClearInput();
+-        JourneyMovementSettings.PlatformInputChanged();
+         if (desktopApplied)
+         {
+-            if (!uiRoot) CreateHud();
+-            if (!settingsRoot) CreateSettings();
+-            UpgradePanelLayout();
+-            WireSettings();
+-            ApplyLayout();
++            // Do not let a broken optional settings reference interrupt the gameplay HUD.
+             refreshAfterStart=true;
++            ApplyHudCorner();
++        }
++        else SetDesktopPage(false);
++        if (desktopApplied)
++        {
++            try { ApplyLayout(); }
++            catch (Exception e) { Debug.LogException(e,this); }
++            try { PrepareDesktopPage(); }
++            catch (Exception e) { Debug.LogException(e,this); }
++            if (!uiRoot) CreateHud();
+         }
+         if (uiRoot) uiRoot.gameObject.SetActive(false);
+-        SetDesktopPage(desktopApplied);
+-        lastLanguage = -1;
++        lastLanguage=-1;
++        RightScreenDragArea.ClearInput();
++        JourneyMovementSettings.PlatformInputChanged();
++    }
++
++    private void ApplyHudCorner()
++    {
++        desktopButtons=FindRect("Player Buttons");
++        desktopMap=FindRect("Journey Minimap");
++        HideTouch(desktopButtons);
++        touchGroup=desktopButtons ? desktopButtons.GetComponent<CanvasGroup>() : null;
++        if (desktopMap) Remember(desktopMap);
++        KeepDesktopCorner();
+     }
++    private void KeepDesktopCorner()
++    {
++        if (touchGroup)
++        {
++            if (touchGroup.alpha!=0) touchGroup.alpha=0;
++            if (touchGroup.blocksRaycasts) touchGroup.blocksRaycasts=false;
++        }
++        if (!desktopMap) return;
++        var br=new Vector2(1,0);
++        var pos=new Vector2(-22,22);
++        if (desktopMap.anchorMin!=br) desktopMap.anchorMin=br;
++        if (desktopMap.anchorMax!=br) desktopMap.anchorMax=br;
++        if (desktopMap.pivot!=br) desktopMap.pivot=br;
++        if (desktopMap.anchoredPosition!=pos) desktopMap.anchoredPosition=pos;
++        if (!layouts.TryGetValue(desktopMap,out var original)) return;
++        Vector3 scaled=original.scale*.88f;
++        if (desktopMap.localScale!=scaled) desktopMap.localScale=scaled;
++    }
++
+     private void LateUpdate()
+     {
+-        if (!initialized || !desktopApplied || !uiRoot || !gameplayCanvas) return;
+-        if (refreshAfterStart) { refreshAfterStart=false; ApplyLayout(); }
++        if (!initialized || !desktopApplied || !gameplayCanvas) return;
++        bool playing=menu && menu.IsGameplayActive;
++        if (refreshAfterStart || (playing && !gameplayWasActive))
++        {
++            refreshAfterStart=false;
++            ApplyHudCorner();
++            try { ApplyLayout(); }
++            catch (Exception e) { Debug.LogException(e,this); }
++        }
++        gameplayWasActive=playing;
++        KeepDesktopCorner();
+         SyncMouse();
+-        UpdateGuide();
+-        bool visible=pages && settingsRoot && settingsRoot.gameObject.activeInHierarchy && pages.IsOpen;
++        if (wiredSettings && pages && pages.IsOpen && pages.CurrentPage==1 && !pages.Sliding &&
++            nextDesktop && (!nextDesktop.gameObject.activeSelf || nextDesktop.GetSiblingIndex()!=nextDesktop.parent.childCount-1))
++            SetDesktopPage(true);
++        bool visible=wiredSettings && pages && settingsRoot && settingsRoot.gameObject.activeInHierarchy && pages.IsOpen;
+         if (visible)
+         {
+             FitMap();
+@@ -892,6 +960,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         }
+         else if (mapOpen) CloseMap();
+         settingsWasVisible=visible;
++        if (uiRoot && guide && timerLine) UpdateGuide();
+     }
+     private sealed class Layout
+     {
+@@ -948,10 +1017,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+     }
+     private void ApplyLayout()
+     {
+-        Vector2 br=new Vector2(1,0), tr=new Vector2(1,1);
+-        // The jump script updates its own CanvasGroup every frame. Hide the whole touch
+-        // cluster one level up, including any weapon buttons created after Start.
+-        HideTouch(FindRect("Player Buttons"));
++        Vector2 tr=new Vector2(1,1);
+         foreach (var name in new[]{"GasButton","BrakeButton","NitroButton","ExitVehicleButton"})
+             HideTouch(FindRect("DrivingPanel/"+name));
+         foreach (var name in new[]{"Helicopter Buttons","Submarine Buttons"})
+@@ -969,7 +1035,6 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         HideTouch(FindRect("EnterVehicleButton"));
+         if (drone && drone.launchButton) HideTouch((RectTransform)drone.launchButton.transform);
+         if (carpet && carpet.boardButton) Badge((RectTransform)carpet.boardButton.transform,"E");
+-        Place(FindRect("Journey Minimap"), br, new Vector2(-22,22), .88f);
+         Place(FindRect("Coin And Score BG"), new Vector2(.5f,1), new Vector2(-100,-48), .80f);
+         Place(FindRect("Gameplay Back"), tr, new Vector2(-48,-48), .72f);
+         var health = FindRect("PlayerHealthUI");
+@@ -1255,10 +1320,125 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+         sensitivityText=PaperButton(display,"Mouse sensitivity",55,251,470,105);
+         fullscreenText=PaperButton(display,"Fullscreen",55,133,470,105);
+     }
++    private void PrepareDesktopPage()
++    {
++        if (!pages) pages=GetComponent<JourneySettingsPages>();
++        if (!pages || !pages.secondPage)
++        {
++            Debug.LogError("Journey: missing JourneySettingsPages or Setting Panel (2).",this);
++            return;
++        }
++        if (!wiredSettings)
++        {
++            if (!settingsRoot)
++            {
++                settingsRoot=FindRect("Setting Panel (3)");
++                if (settingsRoot) authoredSettings=true;
++            }
++            bool restored=false;
++            if (settingsRoot)
++            {
++                try
++                {
++                    RepairPageLinks();
++                    UpgradePanelLayout();
++                    WireSettings();
++                    restored=true;
++                }
++                catch (Exception error)
++                {
++                    Debug.LogWarning("Journey: using a temporary desktop settings page. Saved scene unchanged. "+error.Message,this);
++                    settingsRoot.gameObject.SetActive(false);
++                    if(nextDesktop) nextDesktop.gameObject.SetActive(false);
++                }
++            }
++            if (!restored)
++            {
++                // Runtime objects only. Never delete or overwrite an edited page in the scene.
++                authoredSettings=false;
++                panelLayoutVersion=0;
++                settingsRoot=null;
++                nextDesktop=null;
++                rowNames=new RTLTextMeshPro[Factory.Length];
++                rowKeys=new RTLTextMeshPro[Factory.Length];
++                rowCaps=new Image[Factory.Length];
++                CreateSettings();
++                if (!settingsRoot) return;
++                UpgradePanelLayout();
++                WireSettings();
++            }
++        }
++        SetDesktopPage(true);
++    }
++
++    private static T Resolve<T>(T saved,Transform parent,string path) where T:Component
++    {
++        if (saved) return saved;
++        var child=parent.Find(path);
++        if (child && child.TryGetComponent<T>(out var value)) return value;
++        throw new InvalidOperationException("Missing "+parent.name+"/"+path);
++    }
++    private static T[] Sized<T>(T[] array,int count)
++    {
++        if (array==null || array.Length!=count) Array.Resize(ref array,count);
++        return array;
++    }
++    private static Button ActionButton(Component label)
++    {
++        var button=label.GetComponentInParent<Button>(true);
++        if (!button) throw new InvalidOperationException("Button missing for "+label.name);
++        return button;
++    }
++    private void RepairPageLinks()
++    {
++        var second=pages.secondPage;
++        settingsRoot.gameObject.SetActive(false);
++        if (!nextDesktop) nextDesktop=second.Find("Right Arrow") as RectTransform;
++        if (!nextDesktop) nextDesktop=Arrow(second,pages.rightArrow,"Right Arrow");
++        previousDesktop=Resolve(previousDesktop,settingsRoot,"Left Arrow");
++        backDesktop=Resolve(backDesktop,settingsRoot,"Back");
++        fitRoot=Resolve(fitRoot,settingsRoot,"Screen fit");
++        mapPanel=Resolve(mapPanel,fitRoot,"Keyboard and display");
++        mapTitle=Resolve(mapTitle,mapPanel,"Movement/Heading");
++        secondTitle=Resolve(secondTitle,mapPanel,"Actions/Heading");
++        mapHint=Resolve(mapHint,mapPanel,"Hint");
++        resetText=Resolve(resetText,mapPanel,"Defaults/Label");
++        cancelText=Resolve(cancelText,mapPanel,"Cancel/Label");
++        saveText=Resolve(saveText,mapPanel,"Save/Label");
++        settingsTitle=Resolve(settingsTitle,mapPanel,"Display/Heading");
++        resolutionText=Resolve(resolutionText,mapPanel,"Display/Current resolution");
++        sensitivityText=Resolve(sensitivityText,mapPanel,"Display/Mouse sensitivity/Label");
++        fullscreenText=Resolve(fullscreenText,mapPanel,"Display/Fullscreen/Label");
++        rowNames=Sized(rowNames,Factory.Length);
++        rowKeys=Sized(rowKeys,Factory.Length);
++        rowCaps=Sized(rowCaps,Factory.Length);
++        for(int i=0;i<Factory.Length;i++)
++        {
++            string row=(i<7?"Movement/Binding ":"Actions/Binding ")+i;
++            rowNames[i]=Resolve(rowNames[i],mapPanel,row+"/Action");
++            rowCaps[i]=Resolve(rowCaps[i],mapPanel,row+"/Keycap");
++            rowKeys[i]=Resolve(rowKeys[i],mapPanel,row+"/Keycap/Key");
++            ActionButton(rowNames[i]);
++        }
++        resolutionButtons=Sized(resolutionButtons,resolutions.Length);
++        for(int i=0;i<resolutions.Length;i++)
++        {
++            var size=resolutions[i];
++            resolutionButtons[i]=Resolve(resolutionButtons[i],mapPanel,"Display/"+size.x+" × "+size.y);
++            ActionButton(resolutionButtons[i]);
++        }
++        ActionButton(resetText); ActionButton(cancelText); ActionButton(saveText);
++        ActionButton(sensitivityText); ActionButton(fullscreenText);
++        if (!nextDesktop.GetComponent<Button>() || !nextDesktop.GetComponent<Image>() ||
++            !previousDesktop.GetComponent<Button>() || !backDesktop.GetComponent<Button>())
++            throw new InvalidOperationException("Missing settings navigation components.");
++        fitRoot.gameObject.SetActive(true);
++        mapPanel.gameObject.SetActive(true);
++    }
++
+     private void WireSettings()
+     {
+         if (wiredSettings || !settingsRoot) return;
+-        wiredSettings=true;
+         baseCap=Array.ConvertAll(rowCaps,image=>image.color);
+         baseKey=Array.ConvertAll(rowKeys,label=>label.color);
+         baseResolution=Array.ConvertAll(resolutionButtons,image=>image.color);
+@@ -1288,6 +1468,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
+             pendingMode=pendingMode==FullScreenMode.Windowed ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+             RefreshSettings();
+         });
++        wiredSettings=true;
+     }
+     private float pendingSensitivity;
+     private FullScreenMode pendingMode;
+diff --git a/Assets/Game/Scripts/JourneySettingsPages.cs b/Assets/Game/Scripts/JourneySettingsPages.cs
+index 59330e07ae0259a3414f65ae909ef7e81b82aa17..34d94cce436b0b03977df53ce2fa0f5d313b36b5 100644
+--- a/Assets/Game/Scripts/JourneySettingsPages.cs
++++ b/Assets/Game/Scripts/JourneySettingsPages.cs
+@@ -50,7 +50,13 @@ public sealed class JourneySettingsPages : MonoBehaviour
+         thirdPage = page;
+         if (page)
+         {
+-            thirdPosition = page.anchoredPosition;
++            var group=page.GetComponent<CanvasGroup>() ?? page.gameObject.AddComponent<CanvasGroup>();
++            group.alpha=1f;
++            group.interactable=true;
++            group.blocksRaycasts=true;
++            // A saved edit-mode preview may have been moved outside of the canvas.
++            thirdPosition = page.anchorMin==Vector2.zero && page.anchorMax==Vector2.one ?
++                Vector2.zero : page.anchoredPosition;
+             page.gameObject.SetActive(false);
+         }
+         if (IsOpen) ShowPageImmediate(CurrentPage);
+@@ -113,7 +119,14 @@ public sealed class JourneySettingsPages : MonoBehaviour
+         ResetPositions();
+         firstPage.gameObject.SetActive(CurrentPage == 0); secondPage.gameObject.SetActive(CurrentPage == 1);
+         if (thirdPage) thirdPage.gameObject.SetActive(CurrentPage == 2);
+-        Page(CurrentPage).SetAsLastSibling();
++        var current=Page(CurrentPage);
++        current.SetAsLastSibling();
++        if (CurrentPage==2)
++        {
++            var group=current.GetComponent<CanvasGroup>();
++            group.alpha=1f;
++            group.interactable=group.blocksRaycasts=true;
++        }
+     }
+     public void HideAll()
+     {

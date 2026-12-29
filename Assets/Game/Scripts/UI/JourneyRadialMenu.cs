@@ -52,6 +52,29 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
     private readonly List<RaycastResult> mouseHits = new List<RaycastResult>();
     private PointerEventData mousePointer;
     private bool mouseFallbackHeld;
+    private const int KeyboardPointer=int.MinValue+2;
+    private Vector2 keyboardDelta;
+    internal bool HeldByKey => opened==this && pointer==KeyboardPointer;
+    internal void BeginKeyboard()
+    {
+        if (!isActiveAndEnabled || !JourneyPlatformControls.IsDesktop) return;
+        keyboardDelta=Vector2.zero;
+        Open(KeyboardPointer);
+    }
+    internal void MoveKeyboard(Vector2 pixels)
+    {
+        if (!HeldByKey) return;
+        // Work in reference ring units, independent of the canvas scale.
+        float scale=900f/Mathf.Max(Screen.height,1);
+        keyboardDelta=Vector2.ClampMagnitude(keyboardDelta+pixels*scale,Mathf.Max(10f,ringRadius));
+        SelectDirection(keyboardDelta/Mathf.Max(10f,ringRadius));
+    }
+    internal void EndKeyboard(bool cancel)
+    {
+        if (!HeldByKey) return;
+        if (cancel) Close(true);
+        else Commit();
+    }
     private const int MouseFallbackPointer = int.MinValue + 1;
     private int pointer = int.MinValue, hovering = -1;
     private bool built;
@@ -162,8 +185,13 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
     public void OnInitializePotentialDrag(PointerEventData data) { data.useDragThreshold = false; }
     public void OnPointerDown(PointerEventData data)
     {
-        if (!Allowed || menuRoot == null || items.Count == 0 || pointer != int.MinValue || IsOpen || data.button != PointerEventData.InputButton.Left) return;
-        Build(); LayoutSlots(); pointer = data.pointerId; opened = this; hovering = -1;
+        if (JourneyPlatformControls.IsDesktop || data.button!=PointerEventData.InputButton.Left) return;
+        Open(data.pointerId);
+    }
+    private void Open(int id)
+    {
+        if (!Allowed || menuRoot == null || items.Count==0 || pointer!=int.MinValue || IsOpen) return;
+        Build(); LayoutSlots(); pointer=id; opened=this; hovering=-1;
         for (int i = 0; i < icons.Count; i++) if (icons[i] != null)
         { icons[i].sprite = IconFor(items[i]); icons[i].gameObject.SetActive(icons[i].sprite != null); }
         menuRoot.gameObject.SetActive(true); menuRoot.transform.SetAsLastSibling(); menuRoot.blocksRaycasts = true;
@@ -176,7 +204,10 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, data.position, data.pressEventCamera, out Vector2 delta)) return;
         // Use the same ellipse and fixed hole count for drawing and touch selection.
         Vector2 radii = RingRadii;
-        Vector2 unit = new Vector2(delta.x / radii.x, delta.y / radii.y);
+        SelectDirection(new Vector2(delta.x / radii.x, delta.y / radii.y));
+    }
+    private void SelectDirection(Vector2 unit)
+    {
         float referenceDistance = unit.magnitude * Mathf.Max(10f, ringRadius);
         if (referenceDistance < deadZone || referenceDistance > ringRadius + itemSize * 1.5f)
         { Highlight(-1); return; }
@@ -204,6 +235,10 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
         // Evaluate the release position as well: the last drag event may belong
         // to the previous frame, when the finger was still over another slot.
         OnDrag(data);
+        Commit();
+    }
+    private void Commit()
+    {
         int selection = Allowed ? hovering : -1;
         Close(false);
         if (selection < 0 || selection >= items.Count || !Available(items[selection])) return;
@@ -231,9 +266,10 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
     }
     private void Update()
     {
-        ReadDesktopMouse();
+        if (!JourneyPlatformControls.IsDesktop) ReadDesktopMouse();
         bool allowed = Allowed;
         if (opened == this && !allowed) Close(false);
+        allowed &= !JourneyPlatformControls.IsDesktop;
         if (buttonVisibility != null)
         { buttonVisibility.alpha = allowed ? originalAlpha : 0f; buttonVisibility.blocksRaycasts = allowed && originalBlocks; buttonVisibility.interactable = allowed && originalInteractable; }
         if (menuRoot == null || !menuRoot.gameObject.activeSelf) return;
@@ -283,6 +319,7 @@ public sealed class JourneyRadialMenu : MonoBehaviour, IPointerDownHandler, IDra
         }
 #endif
     }
+    internal static void DesktopBack() { if (opened) opened.Close(true); }
     private void Close(bool immediate)
     {
         pointer = int.MinValue; hovering = -1; mouseFallbackHeld = false;

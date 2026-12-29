@@ -30,6 +30,9 @@ public sealed class JourneyPlayerCombat : MonoBehaviour
     internal bool PerfectGuard => ShieldActive && Time.time-raisedAt <= perfectBlockSeconds;
     private JourneyStarBall starBall;
     private JourneyNoorPulse noorPulse;
+    internal Component RangedItem => noorPulse && noorPulse.Equipped ? (Component)noorPulse :
+        starBall && starBall.Equipped ? starBall : null;
+    internal bool SharedSight => noorPulse && noorPulse.isActiveAndEnabled && noorPulse.HasSight;
     internal void CombatHit(JourneySkeletonEnemy enemy, bool bonus)
     {
         int stars=0, balls=0;
