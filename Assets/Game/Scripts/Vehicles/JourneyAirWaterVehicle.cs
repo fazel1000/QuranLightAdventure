@@ -91,28 +91,30 @@ public sealed class JourneyAirWaterVehicle : MonoBehaviour
         get
         {
             if (kind != VehicleKind.Helicopter || !Ready) return false;
-            if (!Body.isKinematic && Mathf.Abs(Body.linearVelocity.y) > 0.25f) return false;
-            var bounds = hull.bounds;
-            float bottom = bounds.min.y;
-            float tolerance = 0.03f;
+            // A single real support contact is sufficient, including a corner
+            // on a slope. No need for a second ray to hit the same surface.
             foreach (var contact in landingContacts)
-                if (contact != null && contact.enabled && contact.gameObject.activeInHierarchy)
-                { tolerance = Mathf.Max(tolerance, helicopterLandingTolerance); break; }
-            // A sleeping or startup-locked helicopter may not send a
-            // collision callback. A near-zero physical gap is also resting.
-            if (Body.isKinematic || Body.IsSleeping()) tolerance = Mathf.Max(tolerance, helicopterLandingTolerance);
-            for (int i = 0; i < 5; i++)
+                if (contact && contact.enabled && contact.gameObject.activeInHierarchy) return true;
+            if (!Body.isKinematic && Mathf.Abs(Body.linearVelocity.y) > 0.25f) return false;
+            float tolerance = Body.isKinematic || Body.IsSleeping() ?
+                Mathf.Clamp(helicopterLandingTolerance, .03f, .12f) : .03f;
+            var half = hull.size * .5f;
+            for (int i = 0; i < 9; i++)
             {
-                float x = i == 0 ? 0f : ((i & 1) == 1 ? -1f : 1f) * bounds.extents.x * 0.6f;
-                float z = i == 0 ? 0f : ((i & 2) == 2 ? -1f : 1f) * bounds.extents.z * 0.6f;
-                Vector3 origin = new Vector3(bounds.center.x + x, bottom + 0.25f, bounds.center.z + z);
+                // Work in the actual box frame, including yaw and nonuniform scale.
+                int cell = (i + 4) % 9;
+                var local = hull.center + new Vector3((cell % 3 - 1) * half.x, -half.y,
+                    (cell / 3 - 1) * half.z);
+                Vector3 point = hull.transform.TransformPoint(local);
+                float bottom = point.y;
+                Vector3 origin = point + Vector3.up * .25f;
                 int count = Physics.RaycastNonAlloc(origin, Vector3.down, groundHits, 0.25f + tolerance,
                     ~0, QueryTriggerInteraction.Ignore);
                 if (count == groundHits.Length) continue;
                 for (int j = 0; j < count; j++)
                 {
                     var hit = groundHits[j];
-                    if (!hit.collider || hit.transform.IsChildOf(transform) || hit.normal.y < 0.65f ||
+                    if (!hit.collider || hit.transform.IsChildOf(transform) || hit.normal.y < 0.15f ||
                         hit.point.y > bottom + 0.05f || !IsDryGroundPoint(hit.point)) continue;
                     return true;
                 }
@@ -141,7 +143,8 @@ public sealed class JourneyAirWaterVehicle : MonoBehaviour
         for (int i = 0; i < collision.contactCount; i++)
         {
             var contact = collision.GetContact(i);
-            if (contact.normal.y >= 0.65f && IsDryGroundPoint(contact.point))
+            if (contact.normal.y >= .15f && contact.point.y <= hull.bounds.center.y &&
+                IsDryGroundPoint(contact.point))
             { landingContacts.Add(collision.collider); return; }
         }
         landingContacts.Remove(collision.collider);

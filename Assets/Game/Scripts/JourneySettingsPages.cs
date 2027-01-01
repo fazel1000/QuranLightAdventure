@@ -53,48 +53,61 @@ public sealed class JourneySettingsPages : MonoBehaviour
         else Debug.LogError("Journey: Setting Panel (3) is not registered. Check the desktop controls on MenuManager.",this);
     }
 
-    // Use the blue arrow sprites already present in this scene. Do not copy
-    // any listeners or the active/disabled state of the original button.
+    // The scene arrow is the runtime button as well as the editor preview.
     private void RefreshForwardArrow()
     {
-        bool show=JourneyPlatformControls.IsDesktop && IsOpen && CurrentPage==1 && secondPage;
-        if (!show)
-        {
-            if (forwardToDesktop) forwardToDesktop.gameObject.SetActive(false);
-            return;
-        }
+        if (!secondPage) return;
+        bool show = JourneyPlatformControls.IsDesktop && IsOpen && CurrentPage == 1;
         if (!forwardToDesktop)
         {
-            var go=new GameObject("Desktop page navigation",typeof(RectTransform),typeof(Image),typeof(Button));
-            go.layer=secondPage.gameObject.layer;
-            var rect=(RectTransform)go.transform;
-            rect.SetParent(secondPage,false);
-            rect.anchorMin=rect.anchorMax=new Vector2(1f,.5f);
-            rect.pivot=Vector2.one*.5f;
-            rect.sizeDelta=new Vector2(100,100);
-            rect.anchoredPosition=new Vector2(-95,0);
-            var image=go.GetComponent<Image>();
-            var source=rightArrow ? rightArrow.GetComponent<Image>() : null;
-            if (source && source.sprite) image.sprite=source.sprite;
-            else if (leftArrow && leftArrow.image)
+            var rect = secondPage.Find("Right Arrow") as RectTransform;
+            if (!rect && !show) return;
+            bool generated = !rect;
+            if (generated)
             {
-                image.sprite=leftArrow.image.sprite;
-                rect.localScale=new Vector3(-1,1,1);
+                var go = new GameObject("Right Arrow", typeof(RectTransform), typeof(Image), typeof(Button));
+                go.layer = secondPage.gameObject.layer;
+                rect = (RectTransform)go.transform;
+                rect.SetParent(secondPage, false);
+                rect.anchorMin = rect.anchorMax = new Vector2(1f, .5f);
+                rect.pivot = Vector2.one * .5f;
+                rect.sizeDelta = new Vector2(100, 100);
+                rect.anchoredPosition = new Vector2(-95, 0);
             }
-            image.color=Color.white;
-            image.preserveAspect=true;
-            image.raycastTarget=true;
-            forwardToDesktop=go.GetComponent<Button>();
-            forwardToDesktop.targetGraphic=image;
-            forwardToDesktop.navigation=new Navigation { mode=Navigation.Mode.None };
+            var image = rect.GetComponent<Image>();
+            if (!image) image = rect.gameObject.AddComponent<Image>();
+            if (!image.sprite)
+            {
+                if (rightArrow && rightArrow.image && rightArrow.image.sprite)
+                    image.sprite = rightArrow.image.sprite;
+                else if (leftArrow && leftArrow.image)
+                {
+                    image.sprite = leftArrow.image.sprite;
+                    rect.localScale = new Vector3(-1, 1, 1);
+                }
+            }
+            if (generated || image.color == Color.white || image.color.a <= .01f)
+            {
+                var blue = leftArrow && leftArrow.image ? leftArrow.image.color : Color.white;
+                image.color = blue.b > blue.r && blue.a > .1f ? blue : (Color)new Color32(8, 36, 222, 255);
+            }
+            image.enabled = image.raycastTarget = true;
+            image.preserveAspect = true;
+            forwardToDesktop = rect.GetComponent<Button>();
+            if (!forwardToDesktop) forwardToDesktop = rect.gameObject.AddComponent<Button>();
+            forwardToDesktop.targetGraphic = image;
             forwardToDesktop.onClick.AddListener(OpenDesktopPage);
         }
-        forwardToDesktop.gameObject.SetActive(true);
-        forwardToDesktop.transform.SetAsLastSibling();
+        if (show)
+        {
+            forwardToDesktop.enabled = forwardToDesktop.interactable = true;
+            forwardToDesktop.transform.SetAsLastSibling();
+        }
+        forwardToDesktop.gameObject.SetActive(show);
     }
     private void OnDestroy()
     {
-        if (forwardToDesktop) Destroy(forwardToDesktop.gameObject);
+        if (forwardToDesktop) forwardToDesktop.onClick.RemoveListener(OpenDesktopPage);
     }
     private CanvasGroup outgoing, incoming;
     private Vector2 thirdPosition;
@@ -181,6 +194,7 @@ public sealed class JourneySettingsPages : MonoBehaviour
         var current=Page(CurrentPage);
         current.SetAsLastSibling();
         RefreshForwardArrow();
+        JourneySettingsSfx.Bind(current, GetComponent<JourneyUIFeedback>());
         if (CurrentPage==2)
         {
             var group=current.GetComponent<CanvasGroup>();

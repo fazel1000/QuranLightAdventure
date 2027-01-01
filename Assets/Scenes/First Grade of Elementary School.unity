@@ -117369,7 +117369,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &398140679
 RectTransform:
   m_ObjectHideFlags: 0
@@ -138500,8 +138500,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 52.3
-  m_fontSizeBase: 52.3
+  m_fontSize: 35.61
+  m_fontSizeBase: 35.61
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -138592,13 +138592,13 @@ MonoBehaviour:
   alwaysArabic: 0
   persian:
     font: {fileID: 11400000, guid: 1082e86258a70a643ad987fd48bf933c, type: 2}
-    fontSize: 52.3
+    fontSize: 35
   english:
     font: {fileID: 11400000, guid: 1082e86258a70a643ad987fd48bf933c, type: 2}
-    fontSize: 39
+    fontSize: 30
   arabic:
     font: {fileID: 11400000, guid: 1082e86258a70a643ad987fd48bf933c, type: 2}
-    fontSize: 52.3
+    fontSize: 40
 --- !u!1 &458566312
 GameObject:
   m_ObjectHideFlags: 0
@@ -157803,7 +157803,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 0, g: 0.12068987, b: 1, a: 1}
+  m_Color: {r: 0, g: 0.09022077, b: 0.74213827, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1

@@ -125,8 +125,14 @@ public sealed class JourneyVoiceBoard : MonoBehaviour
         RefreshTranslation();
     }
 
+    private static readonly List<JourneyVoiceBoard> activeBoards = new List<JourneyVoiceBoard>();
+    private MeshFilter boardFace;
+
     private void OnEnable()
     {
+        activeBoards.Add(this);
+        var face = transform.Find("ButtonsBoard");
+        boardFace = face ? face.GetComponent<MeshFilter>() : null;
         JourneyLocalization.Changed += RefreshStatusLanguage;
         RefreshStatusLanguage();
         JourneyLocalization.Changed += RefreshTranslation;
@@ -175,7 +181,7 @@ public sealed class JourneyVoiceBoard : MonoBehaviour
             }
         }
         capturedTouches.IntersectWith(heldTouches);
-        if (touchActive || Mouse.current == null || !Mouse.current.leftButton.isPressed) mouseCaptured = false;
+        if (JourneyPlatformControls.IsDesktop || touchActive || Mouse.current == null || !Mouse.current.leftButton.isPressed) mouseCaptured = false;
         else if (Mouse.current.leftButton.wasPressedThisFrame) mouseCaptured = TryPress(Mouse.current.position.ReadValue());
         bool blocked = mouseCaptured || capturedTouches.Count != 0;
         bool changed = blocked ? pointerOwners.Add(this) : pointerOwners.Remove(this);
@@ -191,11 +197,88 @@ public sealed class JourneyVoiceBoard : MonoBehaviour
         if (interactionCamera == null || IsOverSelectableUI(screenPosition)) return false;
         Ray ray = interactionCamera.ScreenPointToRay(screenPosition);
         if (!Physics.Raycast(ray, out RaycastHit hit, maxTouchDistance, interactionLayers, QueryTriggerInteraction.Collide)) return false;
-        if (hamdBoard != null && hamdBoard.TryPress(hit.collider)) return true;
-        bool play = hit.collider == playCollider;
-        if (!play && hit.collider != recordCollider) return false;
+        return PressCollider(hit.collider);
+    }
+
+    internal bool PressCollider(Collider hit)
+    {
+        if (!hit) return false;
+        if (hamdBoard != null && hamdBoard.TryPress(hit)) return true;
+        bool play = hit == playCollider;
+        if (!play && hit != recordCollider) return false;
         if (play) Play(); else Record();
         return true;
+    }
+
+    private bool ReadyForAim => voiceService && (!menu || !menu.IsMenuOpen) &&
+        Time.timeScale > 0f && (!hamdBoard || hamdBoard.CanInteract);
+
+    private bool IsControl(Collider c)
+    {
+        if (c == playCollider || c == recordCollider) return true;
+        return hamdBoard && (c == hamdBoard.upCollider || c == hamdBoard.downCollider ||
+            c == hamdBoard.socketCollider || (hamdBoard.crystalColliders != null &&
+            System.Array.IndexOf(hamdBoard.crystalColliders, c) >= 0));
+    }
+
+    // One shared query for every board. Ignore the third-person avatar and unrelated
+    // trigger volumes, but never pass through scenery to select a hidden button.
+    private static readonly RaycastHit[] aimHits = new RaycastHit[64];
+    internal static JourneyVoiceBoard AimAt(Ray ray, Transform avatar, out Collider control, out bool hint, out float limit)
+    {
+        control = null;
+        hint = false;
+        limit = 100f;
+        foreach (var b in activeBoards)
+            if (b.ReadyForAim) limit = Mathf.Max(limit, b.maxTouchDistance);
+
+        int count = Physics.RaycastNonAlloc(ray, aimHits, limit, Physics.AllLayers, QueryTriggerInteraction.Collide);
+        if (count == aimHits.Length) { limit = 0; return null; }
+        JourneyVoiceBoard target = null;
+        for (int i = 0; i < count; ++i)
+        {
+            var hit = aimHits[i];
+            if (hit.distance > limit) continue;
+            var c = hit.collider;
+            if (avatar && c.transform.IsChildOf(avatar)) continue;
+            JourneyVoiceBoard owner = null;
+            bool button = false;
+            foreach (var b in activeBoards)
+            {
+                if (hit.distance > b.maxTouchDistance || (b.interactionLayers.value & (1 << c.gameObject.layer)) == 0) continue;
+                button = b.IsControl(c);
+                if (!button && !c.transform.IsChildOf(b.transform)) continue;
+                if (b.ReadyForAim) owner = b;
+                break;
+            }
+            bool interactive = !owner && JourneyPlatformControls.IsAimTarget(c);
+            if (!owner && !interactive && c.isTrigger) continue;
+            hint = interactive;
+            limit = hit.distance;
+            target = owner;
+            control = owner && button ? c : null;
+        }
+
+        // The small ButtonsBoard prefab has colliders only on the two buttons.
+        // Its oriented mesh bounds give visual feedback without adding physics.
+        foreach (var b in activeBoards)
+        {
+            if (!b.boardFace || !b.boardFace.sharedMesh || !b.boardFace.gameObject.activeInHierarchy ||
+                b == target || !b.ReadyForAim) continue;
+            Transform t = b.boardFace.transform;
+            Vector3 d = t.InverseTransformVector(ray.direction);
+            float scale = d.magnitude;
+            if (scale < 1e-6f) continue;
+            var local = new Ray(t.InverseTransformPoint(ray.origin), d / scale);
+            if (!b.boardFace.sharedMesh.bounds.IntersectRay(local, out float distance)) continue;
+            distance /= scale;
+            if (distance >= limit || distance > b.maxTouchDistance) continue;
+            target = b;
+            hint = false;
+            limit = distance;
+            control = null;
+        }
+        return target;
     }
 
     // Transparent drag surfaces must not intercept the physical board. Real UI
@@ -385,6 +468,7 @@ public sealed class JourneyVoiceBoard : MonoBehaviour
     }
     private void OnDisable()
     {
+        activeBoards.Remove(this);
         JourneyLocalization.Changed -= RefreshStatusLanguage;
         JourneyLocalization.Changed -= RefreshTranslation;
         playTint?.Restore(); recordTint?.Restore();

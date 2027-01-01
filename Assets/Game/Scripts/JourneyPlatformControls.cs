@@ -395,9 +395,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
     private void SetDesktopPage(bool active)
     {
         if (!pages) return;
-        // Navigation belongs to JourneySettingsPages; an old serialized arrow may be
-        // inactive, offscreen or missing. Keep the editor preview out of the runtime UI.
-        if (nextDesktop && nextDesktop.gameObject.activeSelf) nextDesktop.gameObject.SetActive(false);
+        // JourneySettingsPages owns visibility of the authored Right Arrow.
         pages.SetDesktopPage(active && wiredSettings ? settingsRoot : null);
     }
     internal void EnsureDesktopSettings()
@@ -538,7 +536,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
     private int lockedFrame = -1, wheelClosedFrame = -1;
     public static bool Looking => IsDesktop && instance.captured &&
         Cursor.lockState == CursorLockMode.Locked && instance.Gameplay && instance.wheelClosedFrame!=Time.frameCount;
-    public static bool WeaponAim => CanNavigate && instance.combat && instance.combat.GameplayActive &&
+    public static bool WeaponAim => CanNavigate && instance.boardFrame != Time.frameCount && instance.combat && instance.combat.GameplayActive &&
         instance.combat.RangedItem;
     public static Vector2 AimPoint => IsDesktop || Mouse.current==null
         ? new Vector2(Screen.width*.5f,Screen.height*.5f) : Mouse.current.position.ReadValue();
@@ -578,6 +576,89 @@ public sealed class JourneyPlatformControls : MonoBehaviour
         var state = value ? CursorLockMode.Locked : CursorLockMode.None;
         if (Cursor.lockState != state) Cursor.lockState = state;
         if (Cursor.visible == value) Cursor.visible = !value;
+    }
+
+    private static int letterLayer = -1;
+    internal static bool IsAimTarget(Collider c)
+    {
+        if (letterLayer < 0) letterLayer = LayerMask.NameToLayer("Letter");
+        return c.gameObject.layer == letterLayer || c.GetComponentInParent<JourneyThrowableStone>() ||
+            c.GetComponentInParent<JourneyDroneLauncher>() || c.GetComponentInParent<CardBehaviour>() ||
+            c.GetComponentInParent<CardGameManager>();
+    }
+
+    // The gaps between cards have no colliders. Cache a local envelope for each
+    // board so shuffling and flipping do not cause the dot to flicker.
+    private readonly List<(Transform root, Bounds area)> cardAreas = new List<(Transform, Bounds)>();
+    private bool cardAreasReady;
+    private bool AimsAtCards(Ray ray, float limit)
+    {
+        if (!cardAreasReady)
+        {
+            cardAreasReady = true;
+            foreach (var manager in FindObjectsByType<CardGameManager>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                var root = manager.cardsRoot ? manager.cardsRoot : manager.transform;
+                Bounds area = default;
+                bool found = false;
+                foreach (var card in root.GetComponentsInChildren<CardBehaviour>(true))
+                {
+                    var box = card.GetComponentInChildren<BoxCollider>(true);
+                    if (!box) continue;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var sign = new Vector3((i&1)==0 ? -1 : 1, (i&2)==0 ? -1 : 1, (i&4)==0 ? -1 : 1);
+                        var corner = box.center + Vector3.Scale(box.size * .5f, sign);
+                        var point = root.InverseTransformPoint(box.transform.TransformPoint(corner));
+                        if (!found) area = new Bounds(point, Vector3.zero);
+                        else area.Encapsulate(point);
+                        found = true;
+                    }
+                }
+                if (found) cardAreas.Add((root, area));
+            }
+        }
+        foreach (var item in cardAreas)
+        {
+            if (!item.root || !item.root.gameObject.activeInHierarchy) continue;
+            var d = item.root.InverseTransformVector(ray.direction);
+            float scale = d.magnitude;
+            if (scale < 1e-6f) continue;
+            var local = new Ray(item.root.InverseTransformPoint(ray.origin), d / scale);
+            if (item.area.IntersectRay(local, out float dist) && dist < limit * scale) return true;
+        }
+        return false;
+    }
+
+    private int boardFrame = -1;
+    private RectTransform boardDot;
+    private Image boardCenter;
+
+    private void UpdateBoardAim()
+    {
+        if (!Looking || !CanNavigate || JourneyRideSession.IsOccupied || JourneyFlyingCarpet.IsRiding ||
+            !gameplayCanvas || Mouse.current == null || (radial && radial.HeldByKey)) return;
+        var cam = Camera.main;
+        if (!cam) return;
+        var avatar = combat && combat.player ? combat.PlayerTransform : null;
+        var ray = cam.ScreenPointToRay(AimPoint);
+        var board = JourneyVoiceBoard.AimAt(ray, avatar, out var button, out bool hint, out float limit);
+        if (AimsAtCards(ray, limit)) { board = null; button = null; hint = true; }
+        if ((!board && !hint) || BlocksFire(AimPoint)) return;
+        boardFrame = Time.frameCount;
+        if (!boardDot)
+        {
+            boardDot = Box((RectTransform)gameplayCanvas.transform, "Desktop / Board aim", 10, 10, 0, 0,
+                new Color(.02f,.06f,.09f,.95f));
+            boardDot.anchorMin = boardDot.anchorMax = boardDot.pivot = Vector2.one * .5f;
+            boardDot.anchoredPosition = Vector2.zero;
+            boardDot.GetComponent<Image>().sprite = RoundBox();
+            boardCenter = Box(boardDot, "Point", 6, 6, 2, 2, Color.white).GetComponent<Image>();
+            boardCenter.sprite = RoundBox();
+        }
+        boardCenter.color = button ? new Color(1f,.81f,.16f) : Color.white;
+        if (button && lockedFrame != Time.frameCount && Mouse.current.leftButton.wasPressedThisFrame)
+            board.PressCollider(button);
     }
 
     private void SyncMouse()
@@ -774,6 +855,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
             if (Press(k,Bound(Key.H))) ToggleGuide();
         }
         SyncMouse();
+        UpdateBoardAim();
         if (!Application.isFocused || k == null) { ReleaseHeld(); return; }
         if ((k.escapeKey.wasPressedThisFrame || Press(k,Bound(Key.Escape))) && !KeyboardFocused && !JourneyOpeningFilmSplit.IsPlaying)
         {
@@ -882,6 +964,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
         if (instance != this) return;
         if (radial) radial.EndKeyboard(true);
         SetDesktopPage(false);
+        if (boardDot) boardDot.gameObject.SetActive(false);
         if (desktopApplied) CaptureMouse(false);
         CloseMap();
         ReleaseHeld(); RestoreLayout();
@@ -895,7 +978,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
     private void OnDestroy()
     {
         Canvas.preWillRenderCanvases-=SuppressTouchArt;
-        if (!authoredSettings && nextDesktop) Destroy(nextDesktop.gameObject);
+        if (boardDot) Destroy(boardDot.gameObject);
         if (uiRoot) Destroy(uiRoot.gameObject);
         if (!authoredSettings && settingsRoot) Destroy(settingsRoot.gameObject);
         foreach (var item in keyBadges) if (item.Value) Destroy(item.Value);
@@ -906,6 +989,7 @@ public sealed class JourneyPlatformControls : MonoBehaviour
     private void ApplyMode()
     {
         if (radial) radial.EndKeyboard(true);
+        if (boardDot) boardDot.gameObject.SetActive(false);
         if (desktopApplied) CaptureMouse(false);
         CloseMap();
         ReleaseHeld(); RestoreLayout();
@@ -989,6 +1073,11 @@ public sealed class JourneyPlatformControls : MonoBehaviour
         }
         else if (mapOpen) CloseMap();
         settingsWasVisible=visible;
+        if (boardDot)
+        {
+            bool dotVisible = boardFrame == Time.frameCount && Looking;
+            if (boardDot.gameObject.activeSelf != dotVisible) boardDot.gameObject.SetActive(dotVisible);
+        }
         if (uiRoot && guide && timerLine) UpdateGuide();
     }
     private sealed class Layout
@@ -1260,8 +1349,10 @@ public sealed class JourneyPlatformControls : MonoBehaviour
         }
         else if (context == 2)
         {
-            Shortcut(count++,"Space","صعود","Ascend","صعود");
-            Shortcut(count++,"Ctrl","نزول","Descend","نزول");
+            Shortcut(count++,"Space","بالا رفتن","Ascend","صعود");
+            Shortcut(count++,"Ctrl","پایین رفتن","Descend","نزول");
+            if (guideRide && guideRide.kind == JourneyAirWaterVehicle.VehicleKind.Submarine)
+                Shortcut(count++,"Shift","نیترو","Boost","تسريع");
         }
         if (context == 1 || context == 2) Shortcut(count++,"E","خروج","Exit","خروج");
         if (context == 3) Shortcut(count++,"E","لغو پرواز","End flight","إلغاء الرحلة");
@@ -1279,8 +1370,34 @@ public sealed class JourneyPlatformControls : MonoBehaviour
         }
         uiRoot.sizeDelta = new Vector2(22+146*(count+1),112);
     }
+    private JourneyAirWaterVehicle guideRide;
+    private Help previousHelp;
+    private float previousStart;
+
     private void UpdateGuide()
     {
+        // Detect boarding even when the initial on-foot hint has already expired.
+        var ride = airWater && airWater.IsRiding ? airWater.Current : null;
+        if (!object.ReferenceEquals(ride, guideRide))
+        {
+            if (ride)
+            {
+                if (object.ReferenceEquals(guideRide, null))
+                {
+                    previousHelp = helpMode;
+                    previousStart = hintStarted;
+                }
+                hintStarted = Time.unscaledTime;
+                helpMode = Help.Timed;
+            }
+            else
+            {
+                helpMode = previousHelp;
+                hintStarted = previousStart;
+            }
+            guideRide = ride;
+            lastContext = -1;
+        }
         if (hintStarted < 0 && Gameplay) hintStarted = Time.unscaledTime;
         float age = Time.unscaledTime - hintStarted;
         if (!GuideVisible || !Gameplay)

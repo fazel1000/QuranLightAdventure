@@ -97,7 +97,7 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
         bool entering = touch && OnFoot && nearest != null;
         if (controls.panel != null) controls.panel.SetActive(driving || entering);
         Active(controls.enter, entering); Active(controls.exit, touch && driving); Active(controls.up, driving); Active(controls.down, driving); Active(controls.nitro, driving);
-        if (controls.exit != null) controls.exit.interactable = driving && CanExitCurrent();
+        if (controls.exit != null) controls.exit.interactable = touch && driving && CanExitCurrent();
         if (controls.nitro != null) controls.nitro.interactable = driving && current.CanBoost;
     }
     private static void Active(Component item, bool value) { if (item != null && item.gameObject.activeSelf != value) item.gameObject.SetActive(value); }
@@ -152,36 +152,92 @@ public sealed class JourneyAirWaterPilot : MonoBehaviour
     }
     private bool CanExitCurrent()
     {
-        if (!active || current == null || !Gameplay || current.Speed > exitMaximumSpeed) return false;
-        // Submarine behavior is unchanged: its designed underwater exit is
-        // permitted. Helicopters must be supported by dry, solid ground.
-        if (current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter)
-            return current.IsHelicopterLanded && TryExit(out _);
-        return true;
+        if (!active || !current || !Gameplay || current.Speed > exitMaximumSpeed) return false;
+        return current.kind != JourneyAirWaterVehicle.VehicleKind.Helicopter ||
+            (current.IsHelicopterLanded && TryExit(out _));
     }
 
     public void Exit()
     {
-        if (!CanExitCurrent()) return;
-        if (!TryExit(out var position)) { Debug.LogWarning("ExitPoint is blocked. Move it outside the vehicle with enough space for the player.", current); return; }
+        if (!active || !current || !Gameplay || current.Speed > exitMaximumSpeed) return;
+        if (current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter && !current.IsHelicopterLanded) return;
+        if (!TryExit(out var position))
+        {
+            Debug.LogWarning("No clear exit beside the vehicle.", current);
+            return;
+        }
         Leave(position, Quaternion.Euler(0f, Quaternion.LookRotation(current.Forward).eulerAngles.y, 0f));
     }
+
     private bool TryExit(out Vector3 position)
+    {
+        if (current.kind != JourneyAirWaterVehicle.VehicleKind.Helicopter)
+            return TrySubmarineExit(out position);
+
+        var hull = current.hull;
+        var bounds = hull.bounds;
+        float height = Mathf.Max(.6f, player.Motion.Height);
+        float radius = Mathf.Min(.3f, height * .4f);
+        if (TryLandingSpot(current.exitPoint.position, bounds, height, radius, out position)) return true;
+
+        // Search both sides, then nose/tail and corners. Keep the player
+        // close to the hull, on the first clear, walkable patch.
+        var right = Vector3.ProjectOnPlane(hull.transform.right, Vector3.up).normalized;
+        var forward = Vector3.Cross(right, Vector3.up);
+        float x = hull.transform.TransformVector(Vector3.right * hull.size.x * .5f).magnitude;
+        float z = hull.transform.TransformVector(Vector3.forward * hull.size.z * .5f).magnitude;
+        for (int ring = 0; ring < 2; ring++)
+        {
+            float gap = radius + .35f + ring * .85f;
+            for (int side = -1; side <= 1; side += 2)
+            for (int step = 0; step < 5; step++)
+            {
+                float offset = step == 0 ? 0 : (step % 2 == 1 ? 1 : -1) * ((step + 1) / 2) * .5f;
+                var sample = bounds.center + right * (side * (x + gap)) + forward * (offset * z);
+                if (TryLandingSpot(sample, bounds, height, radius, out position)) return true;
+                sample = bounds.center + forward * (side * (z + gap)) + right * (offset * x);
+                if (TryLandingSpot(sample, bounds, height, radius, out position)) return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TryLandingSpot(Vector3 sample, Bounds bounds, float height, float radius, out Vector3 position)
+    {
+        position = default;
+        sample.y = bounds.min.y + 1.6f;
+        int count = Physics.RaycastNonAlloc(sample, Vector3.down, hits, 4.6f, environmentMask, QueryTriggerInteraction.Ignore);
+        if (count == hits.Length) return false;
+        int nearest = -1;
+        for (int i = 0; i < count; i++)
+        {
+            var t = hits[i].collider.transform;
+            if (t.IsChildOf(current.transform) || t.IsChildOf(player.transform)) continue;
+            if (nearest < 0 || hits[i].distance < hits[nearest].distance) nearest = i;
+        }
+        if (nearest < 0) return false;
+        var ground = hits[nearest];
+        if (ground.normal.y < .65f || !current.IsDryGroundPoint(ground.point)) return false;
+        // A sphere touching an incline needs more clearance than on a flat floor.
+        float lift = .055f + radius * (1f / ground.normal.y - 1f);
+        var feet = ground.point + Vector3.up * lift;
+        if (Physics.CheckCapsule(feet + Vector3.up * radius, feet + Vector3.up * (height - radius),
+            radius, environmentMask, QueryTriggerInteraction.Ignore)) return false;
+        position = feet + Vector3.up * (height * .5f);
+        return true;
+    }
+
+    private bool TrySubmarineExit(out Vector3 position)
     {
         float height = Mathf.Max(0.6f, player.Motion.Height), radius = Mathf.Min(0.3f, height * 0.4f);
         position = current.exitPoint.position + Vector3.up * (height * 0.5f + 0.05f);
-        bool requireDryGround = current.kind == JourneyAirWaterVehicle.VehicleKind.Helicopter;
-        // Submarine exits may retain their underwater ExitPoint. Helicopter
-        // exits require a nearby dry support point and a clear player capsule.
         int count = Physics.RaycastNonAlloc(current.exitPoint.position + Vector3.up, Vector3.down, hits, 3f, environmentMask, QueryTriggerInteraction.Ignore);
         float best = float.PositiveInfinity;
         for (int i = 0; i < count; i++)
         {
-            if (hits[i].transform.IsChildOf(current.transform) || hits[i].transform.IsChildOf(player.transform) || hits[i].normal.y < 0.65f ||
-                requireDryGround && !current.IsDryGroundPoint(hits[i].point)) continue;
+            if (hits[i].transform.IsChildOf(current.transform) || hits[i].transform.IsChildOf(player.transform) || hits[i].normal.y < 0.65f) continue;
             if (hits[i].distance < best) { best = hits[i].distance; position = hits[i].point + Vector3.up * (height * 0.5f + 0.05f); }
         }
-        if (requireDryGround && (float.IsPositiveInfinity(best) || count == hits.Length)) return false;
         count = Physics.OverlapCapsuleNonAlloc(position - Vector3.up * (height * 0.5f - radius), position + Vector3.up * (height * 0.5f - radius), radius, overlaps, environmentMask, QueryTriggerInteraction.Ignore);
         if (count == overlaps.Length) return false;
         for (int i = 0; i < count; i++) if (!overlaps[i].transform.IsChildOf(player.transform)) return false;

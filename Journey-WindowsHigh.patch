@@ -1,0 +1,14 @@
+diff --git a/Assets/Game/Scripts/JourneyGraphicsSettings.cs b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+index 1f1a536..a39c5e4 100644
+--- a/Assets/Game/Scripts/JourneyGraphicsSettings.cs
++++ b/Assets/Game/Scripts/JourneyGraphicsSettings.cs
+@@ -100,7 +100,8 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
+         initialized = true;
+         animationPauseDistance = UnifiedAnimationSleepDistance;
+ 
+-        ApplyMode(Mathf.Clamp(PlayerPrefs.GetInt(PreferenceKey, 1), 0, 2), false);
++        int defaultProfile = Application.platform == RuntimePlatform.WindowsPlayer ? 0 : 1;
++        ApplyMode(Mathf.Clamp(PlayerPrefs.GetInt(PreferenceKey, defaultProfile), 0, 2), false);
+     }
+ 
+     private void OnEnable()

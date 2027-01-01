@@ -100,7 +100,8 @@ public sealed class JourneyGraphicsSettings : MonoBehaviour
         initialized = true;
         animationPauseDistance = UnifiedAnimationSleepDistance;
 
-        ApplyMode(Mathf.Clamp(PlayerPrefs.GetInt(PreferenceKey, 1), 0, 2), false);
+        int defaultProfile = Application.platform == RuntimePlatform.WindowsPlayer ? 0 : 1;
+        ApplyMode(Mathf.Clamp(PlayerPrefs.GetInt(PreferenceKey, defaultProfile), 0, 2), false);
     }
 
     private void OnEnable()

@@ -77,7 +77,8 @@ public sealed class JourneyUIFeedback : MonoBehaviour
 
     private IEnumerator AnimateClick(Button button, ButtonSound sound, global::System.Action onFinished)
     {
-        AudioClip clip = GetSound(sound);
+        // Settings have their own onClick cue. Keep the normal animation and haptics.
+        AudioClip clip = button.GetComponent<JourneySettingsSfx>() ? null : GetSound(sound);
         if (clip != null && buttonAudioSource != null)
             buttonAudioSource.PlayOneShot(clip, Mathf.Clamp01(buttonVolume));
 
@@ -122,6 +123,12 @@ public sealed class JourneyUIFeedback : MonoBehaviour
         IsBusy = false;
         if (button != null && button.isActiveAndEnabled && button.IsInteractable())
             onFinished?.Invoke();
+    }
+
+    internal void PlaySettingsCue(AudioClip clip)
+    {
+        if (clip && isActiveAndEnabled && buttonAudioSource && buttonAudioSource.isActiveAndEnabled)
+            buttonAudioSource.PlayOneShot(clip, Mathf.Clamp01(buttonVolume));
     }
 
     private AudioClip GetSound(ButtonSound sound)
